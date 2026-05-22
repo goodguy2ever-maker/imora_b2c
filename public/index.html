@@ -28,16 +28,12 @@
 </nav>
 
 <main>
-<section id="page-home" class="page active">
+<section id="page-customer-home" class="page active">
   <div class="hero">
     <div class="heroText animLeft">
-      <span class="badge">Premium AI Construction Ecosystem</span>
+      <span class="badge">Uy quruvchi paneli</span>
       <h1>Uy qurishni <span>AI</span> bilan oldindan ko‘ring</h1>
-      <p>BuildAI insonlarga uy qurishdan oldin loyiha, material, texnika, budjet, ishchi soni va muddatni taxmin qilishga yordam beradi. Tadbirkorlar esa o‘z materiallari va xizmatlarini mijozlarga chiqaradi.</p>
-      <div class="roleSwitch">
-        <button id="customerMode" class="modeBtn active" onclick="setRoleMode('customer')">Uy quruvchi</button>
-        <button id="providerMode" class="modeBtn" onclick="setRoleMode('provider')">E’lon beruvchi</button>
-      </div>
+      <p>Reja chizing, 3D/AR modelni ko‘ring, materiallar, texnika, ustalar va smetani bir joyda solishtiring.</p>
     </div>
     <div class="heroVisual animRight">
       <div class="houseCard">
@@ -48,7 +44,7 @@
 
   <div class="moduleTitle animUp">
     <h2>Kerakli bo‘limni tanlang</h2>
-    <p id="moduleSubtitle">AI hisob-kitob, materiallar, texnika va yakuniy xulosa.</p>
+    <p>AI hisob-kitob, materiallar, texnika va yakuniy xulosa.</p>
   </div>
   <div class="modules" id="customerModules">
     <button onclick="openPage('planner')" class="module animUp"><span>01</span><b>Planner</b><small>Xonalarni chizib uy rejasini tuzish</small></button>
@@ -57,16 +53,36 @@
     <button onclick="openPage('ai3d')" class="module animUp delay3"><span>04</span><b>3D model</b><small>Reja asosida real 3D uy modeli</small></button>
     <button onclick="openPage('result')" class="module animUp delay4"><span>05</span><b>AI xulosa</b><small>Bosqichlar, muddat va tavsiyalar</small></button>
   </div>
-  <div class="modules hidden" id="providerModules">
+</section>
+
+<section id="page-provider-home" class="page">
+  <div class="hero">
+    <div class="heroText animLeft">
+      <span class="badge">Tadbirkor paneli</span>
+      <h1>Xizmat va mahsulotlaringizni <span>BuildAI</span> orqali soting</h1>
+      <p>E’lon qo‘shing, narx va omborni yangilang, mijozlardan kelgan buyurtmalarni kuzating.</p>
+    </div>
+    <div class="heroVisual animRight">
+      <div class="houseCard">
+        <div class="roof"></div><div class="homeBox"><div></div><div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="moduleTitle animUp">
+    <h2>Provider instrumentlari</h2>
+    <p>E’lonlar, buyurtmalar va bozor ko‘rinishini boshqaring.</p>
+  </div>
+  <div class="modules" id="providerModules">
     <button onclick="openPage('provider')" class="module animUp"><span>01</span><b>E’lon qo‘shish</b><small>Material, usta xizmati yoki texnika ijarasi</small></button>
-    <button onclick="openPage('market')" class="module animUp delay1"><span>02</span><b>Market ko‘rinishi</b><small>Mijozlar sizni qanday ko‘rishini tekshirish</small></button>
-    <button onclick="openPage('equipment')" class="module animUp delay2"><span>03</span><b>Texnika ro‘yxati</b><small>Ijara uskunalarini nazorat qilish</small></button>
-    <button onclick="openPage('result')" class="module animUp delay3"><span>04</span><b>AI moslik</b><small>Qaysi loyiha uchun mosligingiz</small></button>
+    <button onclick="openPage('provider')" class="module animUp delay1"><span>02</span><b>E’lonlarim</b><small>Edit, delete, status va ombor nazorati</small></button>
+    <button onclick="openPage('provider')" class="module animUp delay2"><span>03</span><b>Buyurtmalar</b><small>Mijozlardan kelgan xabarnomalar</small></button>
+    <button onclick="openPage('market')" class="module animUp delay3"><span>04</span><b>Market ko‘rinishi</b><small>Mijozlar e’lonlaringizni qanday ko‘rishini tekshirish</small></button>
   </div>
 </section>
 
 <section id="page-planner" class="page">
-  <button class="back" onclick="openPage('home')">← Asosiy sahifa</button>
+  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
   <div class="pageHead"><span class="badge">Planner</span><h2>Uy rejasini chizing</h2><p>Xonalarni qo‘shing, suring va o‘lchamini kiriting. Reja asosida platforma 3D model va AI smeta tayyorlaydi.</p></div>
 
   <div class="layout">
@@ -116,7 +132,7 @@
 </section>
 
 <section id="page-market" class="page">
-  <button class="back" onclick="openPage('home')">← Asosiy sahifa</button>
+  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
   <div class="pageHead"><span class="badge">Market</span><h2>Materiallar va sotuvchilar</h2></div>
   <div class="kpis"><div><b id="totalCost">0</b><small>Umumiy budjet</small></div><div><b id="materialCost">0</b><small>Material</small></div><div><b id="workersCount">0</b><small>Ishchilar</small></div><div><b id="duration">0</b><small>Muddat</small></div></div>
   <div class="tableBox"><table><thead><tr><th>Material</th><th>Turi</th><th>Miqdor</th><th>Jami</th><th>Sotuvchi</th><th>Status</th><th>Amal</th></tr></thead><tbody id="materialsBody"></tbody></table></div>
@@ -125,7 +141,7 @@
 </section>
 
 <section id="page-equipment" class="page">
-  <button class="back" onclick="openPage('home')">← Asosiy sahifa</button>
+  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
   <div class="pageHead"><span class="badge">Texnika va ustalar</span><h2>Ijara texnikasi va ustalar</h2><p>Loyiha hajmiga qarab kerakli texnika, ijara narxi va ustalar chiqadi. To‘g‘ridan-to‘g‘ri band qilishingiz mumkin.</p></div>
   <h3 class="secTitle">Ijara texnikasi va asboblar</h3>
   <div class="cards" id="toolsCards"></div>
@@ -135,7 +151,7 @@
 </section>
 
 <section id="page-provider" class="page">
-  <button class="back" onclick="openPage('home')">← Asosiy sahifa</button>
+  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
   <div class="pageHead"><span class="badge">E’lon beruvchi</span><h2>Material, usta yoki texnika e’loni</h2><p>Bu bo‘lim sotuvchi, ishlab chiqaruvchi, usta va ijara beruvchilar uchun. E’lonlar backend orqali qabul qilinadi.</p></div>
   <div class="layout">
     <div class="glass">
@@ -159,7 +175,7 @@
 </section>
 
 <section id="page-ai3d" class="page">
-  <button class="back" onclick="openPage('home')">← Asosiy sahifa</button>
+  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
   <div class="pageHead"><span class="badge">3D Model</span><h2>Uyingizning 3D modeli</h2><p>Planner’dagi rejangiz asosida real 3D model. Sichqoncha bilan aylantiring, scroll bilan kattalashtiring.</p></div>
 
   <div class="glass">
@@ -192,7 +208,7 @@
 </section>
 
 <section id="page-result" class="page">
-  <button class="back" onclick="openPage('home')">← Asosiy sahifa</button>
+  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
   <div class="pageHead"><span class="badge">Natija</span><h2>AI bashorat va smeta</h2><p>Uyingiz uchun qancha material, qancha vaqt va qancha pul kerakligi.</p></div>
 
   <div class="kpis">

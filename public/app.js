@@ -7,6 +7,16 @@ let currentListings = [];
 let currentOrders = [];
 let editingListingId = null;
 
+const ROLE_HOME = {
+  customer: "customer-home",
+  provider: "provider-home"
+};
+
+const ROLE_PAGES = {
+  customer: new Set(["customer-home", "planner", "market", "equipment", "ai3d", "result"]),
+  provider: new Set(["provider-home", "provider", "market", "equipment"])
+};
+
 function byId(id) {
   return document.getElementById(id);
 }
@@ -66,6 +76,7 @@ function init() {
   );
 
   setRoleMode(currentUser.role || "customer");
+  openHome();
   loadListings();
   loadOrders();
 }
@@ -93,6 +104,12 @@ function logout() {
 }
 
 function openPage(name) {
+  if (!canOpenPage(name)) {
+    openHome();
+    showToast("Bu bo‘lim sizning rolingiz uchun yopiq.", false);
+    return;
+  }
+
   document.querySelectorAll(".page").forEach(page => page.classList.remove("active"));
   byId(`page-${name}`)?.classList.add("active");
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -102,20 +119,19 @@ function openPage(name) {
   }
 }
 
+function openHome() {
+  const role = currentUser?.role || "customer";
+  openPage(ROLE_HOME[role] || ROLE_HOME.customer);
+}
+
+function canOpenPage(name) {
+  if (!currentUser) return name === "customer-home";
+  const role = currentUser.role || "customer";
+  return ROLE_PAGES[role]?.has(name);
+}
+
 function setRoleMode(role) {
   roleMode = role;
-
-  byId("customerMode")?.classList.toggle("active", role === "customer");
-  byId("providerMode")?.classList.toggle("active", role === "provider");
-  byId("customerModules")?.classList.toggle("hidden", role !== "customer");
-  byId("providerModules")?.classList.toggle("hidden", role !== "provider");
-
-  setText(
-    "moduleSubtitle",
-    role === "provider"
-      ? "E’lonlaringizni boshqaring, bozor ko‘rinishini tekshiring va mijozlarga chiqing."
-      : "Uy rejasini tuzing, smeta oling, material va ustalarni solishtiring."
-  );
 }
 
 function buildPlanPayload() {
