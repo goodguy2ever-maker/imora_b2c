@@ -340,13 +340,17 @@ app.post("/api/order", (req,res)=>{
   try{
     const item = cleanText(req.body.item);
     if(!item){ const e=new Error("Mahsulot nomi kerak"); e.status=400; throw e; }
+    const listingId = cleanText(req.body.listingId, "");
+    const listing = listingId ? listings.find(x => x.id === listingId) : null;
     const order = {
       id: "ORD-" + Date.now().toString(36).toUpperCase(),
       item,
       qty: cleanText(req.body.qty, ""),
-      supplier: cleanText(req.body.supplier, ""),
+      supplier: cleanText(req.body.supplier, listing?.business || ""),
       price: Number(req.body.price)||0,
-      phone: cleanText(req.body.phone, ""),
+      phone: cleanText(req.body.phone, listing?.phone || ""),
+      listingId,
+      providerPhone: cleanText(req.body.providerPhone, listing?.ownerPhone || listing?.phone || ""),
       user: req.body.user || null,
       status: "Qabul qilindi",
       createdAt: new Date().toISOString()
@@ -354,6 +358,14 @@ app.post("/api/order", (req,res)=>{
     orders.push(order);
     res.status(201).json({order, message:`Buyurtma qabul qilindi. Sotuvchi tez orada bog‘lanadi (${order.supplier||"sotuvchi"}).`});
   }catch(e){res.status(e.status||500).json({error:e.status?e.message:"Buyurtmada xatolik"})}
+});
+
+app.get("/api/orders", (req,res)=>{
+  const phone = cleanText(req.query.phone, "");
+  const filtered = phone
+    ? orders.filter(order => order.providerPhone === phone || order.phone === phone || order.user?.phone === phone)
+    : orders;
+  res.json({orders:filtered.slice().reverse()});
 });
 
 app.post("/api/book", (req,res)=>{
@@ -467,6 +479,26 @@ app.put("/api/listings/:id", (req,res)=>{
     });
     res.json({listing:item});
   }catch(e){console.error(e);res.status(e.status || 500).json({error:e.status ? e.message : "E’lon tahrirlashda xatolik"})}
+});
+
+app.delete("/api/listings/:id", (req,res)=>{
+  try{
+    const index = listings.findIndex(x => x.id === req.params.id);
+    if(index === -1){
+      const err = new Error("E’lon topilmadi");
+      err.status = 404;
+      throw err;
+    }
+    const item = listings[index];
+    const ownerPhone = cleanText(req.body.owner?.phone || req.query.phone || "", "");
+    if(item.ownerPhone && ownerPhone && item.ownerPhone !== ownerPhone){
+      const err = new Error("Faqat o‘zingiz qo‘ygan e’lonni o‘chirishingiz mumkin");
+      err.status = 403;
+      throw err;
+    }
+    listings.splice(index, 1);
+    res.json({ok:true});
+  }catch(e){console.error(e);res.status(e.status || 500).json({error:e.status ? e.message : "E’lon o‘chirishda xatolik"})}
 });
 
 app.post("/api/generate-image", upload.single("siteImage"), async (req,res)=>{

@@ -4,6 +4,7 @@ let currentUser = JSON.parse(localStorage.getItem(STORAGE_USER_KEY) || "null");
 let currentPlan = null;
 let roleMode = currentUser?.role || "customer";
 let currentListings = [];
+let currentOrders = [];
 let editingListingId = null;
 
 function byId(id) {
@@ -66,6 +67,7 @@ function init() {
 
   setRoleMode(currentUser.role || "customer");
   loadListings();
+  loadOrders();
 }
 
 function registerUser() {
@@ -375,6 +377,14 @@ async function postJson(url, body) {
   return response.json();
 }
 
+async function requestJson(url, options = {}) {
+  const response = await fetch(url, {
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    ...options
+  });
+  return response.json();
+}
+
 function setButtonBusy(id, label = "...") {
   const button = byId(id);
   if (!button) return null;
@@ -538,6 +548,9 @@ function isOwnListing(item) {
 }
 
 function listingCard(item, editable = false) {
+  const canOrder = !editable && currentUser?.role !== "provider";
+  const safeId = escapeHtml(item.id);
+  const status = item.status || "Published";
   return `
     <div class="itemCard">
       <h3>${escapeHtml(item.title)}</h3>
@@ -545,9 +558,15 @@ function listingCard(item, editable = false) {
       <p><b>Tur:</b> ${escapeHtml(item.typeLabel)}</p>
       <p><b>Narx:</b> ${Number(item.price).toLocaleString("uz-UZ")} so‘m / ${escapeHtml(item.unit)}</p>
       <p><b>Ombor:</b> ${Number(item.stock).toLocaleString("uz-UZ")}</p>
-      <span class="status ok">${escapeHtml(item.status)}</span>
-      <p>${escapeHtml(item.phone)}</p>
-      ${editable ? `<button class="ord wide" onclick="editListing('${item.id}')">E’lonni tahrirlash</button>` : ""}
+      <p><b>Telefon:</b> ${escapeHtml(item.phone)}</p>
+      <span class="status ${status === "Moderation" ? "warn" : "ok"}">${escapeHtml(status)}</span>
+      ${editable ? `
+        <div class="listingActions">
+          <button class="ord" onclick="editListing('${safeId}')">Edit</button>
+          <button class="ord danger" onclick="deleteListing('${safeId}')">Delete</button>
+        </div>
+      ` : ""}
+      ${canOrder ? `<button class="ord wide" id="listingOrder-${safeId}" onclick="orderListing('${safeId}')">Buyurtma berish</button>` : ""}
     </div>
   `;
 }
@@ -592,9 +611,57 @@ async function loadListings() {
     const data = await response.json();
     currentListings = data.listings || [];
     renderListings();
+    renderProviderOrders();
   } catch (error) {
     setText("listingStatus", "E’lonlarni yuklashda xatolik yuz berdi.");
   }
+}
+
+async function loadOrders() {
+  if (!currentUser) return;
+
+  try {
+    const response = await fetch(`/api/orders?phone=${encodeURIComponent(currentUser.phone)}`);
+    const data = await response.json();
+    currentOrders = data.orders || [];
+    renderProviderOrders();
+  } catch (error) {
+    currentOrders = [];
+    renderProviderOrders();
+  }
+}
+
+function renderProviderOrders() {
+  const box = byId("providerOrders");
+  const count = byId("orderCount");
+  if (!box || !count) return;
+
+  const ownListings = currentListings.filter(isOwnListing);
+  const ownListingIds = new Set(ownListings.map(item => item.id));
+  const providerOrders = currentOrders.filter(order =>
+    order.providerPhone === currentUser?.phone ||
+    order.phone === currentUser?.phone ||
+    ownListingIds.has(order.listingId)
+  );
+
+  count.textContent = providerOrders.length;
+  count.className = `status ${providerOrders.length ? "warn" : "ok"}`;
+
+  if (!providerOrders.length) {
+    box.innerHTML = "<p>Hali buyurtma yo‘q.</p>";
+    return;
+  }
+
+  box.innerHTML = providerOrders.map(order => `
+    <div class="itemCard orderNotice">
+      <h3>${escapeHtml(order.item)}</h3>
+      <p><b>Mijoz:</b> ${escapeHtml(order.user?.name || "Noma’lum")} · ${escapeHtml(order.user?.phone || "telefon yo‘q")}</p>
+      <p><b>Miqdor:</b> ${escapeHtml(order.qty || "loyiha bo‘yicha")}</p>
+      <p><b>Summa:</b> ${money(order.price || 0)}</p>
+      <span class="status warn">${escapeHtml(order.status || "Qabul qilindi")}</span>
+      <p>${new Date(order.createdAt).toLocaleString("uz-UZ")}</p>
+    </div>
+  `).join("");
 }
 
 function listingPayloadFromForm() {
@@ -670,6 +737,55 @@ async function createListing() {
   setText("listingStatus", editingListingId ? "E’lon yangilandi." : "E’lon qabul qilindi.");
   resetListingForm();
   await loadListings();
+}
+
+async function deleteListing(id) {
+  const item = currentListings.find(listing => listing.id === id);
+  if (!item) return;
+  if (!confirm(`${item.title} e’lonini o‘chirasizmi?`)) return;
+
+  const data = await requestJson(`/api/listings/${id}?phone=${encodeURIComponent(currentUser?.phone || "")}`, {
+    method: "DELETE",
+    body: JSON.stringify({ owner: currentUser })
+  });
+
+  if (data.error) {
+    setText("listingStatus", data.error);
+    return;
+  }
+
+  showToast("E’lon o‘chirildi.");
+  await loadListings();
+}
+
+async function orderListing(id) {
+  const item = currentListings.find(listing => listing.id === id);
+  if (!item) return;
+
+  const button = setButtonBusy(`listingOrder-${id}`);
+  const result = await postJson("/api/order", {
+    listingId: item.id,
+    item: item.title,
+    qty: `1 ${item.unit || "dona"}`,
+    supplier: item.business,
+    price: Number(item.price) || 0,
+    phone: item.phone,
+    providerPhone: item.ownerPhone || item.phone,
+    user: currentUser
+  });
+
+  if (result.error) {
+    showToast(result.error, false);
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Buyurtma berish";
+    }
+    return;
+  }
+
+  showToast("Buyurtma sotuvchiga yuborildi.");
+  if (button) markButtonDone(button, "Yuborildi");
+  await loadOrders();
 }
 
 init();
