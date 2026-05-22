@@ -1,0 +1,675 @@
+const STORAGE_USER_KEY = "buildai_user";
+
+let currentUser = JSON.parse(localStorage.getItem(STORAGE_USER_KEY) || "null");
+let currentPlan = null;
+let roleMode = currentUser?.role || "customer";
+let currentListings = [];
+let editingListingId = null;
+
+function byId(id) {
+  return document.getElementById(id);
+}
+
+function setText(id, value) {
+  const el = byId(id);
+  if (el) el.textContent = value;
+}
+
+function inputValue(id, fallback = "") {
+  return byId(id)?.value ?? fallback;
+}
+
+function inputNumber(id, fallback = 0) {
+  const value = Number(inputValue(id, fallback));
+  return Number.isFinite(value) ? value : fallback;
+}
+
+function money(value) {
+  return `${Math.round(value).toLocaleString("uz-UZ")} so‘m`;
+}
+
+function compactMillion(value) {
+  return `${Math.round(value / 1000000)} mln`;
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "\"": "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+
+function statusClass(score) {
+  if (score >= 90) return "ok";
+  if (score >= 75) return "warn";
+  return "bad";
+}
+
+function statusText(score) {
+  if (score >= 90) return "Ishonchli";
+  if (score >= 75) return "O‘rtacha";
+  return "Tekshirish kerak";
+}
+
+function init() {
+  if (!currentUser) return;
+
+  byId("registerPage")?.classList.add("hidden");
+  byId("app")?.classList.remove("hidden");
+  setText(
+    "userMini",
+    `${currentUser.name} · ${currentUser.city} · ${currentUser.role === "provider" ? "E’lon beruvchi" : "Uy quruvchi"}`
+  );
+
+  setRoleMode(currentUser.role || "customer");
+  loadListings();
+}
+
+function registerUser() {
+  const name = inputValue("regName").trim();
+  const phone = inputValue("regPhone").trim();
+  const city = inputValue("regCity");
+  const role = inputValue("regRole");
+
+  if (!name || !phone) {
+    alert("Ism va telefon raqamingizni kiriting.");
+    return;
+  }
+
+  currentUser = { name, phone, city, role };
+  roleMode = role;
+  localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+  init();
+}
+
+function logout() {
+  localStorage.removeItem(STORAGE_USER_KEY);
+  location.reload();
+}
+
+function openPage(name) {
+  document.querySelectorAll(".page").forEach(page => page.classList.remove("active"));
+  byId(`page-${name}`)?.classList.add("active");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+
+  if (typeof window.onPageOpen === "function") {
+    window.onPageOpen(name);
+  }
+}
+
+function setRoleMode(role) {
+  roleMode = role;
+
+  byId("customerMode")?.classList.toggle("active", role === "customer");
+  byId("providerMode")?.classList.toggle("active", role === "provider");
+  byId("customerModules")?.classList.toggle("hidden", role !== "customer");
+  byId("providerModules")?.classList.toggle("hidden", role !== "provider");
+
+  setText(
+    "moduleSubtitle",
+    role === "provider"
+      ? "E’lonlaringizni boshqaring, bozor ko‘rinishini tekshiring va mijozlarga chiqing."
+      : "Uy rejasini tuzing, smeta oling, material va ustalarni solishtiring."
+  );
+}
+
+function buildPlanPayload() {
+  return {
+    user: currentUser,
+    prompt: inputValue("prompt"),
+    area: inputNumber("area"),
+    floors: inputNumber("floors"),
+    rooms: inputNumber("rooms"),
+    budget: inputNumber("budget"),
+    city: currentUser?.city || "Toshkent",
+    style: inputValue("style", "Modern"),
+    wallType: inputValue("wallType", "brick"),
+    foundationType: inputValue("foundationType", "strip"),
+    roofType: inputValue("roofType", "metal"),
+    seismicZone: inputNumber("seismicZone", 8)
+  };
+}
+
+async function fetchPlan() {
+  const response = await fetch("/api/plan", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(buildPlanPayload())
+  });
+  return response.json();
+}
+
+async function createPlan() {
+  setText("aiText", "AI hisob-kitob tayyorlayapti...");
+  openPage("result");
+
+  let data;
+  try {
+    data = await fetchPlan();
+  } catch (error) {
+    setText("aiText", "Serverga ulanishda xatolik. `npm run dev` ishlayotganini tekshiring.");
+    return null;
+  }
+
+  if (data.error) {
+    setText("aiText", data.error);
+    return null;
+  }
+
+  currentPlan = data;
+  renderResult(data);
+  return data;
+}
+
+function drawPlan(project) {
+  const svg = byId("floorPlan");
+  if (!svg) return;
+
+  const floorArea = Number(project.area);
+  const floors = Number(project.floors);
+  const totalArea = floorArea * floors;
+  const roomCount = Number(project.rooms);
+
+  svg.innerHTML = `
+    <rect width="560" height="340" fill="#fff"/>
+    <rect x="22" y="22" width="516" height="286" fill="none" stroke="#ff7a00" stroke-width="3"/>
+  `;
+
+  addSvgRoom(svg, 35, 35, 200, 112, "Mehmonxona", Math.round(floorArea * 0.22));
+  addSvgRoom(svg, 235, 35, 135, 112, "Oshxona", Math.round(floorArea * 0.15), "room2");
+  addSvgRoom(svg, 370, 35, 150, 75, "Hammom", Math.max(7, Math.round(floorArea * 0.05)), "room2");
+  addSvgRoom(svg, 370, 110, 150, 185, "Yotoqxona", Math.round(floorArea * 0.14));
+  addSvgRoom(svg, 35, 147, 155, 148, "Yotoqxona 2", Math.round(floorArea * 0.13));
+  addSvgRoom(svg, 190, 147, 180, 148, "Koridor/Garaj", Math.round(floorArea * 0.18), "room2");
+
+  svg.innerHTML += `
+    <text x="280" y="328" fill="#7a5d42" font-size="13" text-anchor="middle">
+      ${Math.round(totalArea)} m² umumiy · ${floors} qavat · ${roomCount} xona · ${escapeHtml(project.style)}
+    </text>
+  `;
+}
+
+function addSvgRoom(svg, x, y, width, height, name, area, className = "room") {
+  svg.innerHTML += `
+    <rect class="${className}" x="${x}" y="${y}" width="${width}" height="${height}" rx="8"/>
+    <text x="${x + width / 2}" y="${y + height / 2 - 5}" fill="#27180a" font-size="14" text-anchor="middle">${name}</text>
+    <text x="${x + width / 2}" y="${y + height / 2 + 14}" fill="#ff7a00" font-size="12" text-anchor="middle">${area} m²</text>
+  `;
+}
+
+function renderResult(data) {
+  drawPlan(data.project);
+
+  const { costs, prediction, project } = data;
+  const totalArea = Math.round(project.area * project.floors);
+
+  setText("rTotal", compactMillion(costs.totalCost));
+  setText("rDuration", `${prediction.months} oy`);
+  setText("rWorkers", `${prediction.workers} ta`);
+  setText("rArea", `${totalArea} m²`);
+
+  setText("totalCost", compactMillion(costs.totalCost));
+  setText("materialCost", compactMillion(costs.materialTotal));
+  setText("workersCount", `${prediction.workers} ta`);
+  setText("duration", `${prediction.months} oy`);
+
+  renderCostBreakdown(costs);
+  renderNeedsList(data.materials);
+  renderMaterialsTable(data.materials, data.suppliers[0]);
+  renderSuppliers(data.suppliers);
+  renderTools(data.tools);
+  renderMasters(data.masters);
+  renderStages(prediction.stages);
+  setText("aiText", data.aiText);
+}
+
+function renderCostBreakdown(costs) {
+  const box = byId("costBreakdown");
+  if (!box) return;
+
+  const rows = [
+    ["Materiallar", costs.materialTotal],
+    ["Ustalar ish haqi", costs.workCost],
+    ["Texnika ijarasi", costs.rentCost],
+    ["Transport", costs.transportCost]
+  ];
+  const max = Math.max(...rows.map(row => row[1]), 1);
+
+  box.innerHTML = rows.map(([label, value]) => `
+    <div class="bd">
+      <div class="bdtop"><span>${label}</span><b>${money(value)}</b></div>
+      <div class="bar"><i style="width:${Math.round(value / max * 100)}%"></i></div>
+    </div>
+  `).join("") + `
+    <div class="bd total">
+      <div class="bdtop"><span>Jami</span><b>${money(costs.totalCost)}</b></div>
+    </div>
+  `;
+}
+
+function renderNeedsList(materials) {
+  const box = byId("needsList");
+  if (!box) return;
+
+  box.innerHTML = materials.slice(0, 6).map(material => `
+    <div class="need">
+      <span class="nq">${material.qty.toLocaleString("uz-UZ")} ${escapeHtml(material.unit)}</span>
+      <div>
+        <b>${escapeHtml(material.name)}</b>
+        <small>${escapeHtml(material.type)}</small>
+      </div>
+      <b class="np">${money(material.total)}</b>
+    </div>
+  `).join("");
+}
+
+function renderMaterialsTable(materials, supplier) {
+  const tableBody = byId("materialsBody");
+  if (!tableBody) return;
+
+  tableBody.innerHTML = materials.map((material, index) => {
+    const stock = supplier?.stock?.[material.key] || 0;
+    const hasEnoughStock = stock >= material.qty;
+
+    return `
+      <tr>
+        <td><b>${escapeHtml(material.name)}</b></td>
+        <td>${escapeHtml(material.type)}<br><small>${escapeHtml(material.basis || "")}</small></td>
+        <td>${material.qty.toLocaleString("uz-UZ")} ${escapeHtml(material.unit)}</td>
+        <td><b>${money(material.total)}</b></td>
+        <td>${escapeHtml(supplier?.name || "-")}<br><small>Ombor: ${stock.toLocaleString("uz-UZ")}</small></td>
+        <td><span class="status ${hasEnoughStock ? "ok" : "bad"}">${hasEnoughStock ? "Bor" : "Yetmaydi"}</span></td>
+        <td><button class="ord" id="ord${index}" onclick="orderMaterial(${index})">Buyurtma</button></td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function renderSuppliers(suppliers) {
+  const box = byId("supplierCards");
+  if (!box) return;
+
+  box.innerHTML = suppliers.slice(0, 3).map((supplier, index) => `
+    <div class="itemCard">
+      <h3>${escapeHtml(supplier.name)}</h3>
+      <p>${escapeHtml(supplier.city)} · ${supplier.rating} reyting · ${escapeHtml(supplier.delivery)}</p>
+      <p><b>Status:</b> ${escapeHtml(supplier.status)}</p>
+      <p><b>Ombor mosligi:</b> ${supplier.inventoryFit}%</p>
+      <span class="status ${statusClass(supplier.score)}">${statusText(supplier.score)} · ${supplier.score}%</span>
+      <p>${escapeHtml(supplier.phone)}</p>
+      <button class="ord wide" id="sup${index}" onclick="orderSupplier(${index})">Shu sotuvchidan buyurtma</button>
+    </div>
+  `).join("");
+}
+
+function renderTools(tools) {
+  const box = byId("toolsCards");
+  if (!box) return;
+
+  box.innerHTML = tools.map((tool, index) => `
+    <div class="itemCard">
+      <h3>${escapeHtml(tool.name)}</h3>
+      <p>${escapeHtml(tool.purpose)}</p>
+      <p><b>Tur:</b> ${escapeHtml(tool.category)}</p>
+      <p><b>Kerak:</b> ${tool.qty} ta · <b>Muddat:</b> taxminan ${tool.days} kun</p>
+      <p><b>Ijara:</b> ${money(tool.pricePerDay)} / kun</p>
+      <p class="big">Jami: <b>${money(tool.total)}</b></p>
+      <span class="status ok">Band qilish mumkin</span>
+      <button class="ord wide" id="eq${index}" onclick="bookEquipment(${index})">Band qilish</button>
+    </div>
+  `).join("");
+}
+
+function renderMasters(masters) {
+  const box = byId("mastersCards");
+  if (!box) return;
+
+  box.innerHTML = masters.map((master, index) => `
+    <div class="itemCard">
+      <h3>${escapeHtml(master.role)}</h3>
+      <p>${escapeHtml(master.city)} · ${master.rating} reyting</p>
+      <p><b>Hajm:</b> ${escapeHtml(master.basis)}</p>
+      <p><b>Narx:</b> ${money(master.rate)} / ${escapeHtml(master.unit)}</p>
+      <p class="big">Jami: <b>${money(master.total)}</b></p>
+      <span class="status ${master.available ? "ok" : "warn"}">${master.available ? "Band qilish mumkin" : "Hozir band"}</span>
+      <p>${escapeHtml(master.phone)}</p>
+      <button class="ord wide" id="ms${index}" ${master.available ? "" : "disabled"} onclick="bookMaster(${index})">
+        ${master.available ? "Ustani band qilish" : "Navbatga yozilish"}
+      </button>
+    </div>
+  `).join("");
+}
+
+function renderStages(stages) {
+  const box = byId("stages");
+  if (!box) return;
+
+  box.innerHTML = stages.map((stage, index) => `
+    <div class="stage"><b>${index + 1}</b><span>${escapeHtml(stage)}</span></div>
+  `).join("");
+}
+
+function showToast(message, ok = true) {
+  let toast = byId("toast");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "toast";
+    document.body.appendChild(toast);
+  }
+
+  toast.className = `toast ${ok ? "ok" : "bad"} show`;
+  toast.textContent = message;
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => toast.classList.remove("show"), 3800);
+}
+
+async function postJson(url, body) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  return response.json();
+}
+
+function setButtonBusy(id, label = "...") {
+  const button = byId(id);
+  if (!button) return null;
+
+  button.disabled = true;
+  button.textContent = label;
+  return button;
+}
+
+function markButtonDone(button, label) {
+  if (!button) return;
+  button.textContent = label;
+  button.classList.add("done");
+}
+
+async function orderMaterial(index) {
+  const material = currentPlan?.materials?.[index];
+  if (!material) return;
+
+  const supplier = currentPlan.suppliers[0];
+  const button = setButtonBusy(`ord${index}`);
+  const result = await postJson("/api/order", {
+    item: material.name,
+    qty: `${material.qty} ${material.unit}`,
+    supplier: supplier?.name,
+    price: material.total,
+    phone: supplier?.phone,
+    user: currentUser
+  });
+
+  if (result.error) {
+    showToast(result.error, false);
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Buyurtma";
+    }
+    return;
+  }
+
+  showToast(`${material.name} buyurtma qilindi (${result.order.id})`);
+  markButtonDone(button, "Buyurtma berildi");
+}
+
+async function orderSupplier(index) {
+  const supplier = currentPlan?.suppliers?.[index];
+  if (!supplier) return;
+
+  const button = setButtonBusy(`sup${index}`);
+  const result = await postJson("/api/order", {
+    item: "Materiallar to‘plami",
+    qty: "loyiha bo‘yicha",
+    supplier: supplier.name,
+    price: currentPlan.costs.materialTotal,
+    phone: supplier.phone,
+    user: currentUser
+  });
+
+  if (result.error) {
+    showToast(result.error, false);
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Shu sotuvchidan buyurtma";
+    }
+    return;
+  }
+
+  showToast(`${supplier.name}ga buyurtma yuborildi (${result.order.id})`);
+  markButtonDone(button, "Yuborildi");
+}
+
+async function bookEquipment(index) {
+  const tool = currentPlan?.tools?.[index];
+  if (!tool) return;
+
+  const button = setButtonBusy(`eq${index}`);
+  const result = await postJson("/api/book", {
+    kind: "equipment",
+    target: tool.name,
+    role: tool.category,
+    days: tool.days,
+    total: tool.total,
+    user: currentUser
+  });
+
+  if (result.error) {
+    showToast(result.error, false);
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Band qilish";
+    }
+    return;
+  }
+
+  showToast(`${tool.name} band qilindi (${result.booking.id})`);
+  markButtonDone(button, "Band qilindi");
+}
+
+async function bookMaster(index) {
+  const master = currentPlan?.masters?.[index];
+  if (!master) return;
+
+  const button = setButtonBusy(`ms${index}`);
+  const result = await postJson("/api/book", {
+    kind: "master",
+    target: master.role,
+    role: master.role,
+    total: master.total,
+    phone: master.phone,
+    user: currentUser
+  });
+
+  if (result.error) {
+    showToast(result.error, false);
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Ustani band qilish";
+    }
+    return;
+  }
+
+  showToast(`${master.role} band qilindi (${result.booking.id})`);
+  markButtonDone(button, "Band qilindi");
+}
+
+async function generate3D() {
+  const box = byId("imageResult");
+  if (!box) return;
+
+  if (!currentPlan) {
+    const data = await createPlan();
+    if (!data) return;
+    openPage("ai3d");
+  }
+
+  box.textContent = "3D render tayyorlanmoqda...";
+
+  const form = new FormData();
+  form.append("prompt", inputValue("prompt"));
+  form.append("area", inputValue("area"));
+  form.append("floors", inputValue("floors"));
+  form.append("rooms", inputValue("rooms"));
+  form.append("city", currentUser?.city || "Toshkent");
+  form.append("style", inputValue("style"));
+
+  const file = byId("siteImage")?.files?.[0];
+  if (file) form.append("siteImage", file);
+
+  const response = await fetch("/api/generate-image", { method: "POST", body: form });
+  const data = await response.json();
+
+  if (data.error) {
+    box.textContent = data.error;
+    return;
+  }
+
+  box.innerHTML = `<img src="${data.image}" alt="AI generated house">`;
+}
+
+function isOwnListing(item) {
+  return !currentUser || item.ownerPhone === currentUser.phone || item.phone === currentUser.phone;
+}
+
+function listingCard(item, editable = false) {
+  return `
+    <div class="itemCard">
+      <h3>${escapeHtml(item.title)}</h3>
+      <p>${escapeHtml(item.business)} · ${escapeHtml(item.city)}</p>
+      <p><b>Tur:</b> ${escapeHtml(item.typeLabel)}</p>
+      <p><b>Narx:</b> ${Number(item.price).toLocaleString("uz-UZ")} so‘m / ${escapeHtml(item.unit)}</p>
+      <p><b>Ombor:</b> ${Number(item.stock).toLocaleString("uz-UZ")}</p>
+      <span class="status ok">${escapeHtml(item.status)}</span>
+      <p>${escapeHtml(item.phone)}</p>
+      ${editable ? `<button class="ord wide" onclick="editListing('${item.id}')">E’lonni tahrirlash</button>` : ""}
+    </div>
+  `;
+}
+
+function renderListings() {
+  const ownListings = currentListings.filter(isOwnListing);
+  const materialListings = currentListings.filter(item => item.type === "material");
+  const equipmentListings = currentListings.filter(item => item.type === "equipment" || item.type === "service");
+
+  const providerBox = byId("listingCards");
+  if (providerBox) {
+    providerBox.innerHTML = ownListings.length
+      ? ownListings.map(item => listingCard(item, true)).join("")
+      : "<p>Sizda hali e’lon yo‘q.</p>";
+  }
+
+  const marketBox = byId("marketListings");
+  if (marketBox) {
+    marketBox.innerHTML = materialListings.length
+      ? materialListings.map(item => listingCard(item)).join("")
+      : "<p>Hali material e’loni yo‘q.</p>";
+  }
+
+  const equipmentBox = byId("equipmentListings");
+  if (equipmentBox) {
+    equipmentBox.innerHTML = equipmentListings.length
+      ? equipmentListings.map(item => listingCard(item)).join("")
+      : "<p>Hali texnika yoki usta e’loni yo‘q.</p>";
+  }
+
+  setText(
+    "listingStatus",
+    ownListings.length
+      ? "E’lonlaringiz yuklandi. Tahrirlash uchun karta ichidagi tugmani bosing."
+      : "Hali e’lon qo‘shilmagan."
+  );
+}
+
+async function loadListings() {
+  try {
+    const response = await fetch("/api/listings");
+    const data = await response.json();
+    currentListings = data.listings || [];
+    renderListings();
+  } catch (error) {
+    setText("listingStatus", "E’lonlarni yuklashda xatolik yuz berdi.");
+  }
+}
+
+function listingPayloadFromForm() {
+  return {
+    business: inputValue("listingBusiness").trim() || currentUser?.name,
+    type: inputValue("listingType"),
+    title: inputValue("listingTitle").trim(),
+    price: inputNumber("listingPrice"),
+    unit: inputValue("listingUnit").trim(),
+    stock: inputNumber("listingStock"),
+    phone: inputValue("listingPhone").trim() || currentUser?.phone,
+    city: currentUser?.city || "Toshkent",
+    note: inputValue("listingNote").trim(),
+    owner: currentUser
+  };
+}
+
+function fillListingForm(item) {
+  byId("listingBusiness").value = item.business || "";
+  byId("listingType").value = item.type || "material";
+  byId("listingTitle").value = item.title || "";
+  byId("listingPrice").value = item.price || 0;
+  byId("listingUnit").value = item.unit || "";
+  byId("listingStock").value = item.stock || 0;
+  byId("listingPhone").value = item.phone || currentUser?.phone || "";
+  byId("listingNote").value = item.note || "";
+}
+
+function resetListingForm() {
+  editingListingId = null;
+
+  const submit = byId("listingSubmit");
+  if (submit) submit.textContent = "E’lonni joylash";
+
+  ["listingTitle", "listingNote"].forEach(id => {
+    const input = byId(id);
+    if (input) input.value = "";
+  });
+}
+
+function editListing(id) {
+  const item = currentListings.find(listing => listing.id === id);
+  if (!item) return;
+
+  editingListingId = id;
+  fillListingForm(item);
+
+  const submit = byId("listingSubmit");
+  if (submit) submit.textContent = "E’lonni saqlash";
+
+  setText("listingStatus", "E’lon tahrirlash rejimida.");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+async function createListing() {
+  const url = editingListingId ? `/api/listings/${editingListingId}` : "/api/listings";
+  const method = editingListingId ? "PUT" : "POST";
+
+  setText("listingStatus", editingListingId ? "E’lon saqlanmoqda..." : "E’lon yuborilmoqda...");
+
+  const response = await fetch(url, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(listingPayloadFromForm())
+  });
+  const data = await response.json();
+
+  if (data.error) {
+    setText("listingStatus", data.error);
+    return;
+  }
+
+  setText("listingStatus", editingListingId ? "E’lon yangilandi." : "E’lon qabul qilindi.");
+  resetListingForm();
+  await loadListings();
+}
+
+init();

@@ -1,0 +1,8 @@
+node_modules/
+.tools/
+.DS_Store
+.env
+scripts/
+/logo/
+.vscode/
+requirements-knowledge.txt

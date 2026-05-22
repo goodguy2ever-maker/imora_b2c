@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>BuildAI Premium</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="registerPage" class="register">
+  <div class="blob b1"></div><div class="blob b2"></div>
+  <div class="registerCard animUp">
+    <img class="logoImage" src="logo/buildai-logo.jpg" alt="BuildAI logo">
+    <h1>Build<span>AI</span></h1>
+    <p>Uy qurish jarayonini AI yordamida rejalashtiruvchi premium platforma.</p>
+    <label>Ismingiz</label><input id="regName" placeholder="Ismingiz">
+    <label>Telefon raqam</label><input id="regPhone" placeholder="+998 90 123 45 67">
+    <label>Shahar</label><select id="regCity"><option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Qo‘qon</option></select>
+    <label>Rolingiz</label><select id="regRole"><option value="customer">Uy quruvchi foydalanuvchi</option><option value="provider">Usta / sotuvchi / ijara beruvchi</option></select>
+    <button onclick="registerUser()" class="btn full">Platformaga kirish</button>
+  </div>
+</section>
+
+<div id="app" class="hidden">
+<nav class="nav">
+  <div class="brand"><img class="logoImage small" src="logo/buildai-logo.jpg" alt="BuildAI logo"><b>Build<span>AI</span></b></div>
+  <div class="navRight"><span id="userMini"></span><button onclick="logout()" class="miniBtn">Chiqish</button></div>
+</nav>
+
+<main>
+<section id="page-home" class="page active">
+  <div class="hero">
+    <div class="heroText animLeft">
+      <span class="badge">Premium AI Construction Ecosystem</span>
+      <h1>Uy qurishni <span>AI</span> bilan oldindan ko‘ring</h1>
+      <p>BuildAI insonlarga uy qurishdan oldin loyiha, material, texnika, budjet, ishchi soni va muddatni taxmin qilishga yordam beradi. Tadbirkorlar esa o‘z materiallari va xizmatlarini mijozlarga chiqaradi.</p>
+      <div class="roleSwitch">
+        <button id="customerMode" class="modeBtn active" onclick="setRoleMode('customer')">Uy quruvchi</button>
+        <button id="providerMode" class="modeBtn" onclick="setRoleMode('provider')">E’lon beruvchi</button>
+      </div>
+    </div>
+    <div class="heroVisual animRight">
+      <div class="houseCard">
+        <div class="roof"></div><div class="homeBox"><div></div><div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="moduleTitle animUp">
+    <h2>Kerakli bo‘limni tanlang</h2>
+    <p id="moduleSubtitle">AI hisob-kitob, materiallar, texnika va yakuniy xulosa.</p>
+  </div>
+  <div class="modules" id="customerModules">
+    <button onclick="openPage('planner')" class="module animUp"><span>01</span><b>Planner</b><small>Xonalarni chizib uy rejasini tuzish</small></button>
+    <button onclick="openPage('market')" class="module animUp delay1"><span>02</span><b>Material bozori</b><small>Narx, ombor va mos sotuvchilar</small></button>
+    <button onclick="openPage('equipment')" class="module animUp delay2"><span>03</span><b>Texnika ijara</b><small>Ekskavator, mixer, yuk mashina va asboblar</small></button>
+    <button onclick="openPage('ai3d')" class="module animUp delay3"><span>04</span><b>3D model</b><small>Reja asosida real 3D uy modeli</small></button>
+    <button onclick="openPage('result')" class="module animUp delay4"><span>05</span><b>AI xulosa</b><small>Bosqichlar, muddat va tavsiyalar</small></button>
+  </div>
+  <div class="modules hidden" id="providerModules">
+    <button onclick="openPage('provider')" class="module animUp"><span>01</span><b>E’lon qo‘shish</b><small>Material, usta xizmati yoki texnika ijarasi</small></button>
+    <button onclick="openPage('market')" class="module animUp delay1"><span>02</span><b>Market ko‘rinishi</b><small>Mijozlar sizni qanday ko‘rishini tekshirish</small></button>
+    <button onclick="openPage('equipment')" class="module animUp delay2"><span>03</span><b>Texnika ro‘yxati</b><small>Ijara uskunalarini nazorat qilish</small></button>
+    <button onclick="openPage('result')" class="module animUp delay3"><span>04</span><b>AI moslik</b><small>Qaysi loyiha uchun mosligingiz</small></button>
+  </div>
+</section>
+
+<section id="page-planner" class="page">
+  <button class="back" onclick="openPage('home')">← Asosiy sahifa</button>
+  <div class="pageHead"><span class="badge">Planner</span><h2>Uy rejasini chizing</h2><p>Xonalarni qo‘shing, suring va o‘lchamini kiriting. Reja asosida platforma 3D model va AI smeta tayyorlaydi.</p></div>
+
+  <div class="layout">
+    <div class="glass">
+      <h3>Loyiha parametrlari</h3>
+      <label>Uy umumiy maydoni (m²)</label><input id="pTotalArea" type="number" min="20" max="5000" step="0.1" value="150" onchange="setPlannerTotalArea(this.value)">
+      <div class="grid2">
+        <div><label>Qavatlar</label><select id="pFloors" onchange="setPlannerParam('floors',this.value)"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></div>
+        <div><label>Qavat balandligi (m)</label><input id="pHeight" type="number" step="0.1" value="3" onchange="setPlannerParam('floorHeight',this.value)"></div>
+      </div>
+      <div class="grid2">
+        <div><label>Devor materiali</label><select id="pWall" onchange="setPlannerParam('wallType',this.value)"><option value="brick">Pishiq g‘isht</option><option value="gazoblock">Gazoblok</option><option value="monolith">Monolit</option></select></div>
+        <div><label>Tom turi</label><select id="pRoof" onchange="setPlannerParam('roofType',this.value)"><option value="metal">Metallocherepitsa</option><option value="soft">Yumshoq tom</option><option value="flat">Yassi tom</option></select></div>
+      </div>
+      <label>Uslub</label><select id="pStyle" onchange="setPlannerParam('style',this.value)"><option>Modern</option><option>Minimal</option><option>Classic</option><option>Milliy</option></select>
+
+      <div class="roomTools">
+        <button class="btn small" onclick="addRoom()">+ Xona qo‘shish</button>
+        <button class="btn ghost small" onclick="renameSelected()">Nomini o‘zgartirish</button>
+        <button class="btn ghost small" onclick="resetPlanner()">Tozalash</button>
+      </div>
+      <div id="roomList" class="roomList"></div>
+
+      <label>AI ga yozing (xohishlaringiz)</label>
+      <textarea id="prompt">Modern uy. Katta oshxona, mustahkam poydevor, arzonroq material variantlari kerak.</textarea>
+      <div class="grid2"><div><label>Budjet mln so‘m</label><input id="budget" type="number" value="550"></div><div><label>Poydevor</label><select id="foundationType"><option value="strip">Lentasimon</option><option value="slab">Plita</option><option value="pile">Qoziqli</option></select></div></div>
+      <div><label>Seysmik zona</label><select id="seismicZone"><option value="7">7 ball</option><option selected value="8">8 ball</option><option value="9">9 ball</option></select></div>
+
+      <button onclick="createPlan()" class="btn full">📊 AI hisob-kitob (material, smeta, ustalar)</button>
+      <button onclick="openModelFromPlanner()" class="btn ghost full">🏠 3D modelni ko‘rish</button>
+
+      <!-- planner sinxronlaydigan maydonlar -->
+      <input type="hidden" id="area" value="150">
+      <input type="hidden" id="rooms" value="5">
+      <input type="hidden" id="floors" value="2">
+      <input type="hidden" id="style" value="Modern">
+      <input type="hidden" id="wallType" value="brick">
+      <input type="hidden" id="roofType" value="metal">
+    </div>
+
+    <div class="glass">
+      <h3>2D reja <small style="color:var(--muted);font-weight:400">— xonani bosib suring, burchakdan cho‘zib o‘lchang</small></h3>
+      <div class="canvasWrap"><canvas id="plannerCanvas"></canvas></div>
+      <p style="font-size:13px;margin-top:10px">1 katak ≈ 1 metr. O‘ng pastki burchakdan tortib xonani kattalashtiring. O‘ng paneldagi raqamlardan aniq o‘lcham kiriting.</p>
+    </div>
+  </div>
+</section>
+
+<section id="page-market" class="page">
+  <button class="back" onclick="openPage('home')">← Asosiy sahifa</button>
+  <div class="pageHead"><span class="badge">Market</span><h2>Materiallar va sotuvchilar</h2></div>
+  <div class="kpis"><div><b id="totalCost">0</b><small>Umumiy budjet</small></div><div><b id="materialCost">0</b><small>Material</small></div><div><b id="workersCount">0</b><small>Ishchilar</small></div><div><b id="duration">0</b><small>Muddat</small></div></div>
+  <div class="tableBox"><table><thead><tr><th>Material</th><th>Turi</th><th>Miqdor</th><th>Jami</th><th>Sotuvchi</th><th>Status</th><th>Amal</th></tr></thead><tbody id="materialsBody"></tbody></table></div>
+  <div class="cards" id="supplierCards"></div>
+  <div class="glass mt"><h3>E’lon beruvchilardan material takliflari</h3><div class="cards oneCol" id="marketListings"></div></div>
+</section>
+
+<section id="page-equipment" class="page">
+  <button class="back" onclick="openPage('home')">← Asosiy sahifa</button>
+  <div class="pageHead"><span class="badge">Texnika va ustalar</span><h2>Ijara texnikasi va ustalar</h2><p>Loyiha hajmiga qarab kerakli texnika, ijara narxi va ustalar chiqadi. To‘g‘ridan-to‘g‘ri band qilishingiz mumkin.</p></div>
+  <h3 class="secTitle">Ijara texnikasi va asboblar</h3>
+  <div class="cards" id="toolsCards"></div>
+  <h3 class="secTitle">Tavsiya etilgan ustalar / brigadalar</h3>
+  <div class="cards" id="mastersCards"></div>
+  <div class="glass mt"><h3>E’lon beruvchilardan texnika va usta takliflari</h3><div class="cards oneCol" id="equipmentListings"></div></div>
+</section>
+
+<section id="page-provider" class="page">
+  <button class="back" onclick="openPage('home')">← Asosiy sahifa</button>
+  <div class="pageHead"><span class="badge">E’lon beruvchi</span><h2>Material, usta yoki texnika e’loni</h2><p>Bu bo‘lim sotuvchi, ishlab chiqaruvchi, usta va ijara beruvchilar uchun. E’lonlar backend orqali qabul qilinadi.</p></div>
+  <div class="layout">
+    <div class="glass">
+      <label>Biznes nomi</label><input id="listingBusiness" placeholder="Masalan: Toshkent Beton Servis">
+      <div class="grid2"><div><label>Tur</label><select id="listingType"><option value="material">Material sotuvchi</option><option value="equipment">Texnika ijara</option><option value="service">Usta / brigada</option></select></div><div><label>Mahsulot yoki xizmat</label><input id="listingTitle" placeholder="M400 sement, ekskavator, suvoqchi"></div></div>
+      <div class="grid2"><div><label>Narx</label><input id="listingPrice" type="number" value="68000"></div><div><label>Birlik</label><input id="listingUnit" placeholder="qop / kun / m²" value="qop"></div></div>
+      <div class="grid2"><div><label>Ombor / quvvat</label><input id="listingStock" type="number" value="1000"></div><div><label>Telefon</label><input id="listingPhone" placeholder="+998 90 123 45 67"></div></div>
+      <label>Izoh</label><textarea id="listingNote" placeholder="Yetkazib berish, kafolat, hudud yoki ish tajribasi"></textarea>
+      <button id="listingSubmit" onclick="createListing()" class="btn full">E’lonni joylash</button>
+    </div>
+    <div class="glass">
+      <h3>Yangi e’lonlar</h3>
+      <div id="listingStatus" class="aiText">Hali e’lon qo‘shilmagan.</div>
+      <div class="cards oneCol" id="listingCards"></div>
+    </div>
+  </div>
+</section>
+
+<section id="page-ai3d" class="page">
+  <button class="back" onclick="openPage('home')">← Asosiy sahifa</button>
+  <div class="pageHead"><span class="badge">3D Model</span><h2>Uyingizning 3D modeli</h2><p>Planner’dagi rejangiz asosida real 3D model. Sichqoncha bilan aylantiring, scroll bilan kattalashtiring.</p></div>
+
+  <div class="glass">
+    <div class="model3dBar">
+      <div id="model3dInfo">Planner sahifasida reja chizing, keyin “3D modelni yaratish” tugmasini bosing.</div>
+      <div class="model3dActions">
+        <button class="btn small" onclick="build3D()">↻ Modelni yangilash</button>
+        <select id="arScale" class="miniSelect" title="AR masshtab">
+          <option value="0.02">1:50</option>
+          <option value="0.05" selected>1:20</option>
+          <option value="0.1">1:10</option>
+          <option value="1">1:1</option>
+        </select>
+        <button class="btn small" onclick="startHouseAR()">Kamerada AR ko‘rish</button>
+        <button class="btn ghost small" onclick="openPage('planner')">Rejani tahrirlash</button>
+      </div>
+    </div>
+    <div id="arStatus" class="aiBox hidden">AR ishga tushirilganda telefonni sekin harakatlantiring, sirt topilgach ekranga bosing.</div>
+    <div id="viewer3d" class="viewer3d"></div>
+  </div>
+
+  <div class="glass mt">
+    <h3>Qo‘shimcha: AI fotorealistik render</h3>
+    <p>API key ulangandan keyin yer rasmi asosida fotorealistik tashqi ko‘rinish generatsiya qilinadi.</p>
+    <div class="layout">
+      <div><label>Yer rasmi</label><input id="siteImage" type="file" accept="image/*"><button onclick="generate3D()" class="btn full small">AI render generatsiya</button></div>
+      <div class="imageResult" id="imageResult">Rasm shu yerda chiqadi</div>
+    </div>
+  </div>
+</section>
+
+<section id="page-result" class="page">
+  <button class="back" onclick="openPage('home')">← Asosiy sahifa</button>
+  <div class="pageHead"><span class="badge">Natija</span><h2>AI bashorat va smeta</h2><p>Uyingiz uchun qancha material, qancha vaqt va qancha pul kerakligi.</p></div>
+
+  <div class="kpis">
+    <div><b id="rTotal">0</b><small>Jami summa</small></div>
+    <div><b id="rDuration">0</b><small>Muddat</small></div>
+    <div><b id="rWorkers">0</b><small>Ishchilar</small></div>
+    <div><b id="rArea">0</b><small>Umumiy maydon</small></div>
+  </div>
+
+  <div class="layout">
+    <div class="glass">
+      <h3>Xarajat taqsimoti</h3>
+      <div id="costBreakdown" class="breakdown"></div>
+    </div>
+    <div class="glass">
+      <h3>Sizga nima kerak (asosiy materiallar)</h3>
+      <div id="needsList" class="needs"></div>
+      <button onclick="openPage('market')" class="btn ghost full small">Materiallarni ko‘rish va buyurtma berish →</button>
+    </div>
+  </div>
+
+  <div class="glass mt"><div id="aiText" class="aiText">Planner sahifasida “AI hisob-kitob” tugmasini bosing.</div></div>
+  <div class="glass mt"><h3>Qurilish bosqichlari</h3><div id="stages"></div></div>
+</section>
+</main>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="app.js"></script>
+<script src="planner3d.js"></script>
+</body>
+</html>
