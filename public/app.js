@@ -14,7 +14,7 @@ const ROLE_HOME = {
 
 const ROLE_PAGES = {
   customer: new Set(["customer-home", "planner", "market", "equipment", "ai3d", "result"]),
-  provider: new Set(["provider-home", "provider", "market", "equipment"])
+  provider: new Set(["provider-home", "provider"])
 };
 
 function byId(id) {
