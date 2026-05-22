@@ -512,9 +512,10 @@ app.post("/api/generate-image", upload.single("siteImage"), async (req,res)=>{
 });
 
 const port = Number(process.env.PORT || 5001);
+const host = process.env.HOST || "0.0.0.0";
 app
-  .listen(port, "127.0.0.1", () => {
-    console.log("BuildAI Premium: http://localhost:" + port);
+  .listen(port, host, () => {
+    console.log("BuildAI Premium: http://" + (host === "0.0.0.0" ? "localhost" : host) + ":" + port);
   })
   .on("error", error => {
     if (error.code === "EADDRINUSE") {
