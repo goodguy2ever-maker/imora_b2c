@@ -1,4 +1,6 @@
 const STORAGE_USER_KEY = "buildai_user";
+const STORAGE_PROJECTS_KEY = "buildai_projects";
+const STORAGE_FAVORITES_KEY = "buildai_favorites";
 
 let currentUser = JSON.parse(localStorage.getItem(STORAGE_USER_KEY) || "null");
 let currentPlan = null;
@@ -6,6 +8,8 @@ let roleMode = currentUser?.role || "customer";
 let currentListings = [];
 let currentOrders = [];
 let editingListingId = null;
+let savedProjects = JSON.parse(localStorage.getItem(STORAGE_PROJECTS_KEY) || "[]");
+let favoriteListingIds = JSON.parse(localStorage.getItem(STORAGE_FAVORITES_KEY) || "[]");
 
 const ROLE_HOME = {
   customer: "customer-home",
@@ -13,7 +17,20 @@ const ROLE_HOME = {
 };
 
 const ROLE_PAGES = {
-  customer: new Set(["customer-home", "planner", "market", "equipment", "ai3d", "result"]),
+  customer: new Set([
+    "customer-home",
+    "projects",
+    "marketplace-all",
+    "ready-projects",
+    "messages",
+    "favorites",
+    "settings",
+    "planner",
+    "market",
+    "equipment",
+    "ai3d",
+    "result"
+  ]),
   provider: new Set(["provider-home", "provider"])
 };
 
@@ -24,6 +41,16 @@ function byId(id) {
 function setText(id, value) {
   const el = byId(id);
   if (el) el.textContent = value;
+}
+
+function showLogin(event) {
+  if (event) event.preventDefault();
+
+  byId("landingPage")?.classList.add("hidden");
+  const registerPage = byId("registerPage");
+  registerPage?.classList.remove("hidden");
+  registerPage?.scrollIntoView({ behavior: "smooth", block: "start" });
+  byId("regName")?.focus({ preventScroll: true });
 }
 
 function inputValue(id, fallback = "") {
@@ -41,6 +68,11 @@ function money(value) {
 
 function compactMillion(value) {
   return `${Math.round(value / 1000000)} mln`;
+}
+
+function currentUserLabel() {
+  if (!currentUser) return "";
+  return `${currentUser.name} · ${currentUser.city} · ${currentUser.role === "provider" ? "E’lon beruvchi" : "Uy quruvchi"}`;
 }
 
 function escapeHtml(value) {
@@ -68,12 +100,13 @@ function statusText(score) {
 function init() {
   if (!currentUser) return;
 
+  byId("landingPage")?.classList.add("hidden");
   byId("registerPage")?.classList.add("hidden");
   byId("app")?.classList.remove("hidden");
-  setText(
-    "userMini",
-    `${currentUser.name} · ${currentUser.city} · ${currentUser.role === "provider" ? "E’lon beruvchi" : "Uy quruvchi"}`
-  );
+  setText("userMini", currentUserLabel());
+  byId("customerSidebar")?.classList.toggle("hidden", currentUser.role === "provider");
+  document.querySelector(".appLayout")?.classList.toggle("providerMode", currentUser.role === "provider");
+  fillSettingsForm();
 
   setRoleMode(currentUser.role || "customer");
   openHome();
@@ -112,7 +145,14 @@ function openPage(name) {
 
   document.querySelectorAll(".page").forEach(page => page.classList.remove("active"));
   byId(`page-${name}`)?.classList.add("active");
+  updateSidebarActive(name);
   window.scrollTo({ top: 0, behavior: "smooth" });
+
+  if (name === "customer-home") renderHomeProjects();
+  if (name === "projects") renderSavedProjects();
+  if (name === "marketplace-all") renderListings();
+  if (name === "favorites") renderFavorites();
+  if (name === "settings") fillSettingsForm();
 
   if (typeof window.onPageOpen === "function") {
     window.onPageOpen(name);
@@ -132,6 +172,20 @@ function canOpenPage(name) {
 
 function setRoleMode(role) {
   roleMode = role;
+}
+
+function updateSidebarActive(name) {
+  const activePage = {
+    planner: "projects",
+    result: "projects",
+    ai3d: "projects",
+    market: "marketplace-all",
+    equipment: "marketplace-all"
+  }[name] || name;
+
+  document.querySelectorAll(".sideLink").forEach(link => {
+    link.classList.toggle("active", link.dataset.page === activePage);
+  });
 }
 
 function buildPlanPayload() {
@@ -179,7 +233,88 @@ async function createPlan() {
 
   currentPlan = data;
   renderResult(data);
+  saveProjectSnapshot(data);
   return data;
+}
+
+function saveProjectSnapshot(data) {
+  if (!data?.project || !currentUser) return;
+
+  const totalArea = Math.round(Number(data.project.area) * Number(data.project.floors));
+  const item = {
+    id: `PR-${Date.now().toString(36).toUpperCase()}`,
+    title: `${totalArea} m² ${data.project.style || "uy"} loyihasi`,
+    city: currentUser.city || data.project.city || "Toshkent",
+    createdAt: new Date().toISOString(),
+    plan: data
+  };
+
+  savedProjects = [item, ...savedProjects].slice(0, 12);
+  localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(savedProjects));
+  renderHomeProjects();
+  renderSavedProjects();
+}
+
+function projectCard(project, index, compact = false) {
+  const data = project.plan || {};
+  const p = data.project || {};
+  const totalArea = Math.round(Number(p.area || 0) * Number(p.floors || 1));
+  const totalCost = data.costs?.totalCost || 0;
+  const months = data.prediction?.months || 0;
+  return `
+    <div class="projectCard">
+      <div class="projectImage">
+        <span>🏠</span>
+      </div>
+      <div class="projectBody">
+        <h3>${escapeHtml(project.title || "Uy loyihasi")}</h3>
+        <p>${totalArea || "-"} m² · ${p.floors || "-"} qavat · ${escapeHtml(project.city || p.city || "")}</p>
+        <span class="tag blue">${totalCost ? compactMillion(totalCost) : "Hisoblangan"}</span>
+        ${compact ? "" : `
+          <div class="projectActions">
+            <button onclick="restoreProject(${index}, 'result')" class="ord">AI xulosa</button>
+            <button onclick="restoreProject(${index}, 'ai3d')" class="ord ghostAction">3D model</button>
+          </div>
+          <small>${months ? `${months} oy taxmin` : "Smeta va maslahat saqlangan"}</small>
+        `}
+      </div>
+    </div>
+  `;
+}
+
+function newProjectCard() {
+  return `
+    <button class="projectCard newProject" onclick="openPage('planner')">
+      <span class="plus">＋</span>
+      <b>Yangi prayekt yaratish</b>
+    </button>
+  `;
+}
+
+function renderHomeProjects() {
+  const box = byId("homeProjects");
+  if (!box) return;
+  const cards = savedProjects.slice(0, 3).map((project, index) => projectCard(project, index, true));
+  box.innerHTML = cards.join("") + newProjectCard();
+}
+
+function renderSavedProjects() {
+  const box = byId("savedProjects");
+  if (!box) return;
+  box.innerHTML = savedProjects.length
+    ? savedProjects.map((project, index) => projectCard(project, index)).join("")
+    : `<div class="emptyState"><h3>Hali saqlangan prayekt yo‘q.</h3><p>Planner orqali AI hisob-kitob qilsangiz, natija avtomatik shu yerga tushadi.</p><button class="btn" onclick="openPage('planner')">Plannerni ochish</button></div>`;
+}
+
+function restoreProject(index, target = "result") {
+  const item = savedProjects[index];
+  if (!item?.plan) return;
+  currentPlan = item.plan;
+  renderResult(currentPlan);
+  openPage(target);
+  if (target === "ai3d" && typeof build3D === "function") {
+    setTimeout(build3D, 120);
+  }
 }
 
 function drawPlan(project) {
@@ -563,12 +698,32 @@ function isOwnListing(item) {
   return !currentUser || item.ownerPhone === currentUser.phone || item.phone === currentUser.phone;
 }
 
+function isFavoriteListing(id) {
+  return favoriteListingIds.includes(id);
+}
+
+function toggleFavoriteListing(id) {
+  if (isFavoriteListing(id)) {
+    favoriteListingIds = favoriteListingIds.filter(itemId => itemId !== id);
+    showToast("Yoqtirganlardan olib tashlandi.");
+  } else {
+    favoriteListingIds = [id, ...favoriteListingIds];
+    showToast("Yoqtirganlarga saqlandi.");
+  }
+
+  localStorage.setItem(STORAGE_FAVORITES_KEY, JSON.stringify(favoriteListingIds));
+  renderListings();
+  renderFavorites();
+}
+
 function listingCard(item, editable = false) {
   const canOrder = !editable && currentUser?.role !== "provider";
   const safeId = escapeHtml(item.id);
   const status = item.status || "Published";
+  const liked = isFavoriteListing(item.id);
   return `
     <div class="itemCard">
+      ${canOrder ? `<button class="favBtn ${liked ? "active" : ""}" onclick="toggleFavoriteListing('${safeId}')" title="Yoqtirganlarga saqlash">☆</button>` : ""}
       <h3>${escapeHtml(item.title)}</h3>
       <p>${escapeHtml(item.business)} · ${escapeHtml(item.city)}</p>
       <p><b>Tur:</b> ${escapeHtml(item.typeLabel)}</p>
@@ -591,6 +746,15 @@ function renderListings() {
   const ownListings = currentListings.filter(isOwnListing);
   const materialListings = currentListings.filter(item => item.type === "material");
   const equipmentListings = currentListings.filter(item => item.type === "equipment" || item.type === "service");
+  const search = inputValue("listingSearch").trim().toLowerCase();
+  const typeFilter = inputValue("listingTypeFilter", "all");
+  const cityFilter = inputValue("listingCityFilter", "all");
+  const filteredListings = currentListings.filter(item => {
+    const text = `${item.title} ${item.business} ${item.typeLabel} ${item.city} ${item.note}`.toLowerCase();
+    return (!search || text.includes(search)) &&
+      (typeFilter === "all" || item.type === typeFilter) &&
+      (cityFilter === "all" || item.city === cityFilter);
+  });
 
   const providerBox = byId("listingCards");
   if (providerBox) {
@@ -613,12 +777,30 @@ function renderListings() {
       : "<p>Hali texnika yoki usta e’loni yo‘q.</p>";
   }
 
+  const allBox = byId("allListings");
+  if (allBox) {
+    allBox.innerHTML = filteredListings.length
+      ? filteredListings.map(item => listingCard(item)).join("")
+      : "<p>Filter bo‘yicha e’lon topilmadi.</p>";
+  }
+
   setText(
     "listingStatus",
     ownListings.length
       ? "E’lonlaringiz yuklandi. Tahrirlash uchun karta ichidagi tugmani bosing."
       : "Hali e’lon qo‘shilmagan."
   );
+  renderFavorites();
+}
+
+function renderFavorites() {
+  const box = byId("favoriteListings");
+  if (!box) return;
+
+  const favoriteListings = currentListings.filter(item => isFavoriteListing(item.id));
+  box.innerHTML = favoriteListings.length
+    ? favoriteListings.map(item => listingCard(item)).join("")
+    : `<div class="emptyState"><h3>Hali yoqtirilgan e’lon yo‘q.</h3><p>Marketplace bo‘limida ☆ belgisini bosib e’lonlarni shu yerga saqlang.</p><button class="btn" onclick="openPage('marketplace-all')">Marketplace ochish</button></div>`;
 }
 
 async function loadListings() {
@@ -802,6 +984,32 @@ async function orderListing(id) {
   showToast("Buyurtma sotuvchiga yuborildi.");
   if (button) markButtonDone(button, "Yuborildi");
   await loadOrders();
+}
+
+function fillSettingsForm() {
+  if (!currentUser) return;
+  const name = byId("setName");
+  const phone = byId("setPhone");
+  const city = byId("setCity");
+  if (name) name.value = currentUser.name || "";
+  if (phone) phone.value = currentUser.phone || "";
+  if (city) city.value = currentUser.city || "Toshkent";
+}
+
+function saveSettings() {
+  const name = inputValue("setName").trim();
+  const phone = inputValue("setPhone").trim();
+  const city = inputValue("setCity", "Toshkent");
+
+  if (!name || !phone) {
+    showToast("Ism va telefon raqamini kiriting.", false);
+    return;
+  }
+
+  currentUser = { ...currentUser, name, phone, city };
+  localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+  setText("userMini", currentUserLabel());
+  showToast("Profil ma’lumotlari saqlandi.");
 }
 
 init();

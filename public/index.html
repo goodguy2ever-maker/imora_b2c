@@ -7,7 +7,161 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<section id="registerPage" class="register">
+<section id="landingPage" class="landing">
+  <nav class="landingNav">
+    <a href="#landingHero" class="landingBrand">
+      <img class="logoImage small" src="logo/buildai-logo.jpg" alt="BuildAI logo">
+      <b>Build<span>AI</span></b>
+    </a>
+    <div class="landingLinks">
+      <a href="#ai-planning">AI Rejalashtirish</a>
+      <a href="#marketplace">Marketplace</a>
+      <a href="#visualization">3D / AR</a>
+      <a href="#b2b-panel">B2B Panel</a>
+      <a href="#about">Biz haqimizda</a>
+    </div>
+    <a href="#login" class="nav-btn" onclick="showLogin(event)">Boshlash</a>
+  </nav>
+
+  <section id="landingHero" class="landingHero">
+    <div class="landingHeroText animLeft">
+      <h1>
+        Uyingizni
+        <span>AI</span>
+        yordamida oldindan ko‘ring
+      </h1>
+      <p>
+        Sun’iy intellekt asosidagi qurilish platformasi.
+        Rejalashtirish, material hisob-kitobi, yetkazib beruvchilar,
+        3D/AR vizualizatsiya va aqlli qurilish tizimi — barchasi bir joyda.
+      </p>
+      <div class="landingActions">
+        <a href="#login" class="primary-btn" onclick="showLogin(event)">Loyihani boshlash</a>
+        <a href="#features" class="secondary-btn">Demo ko‘rish</a>
+      </div>
+    </div>
+    <div class="landingVisual animRight" aria-hidden="true">
+      <div class="buildScene">
+        <div class="buildSky"></div>
+        <div class="buildHouse">
+          <span class="buildRoof"></span>
+          <span class="buildBody"></span>
+          <span class="buildDoor"></span>
+          <span class="buildWindow w1"></span>
+          <span class="buildWindow w2"></span>
+        </div>
+        <div class="scanGrid"></div>
+        <div class="aiChip">AI</div>
+      </div>
+    </div>
+    <div class="landingStats animUp">
+      <div>
+        <h3>3D</h3>
+        <p>AI yaratgan modellar</p>
+      </div>
+      <div>
+        <h3>AR</h3>
+        <p>Real muhitda ko‘rish</p>
+      </div>
+      <div>
+        <h3>AI</h3>
+        <p>Qurilish tahlili</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" class="landingSection">
+    <div class="landingTitle">
+      <h2>Barcha imkoniyatlar bitta platformada</h2>
+      <p>
+        AI rejalashtirish, marketplace, qurilish boshqaruvi
+        va 3D texnologiyalar.
+      </p>
+    </div>
+    <div class="featureGrid">
+      <article id="ai-planning" class="featureCard">
+        <h3>AI Rejalashtirish</h3>
+        <p>
+          Qurilish o‘lchamlari, materiallar,
+          xarajatlar va qurilish bosqichlarini
+          aqlli tahlil qilish.
+        </p>
+      </article>
+      <article id="marketplace" class="featureCard">
+        <h3>Marketplace</h3>
+        <p>
+          Yetkazib beruvchilarni toping,
+          narxlarni solishtiring va
+          materiallarga buyurtma bering.
+        </p>
+      </article>
+      <article id="visualization" class="featureCard">
+        <h3>3D / AR</h3>
+        <p>
+          AI yaratgan realistik 3D modellar
+          va AR texnologiyasi orqali
+          obyektni oldindan ko‘ring.
+        </p>
+      </article>
+      <article class="featureCard">
+        <h3>Huquqiy yordam</h3>
+        <p>
+          Qurilishni qonuniylashtirish va
+          hujjatlar uchun AI bosqichma-bosqich
+          yo‘riqnoma beradi.
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <section id="about" class="aiEcosystem">
+    <div>
+      <h2>AI Qurilish Ekotizimi</h2>
+      <p>
+        BuildAI AI tahlil, marketplace,
+        yetkazib beruvchilar, 3D vizualizatsiya
+        va aqlli rejalashtirishni
+        yagona platformaga birlashtiradi.
+      </p>
+    </div>
+    <div class="aiList">
+      <div class="ai-item">
+        <div class="ai-check">✓</div>
+        AI material hisob-kitobi
+      </div>
+      <div class="ai-item">
+        <div class="ai-check">✓</div>
+        Aqlli yetkazib beruvchi tavsiyasi
+      </div>
+      <div class="ai-item">
+        <div class="ai-check">✓</div>
+        Interaktiv 3D / AR texnologiyasi
+      </div>
+      <div id="b2b-panel" class="ai-item">
+        <div class="ai-check">✓</div>
+        B2B qurilish boshqaruv paneli
+      </div>
+    </div>
+  </section>
+
+  <section class="landingCta">
+    <h2>Qurilishning kelajagi bugundan boshlanadi</h2>
+    <p>
+      BuildAI bilan AI yordamida
+      uy qurish, rejalashtirish va
+      vizualizatsiyaning yangi bosqichiga chiqing.
+    </p>
+    <a href="#login" class="cta-btn" onclick="showLogin(event)">
+      Loyihani boshlash
+    </a>
+  </section>
+
+  <footer>
+    © 2026 BuildAI — AI asosidagi qurilish platformasi
+  </footer>
+</section>
+
+<section id="registerPage" class="register hidden">
   <div class="blob b1"></div><div class="blob b2"></div>
   <div class="registerCard animUp">
     <img class="logoImage" src="logo/buildai-logo.jpg" alt="BuildAI logo">
@@ -27,31 +181,121 @@
   <div class="navRight"><span id="userMini"></span><button onclick="logout()" class="miniBtn">Chiqish</button></div>
 </nav>
 
+<div class="appLayout">
+<aside id="customerSidebar" class="customerSidebar">
+  <div class="sideLogo">Build<span>AI</span></div>
+  <div class="sideMenu">
+    <button data-page="customer-home" onclick="openPage('customer-home')" class="sideLink active">⌂ Asosiy</button>
+    <button data-page="projects" onclick="openPage('projects')" class="sideLink">▣ Prayektlar</button>
+    <button data-page="marketplace-all" onclick="openPage('marketplace-all')" class="sideLink">▦ Material, texnika va quruvchilar</button>
+    <button data-page="ready-projects" onclick="openPage('ready-projects')" class="sideLink">⌁ Tayyor uy proyektlari</button>
+    <button data-page="messages" onclick="openPage('messages')" class="sideLink">✉ Habarlar</button>
+    <button data-page="favorites" onclick="openPage('favorites')" class="sideLink">☆ Yoqtirganlar</button>
+    <button data-page="settings" onclick="openPage('settings')" class="sideLink">⚙ Sozlanmalar</button>
+  </div>
+</aside>
+
 <main>
 <section id="page-customer-home" class="page active">
-  <div class="hero">
-    <div class="heroText animLeft">
-      <span class="badge">Uy quruvchi paneli</span>
-      <h1>Uy qurishni <span>AI</span> bilan oldindan ko‘ring</h1>
-      <p>Reja chizing, 3D/AR modelni ko‘ring, materiallar, texnika, ustalar va smetani bir joyda solishtiring.</p>
-    </div>
-    <div class="heroVisual animRight">
-      <div class="houseCard">
-        <div class="roof"></div><div class="homeBox"><div></div><div></div></div>
-      </div>
+  <div class="dashTop">
+    <div class="welcome">
+      <h1>Uy quruvchi paneli</h1>
+      <p>Reja, smeta, 3D/AR, materiallar va ustalarni bitta joyda boshqaring.</p>
     </div>
   </div>
 
-  <div class="moduleTitle animUp">
-    <h2>Kerakli bo‘limni tanlang</h2>
-    <p>AI hisob-kitob, materiallar, texnika va yakuniy xulosa.</p>
+  <section class="bigCards">
+    <div class="dashCard orangePanel">
+      <h2>1. Prayekt va rejalashtirish</h2>
+      <p>Uyingiz rejasini chizing, AI hisob-kitob oling va 3D modelni ko‘ring.</p>
+      <div class="dashList">
+        <span>◎ Planner</span>
+        <span>◎ AI hisob-kitob</span>
+        <span>◎ 3D / AR model</span>
+        <span>◎ Bosqichma-bosqich yo‘riqnoma</span>
+      </div>
+      <button class="dashBtn orangeBtn" onclick="openPage('planner')">Prayektga o‘tish</button>
+      <div class="dashArt">🏠</div>
+    </div>
+
+    <div class="dashCard violetPanel">
+      <h2>2. Materiallar va yetkazib beruvchilar</h2>
+      <p>Material, texnika va quruvchilarni e’lonlar bo‘yicha filter orqali toping.</p>
+      <div class="dashList">
+        <span>◎ Material katalogi</span>
+        <span>◎ Texnika ijarasi</span>
+        <span>◎ Quruvchi va ustalar</span>
+        <span>◎ Buyurtma va yoqtirganlar</span>
+      </div>
+      <button class="dashBtn violetBtn" onclick="openPage('marketplace-all')">Katalogni ochish</button>
+      <div class="dashArt">▦</div>
+    </div>
+  </section>
+
+  <div class="projects-head">
+    <h2>Mening prayektlarim</h2>
+    <button onclick="openPage('projects')">Hammasini ko‘rish ›</button>
   </div>
-  <div class="modules" id="customerModules">
-    <button onclick="openPage('planner')" class="module animUp"><span>01</span><b>Planner</b><small>Xonalarni chizib uy rejasini tuzish</small></button>
-    <button onclick="openPage('market')" class="module animUp delay1"><span>02</span><b>Material bozori</b><small>Narx, ombor va mos sotuvchilar</small></button>
-    <button onclick="openPage('equipment')" class="module animUp delay2"><span>03</span><b>Texnika ijara</b><small>Ekskavator, mixer, yuk mashina va asboblar</small></button>
-    <button onclick="openPage('ai3d')" class="module animUp delay3"><span>04</span><b>3D model</b><small>Reja asosida real 3D uy modeli</small></button>
-    <button onclick="openPage('result')" class="module animUp delay4"><span>05</span><b>AI xulosa</b><small>Bosqichlar, muddat va tavsiyalar</small></button>
+  <section class="projects" id="homeProjects"></section>
+</section>
+
+<section id="page-projects" class="page">
+  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
+  <div class="pageHead"><span class="badge">Prayektlar</span><h2>Saqlangan uy prayektlari</h2><p>Oldin hisoblangan xarajatlar, 3D model va AI xulosani shu yerdan ochasiz.</p></div>
+  <div class="projectsPageGrid" id="savedProjects"></div>
+</section>
+
+<section id="page-marketplace-all" class="page">
+  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
+  <div class="pageHead"><span class="badge">Marketplace</span><h2>Material, texnika va quruvchilar</h2><p>Sotuvchi va ustalar qo‘ygan e’lonlarni tur, shahar va qidiruv bo‘yicha filterlang.</p></div>
+  <div class="marketFilters">
+    <input id="listingSearch" placeholder="Qidirish: sement, ekskavator, suvoqchi..." oninput="renderListings()">
+    <select id="listingTypeFilter" onchange="renderListings()">
+      <option value="all">Hammasi</option>
+      <option value="material">Materiallar</option>
+      <option value="equipment">Texnika</option>
+      <option value="service">Quruvchi / usta</option>
+    </select>
+    <select id="listingCityFilter" onchange="renderListings()">
+      <option value="all">Barcha shaharlar</option>
+      <option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Qo‘qon</option>
+    </select>
+  </div>
+  <div class="cards" id="allListings"></div>
+</section>
+
+<section id="page-ready-projects" class="page">
+  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
+  <div class="soonPage">
+    <span class="badge">Soon</span>
+    <h2>Tayyor uy proyektlari</h2>
+    <p>Boshqa userlar so‘rovlari asosida yaratilgan tayyor uylar, xarajatlar, 3D model va AI xulosalar keyingi bosqichda qo‘shiladi.</p>
+  </div>
+</section>
+
+<section id="page-messages" class="page">
+  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
+  <div class="soonPage">
+    <span class="badge">Soon</span>
+    <h2>Habarlar</h2>
+    <p>Sotuvchilar, quruvchilar va texnika egalari bilan muloqot qilish bo‘limi keyingi bosqichda ulanadi.</p>
+  </div>
+</section>
+
+<section id="page-favorites" class="page">
+  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
+  <div class="pageHead"><span class="badge">Yoqtirganlar</span><h2>Saqlangan e’lonlar va proyektlar</h2><p>Marketdagi yoqtirilgan material, texnika va quruvchilar shu yerda turadi.</p></div>
+  <div class="cards" id="favoriteListings"></div>
+</section>
+
+<section id="page-settings" class="page">
+  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
+  <div class="pageHead"><span class="badge">Sozlanmalar</span><h2>Profil ma’lumotlari</h2><p>Ism, telefon raqam va joylashuvni tahrirlang.</p></div>
+  <div class="settingsBox">
+    <label>Ismingiz</label><input id="setName" placeholder="Ismingiz">
+    <label>Telefon raqam</label><input id="setPhone" placeholder="+998 90 123 45 67">
+    <label>Shahar</label><select id="setCity"><option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Qo‘qon</option></select>
+    <button onclick="saveSettings()" class="btn full">Saqlash</button>
   </div>
 </section>
 
@@ -77,7 +321,7 @@
     <button onclick="openPage('provider')" class="module animUp"><span>01</span><b>E’lon qo‘shish</b><small>Material, usta xizmati yoki texnika ijarasi</small></button>
     <button onclick="openPage('provider')" class="module animUp delay1"><span>02</span><b>E’lonlarim</b><small>Edit, delete, status va ombor nazorati</small></button>
     <button onclick="openPage('provider')" class="module animUp delay2"><span>03</span><b>Buyurtmalar</b><small>Mijozlardan kelgan xabarnomalar</small></button>
-    <button onclick="openPage('provider')" class="module animUp delay3"><span>04</span><b>Profil nazorati</b><small>Narx, telefon, status va omborni boshqarish</small></button>
+    <button onclick="openPage('market')" class="module animUp delay3"><span>04</span><b>Market ko‘rinishi</b><small>Mijozlar e’lonlaringizni qanday ko‘rishini tekshirish</small></button>
   </div>
 </section>
 
@@ -152,7 +396,7 @@
 
 <section id="page-provider" class="page">
   <button class="back" onclick="openHome()">← Asosiy sahifa</button>
-  <div class="pageHead"><span class="badge">Provider dashboard</span><h2>Mahsulot va xizmatlaringiz</h2><p>Bu panel ishlab chiqaruvchi, sotuvchi, usta va texnika ijarasi beruvchilar uchun. Bu yerda faqat e’lonlar, ombor, narx va buyurtmalar boshqariladi.</p></div>
+  <div class="pageHead"><span class="badge">E’lon beruvchi</span><h2>Material, usta yoki texnika e’loni</h2><p>Bu bo‘lim sotuvchi, ishlab chiqaruvchi, usta va ijara beruvchilar uchun. E’lonlar backend orqali qabul qilinadi.</p></div>
   <div class="layout">
     <div class="glass">
       <label>Biznes nomi</label><input id="listingBusiness" placeholder="Masalan: Toshkent Beton Servis">
@@ -234,6 +478,7 @@
   <div class="glass mt"><h3>Qurilish bosqichlari</h3><div id="stages"></div></div>
 </section>
 </main>
+</div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
