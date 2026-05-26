@@ -179,13 +179,20 @@ function updateSidebarActive(name) {
     planner: "projects",
     result: "projects",
     ai3d: "projects",
-    market: "marketplace-all",
+    market: "projects",
     equipment: "marketplace-all"
   }[name] || name;
 
   document.querySelectorAll(".sideLink").forEach(link => {
     link.classList.toggle("active", link.dataset.page === activePage);
   });
+}
+
+function openResultOutput() {
+  openPage("result");
+  setTimeout(() => {
+    byId("projectOutput")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, 80);
 }
 
 function buildPlanPayload() {
@@ -302,8 +309,8 @@ function renderSavedProjects() {
   const box = byId("savedProjects");
   if (!box) return;
   box.innerHTML = savedProjects.length
-    ? savedProjects.map((project, index) => projectCard(project, index)).join("")
-    : `<div class="emptyState"><h3>Hali saqlangan prayekt yo‘q.</h3><p>Planner orqali AI hisob-kitob qilsangiz, natija avtomatik shu yerga tushadi.</p><button class="btn" onclick="openPage('planner')">Plannerni ochish</button></div>`;
+    ? savedProjects.map((project, index) => projectCard(project, index)).join("") + newProjectCard()
+    : `<div class="emptyState"><h3>Hali saqlangan prayekt yo‘q.</h3><p>Planner orqali AI hisob-kitob qilsangiz, natija avtomatik shu yerga tushadi.</p></div>${newProjectCard()}`;
 }
 
 function restoreProject(index, target = "result") {
@@ -355,6 +362,7 @@ function addSvgRoom(svg, x, y, width, height, name, area, className = "room") {
 
 function renderResult(data) {
   drawPlan(data.project);
+  renderProjectOutput(data);
 
   const { costs, prediction, project } = data;
   const totalArea = Math.round(project.area * project.floors);
@@ -376,7 +384,121 @@ function renderResult(data) {
   renderTools(data.tools);
   renderMasters(data.masters);
   renderStages(prediction.stages);
-  setText("aiText", data.aiText);
+  renderAiInsight(data.aiText);
+}
+
+function renderAiInsight(text) {
+  const box = byId("aiText");
+  if (!box) return;
+
+  const raw = String(text || "").trim();
+  if (!raw) {
+    box.textContent = "AI xulosa hali tayyor emas.";
+    return;
+  }
+
+  const sections = [
+    { key: "summary", title: "Asosiy xulosa", tone: "orange", match: ["AI xulosa", "Loyiha:", "Tanlangan konstruktiv"] },
+    { key: "cost", title: "Smeta signallari", tone: "violet", match: ["Materiallar", "Budjet", "1 m²", "Eng mos"] },
+    { key: "risk", title: "Risk va tekshiruvlar", tone: "red", match: ["Risk", "Muhim ogohlantirish", "Knowledge base", "Standart"] },
+    { key: "next", title: "Keyingi qadamlar", tone: "green", match: ["Keyingi", "Boshlashdan oldin", "hujjat"] }
+  ];
+  const paragraphs = raw.split(/\n{2,}/).map(item => item.trim()).filter(Boolean);
+  const grouped = sections.map(section => ({ ...section, items: [] }));
+  const fallback = [];
+
+  paragraphs.forEach(paragraph => {
+    const target = grouped.find(section =>
+      section.match.some(word => paragraph.toLowerCase().includes(word.toLowerCase()))
+    );
+    if (target) target.items.push(paragraph);
+    else fallback.push(paragraph);
+  });
+
+  if (fallback.length) grouped[0].items.push(...fallback);
+
+  box.innerHTML = grouped
+    .filter(section => section.items.length)
+    .map(section => `
+      <article class="aiInsightCard ${section.tone}">
+        <h3>${section.title}</h3>
+        ${section.items.map(item => `<p>${formatAiParagraph(item)}</p>`).join("")}
+      </article>
+    `).join("");
+}
+
+function formatAiParagraph(value) {
+  return escapeHtml(value)
+    .replace(/\n- /g, "<br><span>• </span>")
+    .replace(/\n/g, "<br>");
+}
+
+function renderProjectOutput(data) {
+  const box = byId("projectOutput");
+  if (!box) return;
+
+  const { project, materials, costs, prediction } = data;
+  const totalArea = Math.round(Number(project.area) * Number(project.floors));
+  const budget = Number(project.budget || 0);
+  const materialRows = materials.slice(0, 4);
+  const maxTotal = Math.max(...materialRows.map(item => item.total || 0), 1);
+  const steps = (prediction.stages || []).slice(0, 4);
+
+  box.classList.remove("hidden");
+  box.innerHTML = `
+    <div class="project-header">
+      <button class="projectBack" onclick="openPage('planner')">←</button>
+      <h2>Proyekt va rejalashtirish</h2>
+    </div>
+
+    <div class="tabs">
+      <button onclick="openPage('planner')">Planner</button>
+      <button class="active">AI hisob-kitob</button>
+      <button onclick="openPage('ai3d')">3D/AR model</button>
+      <button onclick="document.getElementById('projectSteps')?.scrollIntoView({behavior:'smooth'})">Bosqichma-bosqich yo‘riqnoma</button>
+    </div>
+
+    <div class="project-grid">
+      <div class="info-card">
+        <h3>Proyekt parametrlari</h3>
+        <p><b>Obyekt turi</b><br>Shaxsiy uy</p>
+        <p><b>Maydon</b><br>${totalArea} m²</p>
+        <p><b>Qavat</b><br>${escapeHtml(project.floors)} qavat</p>
+        <p><b>Uslub</b><br>${escapeHtml(project.style || "Modern")}</p>
+        <p><b>Budjet</b><br>${budget ? `${budget.toLocaleString("uz-UZ")} mln so‘m` : "Kiritilmagan"}</p>
+        <button onclick="openPage('planner')">Tahrirlash</button>
+      </div>
+
+      <div class="info-card">
+        <h3>AI material hisob-kitobi</h3>
+        ${materialRows.map(material => `
+          <div class="material">
+            <span>${escapeHtml(material.name)}<br><b>${Number(material.qty).toLocaleString("uz-UZ")} ${escapeHtml(material.unit)}</b></span>
+            <div class="bar"><div style="width:${Math.max(12, Math.round((material.total || 0) / maxTotal * 100))}%"></div></div>
+          </div>
+        `).join("")}
+        <button class="link-btn" onclick="openPage('market')">To‘liq hisob-kitobni ko‘rish</button>
+      </div>
+
+      <div class="info-card">
+        <h3>3D model</h3>
+        <div class="modelPreview">
+          <div class="miniHouse">
+            <span class="miniRoof"></span>
+            <span class="miniBody"></span>
+          </div>
+        </div>
+        <button class="purple-btn" onclick="openPage('ai3d')">3D/AR ochish</button>
+      </div>
+    </div>
+
+    <div class="steps" id="projectSteps">
+      <h3>Bosqichma-bosqich yo‘riqnoma</h3>
+      <div class="step-list">
+        ${steps.map((step, index) => `<span>${index + 1} ${escapeHtml(step)}</span>`).join("")}
+      </div>
+    </div>
+  `;
 }
 
 function renderCostBreakdown(costs) {
@@ -658,40 +780,6 @@ async function bookMaster(index) {
 
   showToast(`${master.role} band qilindi (${result.booking.id})`);
   markButtonDone(button, "Band qilindi");
-}
-
-async function generate3D() {
-  const box = byId("imageResult");
-  if (!box) return;
-
-  if (!currentPlan) {
-    const data = await createPlan();
-    if (!data) return;
-    openPage("ai3d");
-  }
-
-  box.textContent = "3D render tayyorlanmoqda...";
-
-  const form = new FormData();
-  form.append("prompt", inputValue("prompt"));
-  form.append("area", inputValue("area"));
-  form.append("floors", inputValue("floors"));
-  form.append("rooms", inputValue("rooms"));
-  form.append("city", currentUser?.city || "Toshkent");
-  form.append("style", inputValue("style"));
-
-  const file = byId("siteImage")?.files?.[0];
-  if (file) form.append("siteImage", file);
-
-  const response = await fetch("/api/generate-image", { method: "POST", body: form });
-  const data = await response.json();
-
-  if (data.error) {
-    box.textContent = data.error;
-    return;
-  }
-
-  box.innerHTML = `<img src="${data.image}" alt="AI generated house">`;
 }
 
 function isOwnListing(item) {

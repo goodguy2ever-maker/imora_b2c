@@ -185,13 +185,13 @@
 <aside id="customerSidebar" class="customerSidebar">
   <div class="sideLogo">Build<span>AI</span></div>
   <div class="sideMenu">
-    <button data-page="customer-home" onclick="openPage('customer-home')" class="sideLink active">⌂ Asosiy</button>
-    <button data-page="projects" onclick="openPage('projects')" class="sideLink">▣ Prayektlar</button>
-    <button data-page="marketplace-all" onclick="openPage('marketplace-all')" class="sideLink">▦ Material, texnika va quruvchilar</button>
-    <button data-page="ready-projects" onclick="openPage('ready-projects')" class="sideLink">⌁ Tayyor uy proyektlari</button>
-    <button data-page="messages" onclick="openPage('messages')" class="sideLink">✉ Habarlar</button>
-    <button data-page="favorites" onclick="openPage('favorites')" class="sideLink">☆ Yoqtirganlar</button>
-    <button data-page="settings" onclick="openPage('settings')" class="sideLink">⚙ Sozlanmalar</button>
+    <button data-page="customer-home" onclick="openPage('customer-home')" class="sideLink active">Asosiy</button>
+    <button data-page="projects" onclick="openPage('projects')" class="sideLink">Prayektlar</button>
+    <button data-page="marketplace-all" onclick="openPage('marketplace-all')" class="sideLink">Material, texnika va quruvchilar</button>
+    <button data-page="ready-projects" onclick="openPage('ready-projects')" class="sideLink">Tayyor uy proyektlari</button>
+    <button data-page="messages" onclick="openPage('messages')" class="sideLink">Habarlar</button>
+    <button data-page="favorites" onclick="openPage('favorites')" class="sideLink">Yoqtirganlar</button>
+    <button data-page="settings" onclick="openPage('settings')" class="sideLink">Sozlanmalar</button>
   </div>
 </aside>
 
@@ -240,13 +240,11 @@
 </section>
 
 <section id="page-projects" class="page">
-  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
   <div class="pageHead"><span class="badge">Prayektlar</span><h2>Saqlangan uy prayektlari</h2><p>Oldin hisoblangan xarajatlar, 3D model va AI xulosani shu yerdan ochasiz.</p></div>
   <div class="projectsPageGrid" id="savedProjects"></div>
 </section>
 
 <section id="page-marketplace-all" class="page">
-  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
   <div class="pageHead"><span class="badge">Marketplace</span><h2>Material, texnika va quruvchilar</h2><p>Sotuvchi va ustalar qo‘ygan e’lonlarni tur, shahar va qidiruv bo‘yicha filterlang.</p></div>
   <div class="marketFilters">
     <input id="listingSearch" placeholder="Qidirish: sement, ekskavator, suvoqchi..." oninput="renderListings()">
@@ -265,7 +263,6 @@
 </section>
 
 <section id="page-ready-projects" class="page">
-  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
   <div class="soonPage">
     <span class="badge">Soon</span>
     <h2>Tayyor uy proyektlari</h2>
@@ -274,7 +271,6 @@
 </section>
 
 <section id="page-messages" class="page">
-  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
   <div class="soonPage">
     <span class="badge">Soon</span>
     <h2>Habarlar</h2>
@@ -283,13 +279,11 @@
 </section>
 
 <section id="page-favorites" class="page">
-  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
   <div class="pageHead"><span class="badge">Yoqtirganlar</span><h2>Saqlangan e’lonlar va proyektlar</h2><p>Marketdagi yoqtirilgan material, texnika va quruvchilar shu yerda turadi.</p></div>
   <div class="cards" id="favoriteListings"></div>
 </section>
 
 <section id="page-settings" class="page">
-  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
   <div class="pageHead"><span class="badge">Sozlanmalar</span><h2>Profil ma’lumotlari</h2><p>Ism, telefon raqam va joylashuvni tahrirlang.</p></div>
   <div class="settingsBox">
     <label>Ismingiz</label><input id="setName" placeholder="Ismingiz">
@@ -326,7 +320,6 @@
 </section>
 
 <section id="page-planner" class="page">
-  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
   <div class="pageHead"><span class="badge">Planner</span><h2>Uy rejasini chizing</h2><p>Xonalarni qo‘shing, suring va o‘lchamini kiriting. Reja asosida platforma 3D model va AI smeta tayyorlaydi.</p></div>
 
   <div class="layout">
@@ -376,8 +369,8 @@
 </section>
 
 <section id="page-market" class="page">
-  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
-  <div class="pageHead"><span class="badge">Market</span><h2>Materiallar va sotuvchilar</h2></div>
+  <button class="back" onclick="openResultOutput()">← Ortga</button>
+  <div class="pageHead"><span class="badge">AI hisob-kitob</span><h2>To‘liq material hisob-kitobi</h2></div>
   <div class="kpis"><div><b id="totalCost">0</b><small>Umumiy budjet</small></div><div><b id="materialCost">0</b><small>Material</small></div><div><b id="workersCount">0</b><small>Ishchilar</small></div><div><b id="duration">0</b><small>Muddat</small></div></div>
   <div class="tableBox"><table><thead><tr><th>Material</th><th>Turi</th><th>Miqdor</th><th>Jami</th><th>Sotuvchi</th><th>Status</th><th>Amal</th></tr></thead><tbody id="materialsBody"></tbody></table></div>
   <div class="cards" id="supplierCards"></div>
@@ -385,7 +378,6 @@
 </section>
 
 <section id="page-equipment" class="page">
-  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
   <div class="pageHead"><span class="badge">Texnika va ustalar</span><h2>Ijara texnikasi va ustalar</h2><p>Loyiha hajmiga qarab kerakli texnika, ijara narxi va ustalar chiqadi. To‘g‘ridan-to‘g‘ri band qilishingiz mumkin.</p></div>
   <h3 class="secTitle">Ijara texnikasi va asboblar</h3>
   <div class="cards" id="toolsCards"></div>
@@ -395,7 +387,6 @@
 </section>
 
 <section id="page-provider" class="page">
-  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
   <div class="pageHead"><span class="badge">E’lon beruvchi</span><h2>Material, usta yoki texnika e’loni</h2><p>Bu bo‘lim sotuvchi, ishlab chiqaruvchi, usta va ijara beruvchilar uchun. E’lonlar backend orqali qabul qilinadi.</p></div>
   <div class="layout">
     <div class="glass">
@@ -419,7 +410,7 @@
 </section>
 
 <section id="page-ai3d" class="page">
-  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
+  <button class="back" onclick="openResultOutput()">← Ortga</button>
   <div class="pageHead"><span class="badge">3D Model</span><h2>Uyingizning 3D modeli</h2><p>Planner’dagi rejangiz asosida real 3D model. Sichqoncha bilan aylantiring, scroll bilan kattalashtiring.</p></div>
 
   <div class="glass">
@@ -440,41 +431,21 @@
     <div id="arStatus" class="aiBox hidden">AR ishga tushirilganda telefonni sekin harakatlantiring, sirt topilgach ekranga bosing.</div>
     <div id="viewer3d" class="viewer3d"></div>
   </div>
-
-  <div class="glass mt">
-    <h3>Qo‘shimcha: AI fotorealistik render</h3>
-    <p>API key ulangandan keyin yer rasmi asosida fotorealistik tashqi ko‘rinish generatsiya qilinadi.</p>
-    <div class="layout">
-      <div><label>Yer rasmi</label><input id="siteImage" type="file" accept="image/*"><button onclick="generate3D()" class="btn full small">AI render generatsiya</button></div>
-      <div class="imageResult" id="imageResult">Rasm shu yerda chiqadi</div>
-    </div>
-  </div>
 </section>
 
 <section id="page-result" class="page">
-  <button class="back" onclick="openHome()">← Asosiy sahifa</button>
+  <button class="back" onclick="openPage('projects')">← Ortga</button>
   <div class="pageHead"><span class="badge">Natija</span><h2>AI bashorat va smeta</h2><p>Uyingiz uchun qancha material, qancha vaqt va qancha pul kerakligi.</p></div>
 
-  <div class="kpis">
-    <div><b id="rTotal">0</b><small>Jami summa</small></div>
-    <div><b id="rDuration">0</b><small>Muddat</small></div>
-    <div><b id="rWorkers">0</b><small>Ishchilar</small></div>
-    <div><b id="rArea">0</b><small>Umumiy maydon</small></div>
-  </div>
+  <section id="projectOutput" class="project-block hidden"></section>
 
-  <div class="layout">
-    <div class="glass">
-      <h3>Xarajat taqsimoti</h3>
-      <div id="costBreakdown" class="breakdown"></div>
+  <section id="aiInsight" class="aiInsight">
+    <div class="aiInsightHead">
+      <span class="badge">AI xulosa</span>
+      <h2>Qurilish qarorlari uchun aqlli xulosa</h2>
     </div>
-    <div class="glass">
-      <h3>Sizga nima kerak (asosiy materiallar)</h3>
-      <div id="needsList" class="needs"></div>
-      <button onclick="openPage('market')" class="btn ghost full small">Materiallarni ko‘rish va buyurtma berish →</button>
-    </div>
-  </div>
-
-  <div class="glass mt"><div id="aiText" class="aiText">Planner sahifasida “AI hisob-kitob” tugmasini bosing.</div></div>
+    <div id="aiText" class="aiText">Planner sahifasida “AI hisob-kitob” tugmasini bosing.</div>
+  </section>
   <div class="glass mt"><h3>Qurilish bosqichlari</h3><div id="stages"></div></div>
 </section>
 </main>
