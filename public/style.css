@@ -75,7 +75,7 @@ svg{width:100%;background:#fff;border-radius:22px;border:1px solid var(--line)}.
 .project-header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 .projectBack{border:0;background:transparent;color:#999;font-size:22px;cursor:pointer}
 .project-header h2{font-size:24px;margin:0}
-.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:24px}
 .tabs button{border:0;background:#f7f7f7;padding:14px;border-radius:14px;font-weight:800;color:#555;cursor:pointer}
 .tabs .active{background:var(--orange);color:white}
 .project-grid{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:20px}

@@ -1,19 +1,12 @@
 
 import express from "express";
 import cors from "cors";
-import dotenv from "dotenv";
-import multer from "multer";
-import OpenAI from "openai";
 import { constructionKnowledge } from "./data/constructionKnowledge.js";
 
-dotenv.config();
 const app = express();
-const upload = multer({ storage: multer.memoryStorage() });
 app.use(cors());
 app.use(express.json({limit:"20mb"}));
 app.use(express.static("public"));
-
-const client = process.env.OPENAI_API_KEY ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY }) : null;
 
 const suppliers = [
   {name:"Orange Build Market", city:"Toshkent", status:"Verified", rating:4.9, trust:96, delivery:"1 kun", phone:"+998 90 111 22 33",
@@ -317,21 +310,7 @@ app.post("/api/plan", async (req,res)=>{
     const totalCost=materialTotal+workCost+rentCost+transportCost;
     const assessment = buildAiAssessment({project,materials,tools,pred,materialTotal,totalCost,suppliersMatched});
 
-    let aiText=localAiAdvice({project,materials,tools,pred,materialTotal,totalCost,suppliersMatched,assessment});
-    if(client){
-      try{
-        const response=await client.responses.create({
-          model:"gpt-4.1-mini",
-          input:[
-            {role:"system", content:"Sen BuildAI platformasining qurilish AI konsultantisan. Faqat berilgan JSON data, material hisobi va knowledgeRules asosida javob ber. O‘zbek tilida yoz. Yangi SHNK raqamlari yoki aniq qonuniy talablarni o‘ylab topma. Real qurilish uchun yakuniy loyiha emasligini, geologiya, konstruktor hisobi, yong‘in/sanitariya va ruxsatlar mutaxassislar tomonidan tasdiqlanishi kerakligini aniq ayt. Javobni bo‘limlarga ajrat: AI xulosa, Smeta, Standart/checklist, Risklar, Keyingi qadamlar."},
-            {role:"user", content:JSON.stringify({user,prompt,project,materials,tools,prediction:pred,suppliers:suppliersMatched.slice(0,3),costs:{materialTotal,workCost,rentCost,transportCost,totalCost},assessment})}
-          ]
-        });
-        aiText=response.output_text;
-      }catch(e){
-        console.error("OpenAI fallback:", e.message);
-      }
-    }
+    const aiText=localAiAdvice({project,materials,tools,pred,materialTotal,totalCost,suppliersMatched,assessment});
     res.json({project,materials,tools,masters,prediction:pred,suppliers:suppliersMatched,assessment,knowledgeRules:assessment.knowledgeRules,costs:{materialTotal,workCost,rentCost,transportCost,totalCost},aiText});
   }catch(e){console.error(e);res.status(e.status || 500).json({error:e.status ? e.message : "Plan yaratishda xatolik"})}
 });
@@ -499,16 +478,6 @@ app.delete("/api/listings/:id", (req,res)=>{
     listings.splice(index, 1);
     res.json({ok:true});
   }catch(e){console.error(e);res.status(e.status || 500).json({error:e.status ? e.message : "E’lon o‘chirishda xatolik"})}
-});
-
-app.post("/api/generate-image", upload.single("siteImage"), async (req,res)=>{
-  try{
-    const {area,floors,rooms,city,style,prompt}=req.body;
-    if(!client) return res.status(400).json({error:".env faylga OPENAI_API_KEY qo‘yilmagan"});
-    const imagePrompt=`Premium realistic 3D architectural render, orange and white modern private house, ${area} sqm, ${floors} floors, ${rooms} rooms, ${style} style, in ${city}, Uzbekistan, clean yard, bright sunlight, luxury construction concept, no text. User: ${prompt}`;
-    const result=await client.images.generate({model:"gpt-image-1",prompt:imagePrompt,size:"1024x1024"});
-    res.json({image:`data:image/png;base64,${result.data[0].b64_json}`});
-  }catch(e){console.error(e);res.status(500).json({error:"3D rasm generatsiyada xatolik"})}
 });
 
 const port = Number(process.env.PORT || 5001);

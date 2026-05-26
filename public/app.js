@@ -451,13 +451,6 @@ function renderProjectOutput(data) {
       <h2>Proyekt va rejalashtirish</h2>
     </div>
 
-    <div class="tabs">
-      <button onclick="openPage('planner')">Planner</button>
-      <button class="active">AI hisob-kitob</button>
-      <button onclick="openPage('ai3d')">3D/AR model</button>
-      <button onclick="document.getElementById('projectSteps')?.scrollIntoView({behavior:'smooth'})">Bosqichma-bosqich yo‘riqnoma</button>
-    </div>
-
     <div class="project-grid">
       <div class="info-card">
         <h3>Proyekt parametrlari</h3>
