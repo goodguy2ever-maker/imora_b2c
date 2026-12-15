@@ -6,13 +6,15 @@ import express from "express";
 import cors from "cors";
 import { constructionKnowledge } from "./data/constructionKnowledge.js";
 import { hasSupabase, hashToken, randomCode, requireSupabase, supabase } from "./lib/supabase.js";
-import { getBotUsername, isTelegramConfigured, startTelegramBot } from "./lib/telegramBot.js";
+import { ensureBotUsername, getBotUsername, isTelegramConfigured, processUpdate, startTelegramBot } from "./lib/telegramBot.js";
 import { answerFollowupQuestion, generateAiAdvice, getAiConfig } from "./lib/aiAdvisor.js";
 
 const app = express();
 app.use(cors());
 app.use(express.json({limit:"20mb"}));
-app.use(express.static("public"));
+if (!process.env.VERCEL) {
+  app.use(express.static("public"));
+}
 
 const SESSION_COOKIE = "imora_session";
 const SESSION_DAYS = 30;
@@ -39,18 +41,20 @@ function extractSessionToken(req) {
   return cookies[SESSION_COOKIE] || "";
 }
 
-function setSessionCookie(res, token) {
+function setSessionCookie(req, res, token) {
   const maxAge = SESSION_DAYS * 24 * 60 * 60;
+  const isSecure = Boolean(process.env.VERCEL) || req.headers["x-forwarded-proto"] === "https";
   res.setHeader(
     "Set-Cookie",
-    `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`
+    `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isSecure ? "; Secure" : ""}`
   );
 }
 
-function clearSessionCookie(res) {
+function clearSessionCookie(req, res) {
+  const isSecure = Boolean(process.env.VERCEL) || req.headers["x-forwarded-proto"] === "https";
   res.setHeader(
     "Set-Cookie",
-    `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
+    `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isSecure ? "; Secure" : ""}`
   );
 }
 
@@ -526,24 +530,44 @@ function localAiAdvice({project,materials,tools,pred,materialTotal,totalCost,sup
   ].join("\n\n");
 }
 
-app.get("/api/auth/config", (_req, res) => {
+app.get("/api/auth/config", async (_req, res) => {
+  const username = await ensureBotUsername();
   res.json({
     supabaseConfigured: hasSupabase(),
     telegramConfigured: isTelegramConfigured(),
-    botUsername: getBotUsername()
+    botUsername: username || getBotUsername()
   });
+});
+
+app.post("/api/telegram/webhook", async (req, res) => {
+  try {
+    const expectedSecret = (process.env.TELEGRAM_WEBHOOK_SECRET || "").trim();
+    if (expectedSecret) {
+      const provided = String(req.headers["x-telegram-bot-api-secret-token"] || "");
+      if (provided !== expectedSecret) {
+        return res.status(401).json({ ok: false, error: "Invalid secret token" });
+      }
+    }
+    if (req.body && typeof req.body === "object") {
+      await processUpdate(req.body);
+    }
+    res.json({ ok: true });
+  } catch (e) {
+    console.error("Telegram webhook error:", e);
+    res.status(200).json({ ok: false });
+  }
 });
 
 app.post("/api/auth/telegram/init", async (req, res) => {
   try {
     const db = requireSupabase();
     if (!isTelegramConfigured()) {
-      const err = new Error("Telegram bot ulanmagan: .env faylida TELEGRAM_BOT_TOKEN ni kiriting.");
+      const err = new Error("Telegram bot ulanmagan: TELEGRAM_BOT_TOKEN ni kiriting.");
       err.status = 503;
       throw err;
     }
 
-    const botUsername = getBotUsername();
+    const botUsername = await ensureBotUsername();
     if (!botUsername) {
       const err = new Error("Telegram bot username aniqlanmadi. Bot tokenini tekshiring.");
       err.status = 503;
@@ -642,7 +666,7 @@ app.get("/api/auth/telegram/status", async (req, res) => {
       });
       if (sessionErr) throw sessionErr;
 
-      setSessionCookie(res, rawToken);
+      setSessionCookie(req, res, rawToken);
       return res.json({
         status: "verified",
         token: rawToken,
@@ -703,7 +727,7 @@ app.post("/api/auth/logout", async (req, res) => {
   } catch (e) {
     console.error(e);
   }
-  clearSessionCookie(res);
+  clearSessionCookie(req, res);
   res.json({ ok: true });
 });
 
@@ -1227,21 +1251,25 @@ app.delete("/api/listings/:id", async (req,res)=>{
   }catch(e){console.error(e);res.status(e.status || 500).json({error:e.status ? e.message : "E’lon o‘chirishda xatolik"})}
 });
 
-const port = Number(process.env.PORT || 5001);
-const host = process.env.HOST || "0.0.0.0";
-app
-  .listen(port, host, () => {
-    console.log("IMORA Premium: http://" + (host === "0.0.0.0" ? "localhost" : host) + ":" + port);
-    console.log("Supabase DB:", hasSupabase() ? "Connected" : "Missing SUPABASE_SERVICE_ROLE_KEY in .env");
-    const aiCfg = getAiConfig();
-    console.log("IMORA AI:", aiCfg.configured ? `${aiCfg.provider} (${aiCfg.model})` : "Rule-engine fallback (add GEMINI_API_KEY or OPENAI_API_KEY for LLM)");
-    startTelegramBot();
-  })
-  .on("error", error => {
-    if (error.code === "EADDRINUSE") {
-      console.error(`Port ${port} band. Boshqa terminal/server shu portni ishlatyapti.`);
-      console.error(`Yechim: PORT=5002 npm run dev yoki band processni to'xtating.`);
-      return;
-    }
-    console.error("Server start bo'lmadi:", error.message);
-  });
+if (!process.env.VERCEL) {
+  const port = Number(process.env.PORT || 5001);
+  const host = process.env.HOST || "0.0.0.0";
+  app
+    .listen(port, host, () => {
+      console.log("IMORA Premium: http://" + (host === "0.0.0.0" ? "localhost" : host) + ":" + port);
+      console.log("Supabase DB:", hasSupabase() ? "Connected" : "Missing SUPABASE_SERVICE_ROLE_KEY in .env");
+      const aiCfg = getAiConfig();
+      console.log("IMORA AI:", aiCfg.configured ? `${aiCfg.provider} (${aiCfg.model})` : "Rule-engine fallback (add GEMINI_API_KEY or OPENAI_API_KEY for LLM)");
+      startTelegramBot();
+    })
+    .on("error", error => {
+      if (error.code === "EADDRINUSE") {
+        console.error(`Port ${port} band. Boshqa terminal/server shu portni ishlatyapti.`);
+        console.error(`Yechim: PORT=5002 npm run dev yoki band processni to'xtating.`);
+        return;
+      }
+      console.error("Server start bo'lmadi:", error.message);
+    });
+}
+
+export default app;
