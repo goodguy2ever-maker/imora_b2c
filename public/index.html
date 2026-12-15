@@ -3,187 +3,349 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1.0">
-  <title>BuildAI Premium</title>
+  <title>IMORA — Premium AI Qurilish Platformasi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <section id="landingPage" class="landing">
+  <div class="blueprintBg" aria-hidden="true"></div>
+
   <nav class="landingNav">
     <a href="#landingHero" class="landingBrand">
-      <img class="logoImage small" src="logo/buildai-logo.jpg" alt="BuildAI logo">
-      <b>Build<span>AI</span></b>
+      <span class="brandFrame">
+        <img class="logoImage small" src="logo/imora-logo.jpg" alt="IMORA logo">
+      </span>
+      <span class="brandWordmark"><b>IMORA</b><small>ARCHITECTURAL AI</small></span>
     </a>
     <div class="landingLinks">
       <a href="#ai-planning">AI Rejalashtirish</a>
       <a href="#marketplace">Marketplace</a>
       <a href="#visualization">3D / AR</a>
       <a href="#b2b-panel">B2B Panel</a>
-      <a href="#about">Biz haqimizda</a>
+      <a href="#about">Ekotizim</a>
     </div>
-    <a href="#login" class="nav-btn" onclick="showLogin(event)">Boshlash</a>
+    <div class="navActions">
+      <a href="#features" class="navGhost">Imkoniyatlar</a>
+      <a href="#login" class="nav-btn" onclick="showLogin(event)">Boshlash <span>→</span></a>
+    </div>
   </nav>
 
   <section id="landingHero" class="landingHero">
     <div class="landingHeroText animLeft">
+      <div class="heroEyebrow">
+        <span class="eyebrowDot"></span>
+        PREMIUM AI ARXITEKTURA EKOTIZIMI
+      </div>
       <h1>
         Uyingizni
-        <span>AI</span>
-        yordamida oldindan ko‘ring
+        <span class="goldAccent">IMORA</span>
+        bilan mukammal quring
       </h1>
-      <p>
-        Sun’iy intellekt asosidagi qurilish platformasi.
-        Rejalashtirish, material hisob-kitobi, yetkazib beruvchilar,
-        3D/AR vizualizatsiya va aqlli qurilish tizimi — barchasi bir joyda.
+      <p class="heroLead">
+        Sun’iy intellekt va muhandislik aniqligiga asoslangan hashamatli qurilish platformasi.
+        Arxitektura rejalashtiruvi, aniq smeta, tasdiqlangan yetkazib beruvchilar va
+        real vaqtda 3D/AR vizualizatsiya — yagona premium tizimda.
       </p>
       <div class="landingActions">
-        <a href="#login" class="primary-btn" onclick="showLogin(event)">Loyihani boshlash</a>
-        <a href="#features" class="secondary-btn">Demo ko‘rish</a>
+        <a href="#login" class="primary-btn" onclick="showLogin(event)">Loyihani boshlash <span>→</span></a>
+        <a href="#features" class="secondary-btn">Platforma bilan tanishish</a>
       </div>
-    </div>
-    <div class="landingVisual animRight" aria-hidden="true">
-      <div class="buildScene">
-        <div class="buildSky"></div>
-        <div class="buildHouse">
-          <span class="buildRoof"></span>
-          <span class="buildBody"></span>
-          <span class="buildDoor"></span>
-          <span class="buildWindow w1"></span>
-          <span class="buildWindow w2"></span>
+      <div class="heroTrustRow">
+        <div class="trustMetric">
+          <b>0.25 m</b>
+          <span>Chizma aniqligi</span>
         </div>
-        <div class="scanGrid"></div>
-        <div class="aiChip">AI</div>
+        <div class="trustDivider"></div>
+        <div class="trustMetric">
+          <b>3D + AR</b>
+          <span>Real muhitda ko‘rish</span>
+        </div>
+        <div class="trustDivider"></div>
+        <div class="trustMetric">
+          <b>SHNK / KMK</b>
+          <span>Standart asosli AI</span>
+        </div>
       </div>
     </div>
+
+    <div class="landingVisual animRight" aria-hidden="true">
+      <div class="imoraShowcase">
+        <div class="showcaseHeader">
+          <div class="showcaseBadge"><span class="liveDot"></span> IMORA STUDIO · BLUEPRINT ENGINE</div>
+          <span class="showcaseCode">REV 2026</span>
+        </div>
+
+        <div class="blueprintStage">
+          <div class="crosshair ch-tl"></div>
+          <div class="crosshair ch-tr"></div>
+          <div class="crosshair ch-bl"></div>
+          <div class="crosshair ch-br"></div>
+
+          <svg class="heroBlueprintSvg" viewBox="0 0 360 250" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <line x1="26" y1="54" x2="334" y2="54" stroke="rgba(230,192,143,0.22)" stroke-width="1"/>
+            <line x1="26" y1="202" x2="334" y2="202" stroke="rgba(230,192,143,0.32)" stroke-width="1.2"/>
+            <line x1="76" y1="22" x2="76" y2="226" stroke="rgba(230,192,143,0.22)" stroke-width="1"/>
+            <line x1="284" y1="22" x2="284" y2="226" stroke="rgba(230,192,143,0.22)" stroke-width="1"/>
+            <path d="M46 130L180 34L314 130" stroke="#F4F8FC" stroke-width="6.5" stroke-linecap="square"/>
+            <path d="M68 118V202H292V118" stroke="#F4F8FC" stroke-width="5.5"/>
+            <rect x="240" y="50" width="22" height="44" stroke="#F4F8FC" stroke-width="4.5" fill="#0F172A"/>
+            <path d="M96 202V132L180 68L264 132V202" stroke="#D48024" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M124 202V158H146V202" stroke="#F4F8FC" stroke-width="4"/>
+            <rect x="180" y="106" width="66" height="96" stroke="#F4F8FC" stroke-width="4"/>
+            <line x1="213" y1="106" x2="213" y2="202" stroke="#E6C08F" stroke-width="2.5"/>
+            <line x1="180" y1="154" x2="246" y2="154" stroke="#E6C08F" stroke-width="2.5"/>
+            <line x1="112" y1="118" x2="180" y2="164" stroke="#F4F8FC" stroke-width="3.2"/>
+            <circle cx="180" cy="34" r="4" fill="#D48024"/>
+            <circle cx="180" cy="68" r="3.5" fill="#E6C08F"/>
+          </svg>
+
+          <div class="floatTag ft-top">
+            <small>3D & AR TWIN</small>
+            <strong>Real vaqt modeli</strong>
+          </div>
+          <div class="floatTag ft-bottom">
+            <small>AI SMETA TAHLILI</small>
+            <strong>98.4% aniqlik</strong>
+          </div>
+        </div>
+
+        <div class="showcaseSpecs">
+          <div><span>MAYDON</span><b>150 – 450 m²</b></div>
+          <div><span>QAVAT</span><b>1 – 4 qavat</b></div>
+          <div><span>NAZORAT</span><b>To‘liq smeta</b></div>
+        </div>
+      </div>
+    </div>
+
     <div class="landingStats animUp">
-      <div>
-        <h3>3D</h3>
-        <p>AI yaratgan modellar</p>
+      <div class="statCard">
+        <span class="statIndex">01</span>
+        <div>
+          <h3>3D Arxitektura</h3>
+          <p>Rejangizdan bir zumda detallashgan 3D uy modeli</p>
+        </div>
       </div>
-      <div>
-        <h3>AR</h3>
-        <p>Real muhitda ko‘rish</p>
+      <div class="statCard">
+        <span class="statIndex">02</span>
+        <div>
+          <h3>AR Vizualizatsiya</h3>
+          <p>Qurilish maydonida obyektni real o‘lchamda ko‘ring</p>
+        </div>
       </div>
-      <div>
-        <h3>AI</h3>
-        <p>Qurilish tahlili</p>
+      <div class="statCard">
+        <span class="statIndex">03</span>
+        <div>
+          <h3>AI Smeta &amp; Nazorat</h3>
+          <p>Material, texnika, usta va muddatlarning aniq tahlili</p>
+        </div>
       </div>
     </div>
   </section>
 
   <section id="features" class="landingSection">
     <div class="landingTitle">
-      <h2>Barcha imkoniyatlar bitta platformada</h2>
+      <span class="sectionEyebrow">PLATFORMA IMKONIYATLARI</span>
+      <h2>Har bir qaror — muhandislik va nafislik uyg‘unligida</h2>
       <p>
-        AI rejalashtirish, marketplace, qurilish boshqaruvi
-        va 3D texnologiyalar.
+        IMORA loyihalashdan tortib pudratchi va materiallarni tanlashgacha bo‘lgan barcha jarayonni yagona premium tizimga jamlaydi.
       </p>
     </div>
     <div class="featureGrid">
       <article id="ai-planning" class="featureCard">
+        <div class="featureTop">
+          <div class="featureIcon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/><path d="M9 10h6" stroke="#D48024"/></svg>
+          </div>
+          <span class="featureNum">01</span>
+        </div>
         <h3>AI Rejalashtirish</h3>
         <p>
-          Qurilish o‘lchamlari, materiallar,
-          xarajatlar va qurilish bosqichlarini
-          aqlli tahlil qilish.
+          Xona o‘lchamlari, konstruktiv materiallar, seysmik talablar va qurilish bosqichlarini aqlli tahlil qilish.
         </p>
       </article>
+
       <article id="marketplace" class="featureCard">
-        <h3>Marketplace</h3>
+        <div class="featureTop">
+          <div class="featureIcon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16l-1.5 11.5a2 2 0 0 1-2 1.5h-9a2 2 0 0 1-2-1.5L4 7z"/><path d="M9 7V5a3 3 0 0 1 6 0v2" stroke="#D48024"/></svg>
+          </div>
+          <span class="featureNum">02</span>
+        </div>
+        <h3>Premium Marketplace</h3>
         <p>
-          Yetkazib beruvchilarni toping,
-          narxlarni solishtiring va
-          materiallarga buyurtma bering.
+          Tasdiqlangan yetkazib beruvchilarni toping, narx va ombor qoldig‘ini solishtiring va to‘g‘ridan-to‘g‘ri buyurtma bering.
         </p>
       </article>
+
       <article id="visualization" class="featureCard">
-        <h3>3D / AR</h3>
+        <div class="featureTop">
+          <div class="featureIcon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" stroke="#D48024"/></svg>
+          </div>
+          <span class="featureNum">03</span>
+        </div>
+        <h3>3D &amp; AR Vizualizatsiya</h3>
         <p>
-          AI yaratgan realistik 3D modellar
-          va AR texnologiyasi orqali
-          obyektni oldindan ko‘ring.
+          Interaktiv 2D chizmadan realistik 3D modelga o‘ting va AR texnologiyasi orqali loyihani joyida baholang.
         </p>
       </article>
+
       <article class="featureCard">
-        <h3>Huquqiy yordam</h3>
+        <div class="featureTop">
+          <div class="featureIcon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6l7-3z"/><path d="M9.5 12l1.8 1.8L15 10" stroke="#D48024"/></svg>
+          </div>
+          <span class="featureNum">04</span>
+        </div>
+        <h3>Huquqiy va Standart Nazorat</h3>
         <p>
-          Qurilishni qonuniylashtirish va
-          hujjatlar uchun AI bosqichma-bosqich
-          yo‘riqnoma beradi.
+          Qurilishni qonuniylashtirish, ruxsatnomalar va SHNK/KMK me’yorlari bo‘yicha bosqichma-bosqich AI yo‘riqnoma.
         </p>
       </article>
     </div>
   </section>
 
   <section id="about" class="aiEcosystem">
-    <div>
-      <h2>AI Qurilish Ekotizimi</h2>
-      <p>
-        BuildAI AI tahlil, marketplace,
-        yetkazib beruvchilar, 3D vizualizatsiya
-        va aqlli rejalashtirishni
-        yagona platformaga birlashtiradi.
-      </p>
+    <div class="ecoInner">
+      <div class="ecoBrandSide">
+        <div class="ecoLogoTile">
+          <img src="logo/imora-logo.jpg" alt="IMORA logo">
+        </div>
+        <span class="sectionEyebrow dark">IMORA EKOTIZIMI</span>
+        <h2>Arxitektura, smeta va ijro — yagona mukammal tizimda</h2>
+        <p>
+          IMORA sun’iy intellekt tahlili, ishonchli yetkazib beruvchilar, 3D vizualizatsiya va pudrat boshqaruvini yagona muhandislik muhitiga birlashtiradi.
+        </p>
+        <a href="#login" class="ecoLink" onclick="showLogin(event)">Platformani sinab ko‘rish →</a>
+      </div>
+      <div class="aiList">
+        <div class="ai-item">
+          <div class="ai-check">✓</div>
+          <div>
+            <b>AI material va budjet hisob-kitobi</b>
+            <small>Aniq miqdor, bozor narxi va bosqichli xarajatlar rejasi</small>
+          </div>
+        </div>
+        <div class="ai-item">
+          <div class="ai-check">✓</div>
+          <div>
+            <b>Aqlli yetkazib beruvchi va usta tavsiyasi</b>
+            <small>Hudud, reyting va ombor mavjudligi bo‘yicha avtomatik moslashtirish</small>
+          </div>
+        </div>
+        <div class="ai-item">
+          <div class="ai-check">✓</div>
+          <div>
+            <b>Interaktiv 2D Planner va 3D / AR Twin</b>
+            <small>Xonalarni chizing va natijani shu zahoti 3D fazoda ko‘ring</small>
+          </div>
+        </div>
+        <div id="b2b-panel" class="ai-item">
+          <div class="ai-check">✓</div>
+          <div>
+            <b>B2B qurilish va provider boshqaruv paneli</b>
+            <small>E’lonlar, ombor nazorati va mijoz buyurtmalarini real vaqtda boshqarish</small>
+          </div>
+        </div>
+      </div>
     </div>
-    <div class="aiList">
-      <div class="ai-item">
-        <div class="ai-check">✓</div>
-        AI material hisob-kitobi
+  </section>
+
+  <section class="processSection">
+    <div class="landingTitle">
+      <span class="sectionEyebrow">ISHLASH TARTIBI</span>
+      <h2>G‘oyadan tayyor loyihagacha uch aniq qadam</h2>
+    </div>
+    <div class="processGrid">
+      <div class="processStep">
+        <span class="stepBadge">QADAM 01</span>
+        <h3>2D Reja va Parametrlar</h3>
+        <p>Maydon, qavat, devor va tom turini tanlang hamda xonalarni interaktiv chizmada joylashtiring.</p>
       </div>
-      <div class="ai-item">
-        <div class="ai-check">✓</div>
-        Aqlli yetkazib beruvchi tavsiyasi
+      <div class="processStep">
+        <span class="stepBadge">QADAM 02</span>
+        <h3>AI Smeta va Xulosa</h3>
+        <p>IMORA me’yoriy qoidalar asosida material hajmi, ishchi kuchi, muddat va risklarni hisoblab beradi.</p>
       </div>
-      <div class="ai-item">
-        <div class="ai-check">✓</div>
-        Interaktiv 3D / AR texnologiyasi
-      </div>
-      <div id="b2b-panel" class="ai-item">
-        <div class="ai-check">✓</div>
-        B2B qurilish boshqaruv paneli
+      <div class="processStep">
+        <span class="stepBadge">QADAM 03</span>
+        <h3>3D Model va Buyurtma</h3>
+        <p>Uyingizning 3D/AR modelini tekshiring va kerakli materiallar hamda ustalarni bir bosishda band qiling.</p>
       </div>
     </div>
   </section>
 
   <section class="landingCta">
-    <h2>Qurilishning kelajagi bugundan boshlanadi</h2>
-    <p>
-      BuildAI bilan AI yordamida
-      uy qurish, rejalashtirish va
-      vizualizatsiyaning yangi bosqichiga chiqing.
-    </p>
-    <a href="#login" class="cta-btn" onclick="showLogin(event)">
-      Loyihani boshlash
-    </a>
+    <div class="ctaFrame">
+      <span class="sectionEyebrow dark">BUGUN BOSHLANG</span>
+      <h2>Qurilishning yangi standarti — IMORA</h2>
+      <p>
+        Uy qurish, arxitektura rejalashtirish va smeta nazoratini ishonchli AI platforma bilan professional darajaga olib chiqing.
+      </p>
+      <a href="#login" class="cta-btn" onclick="showLogin(event)">
+        Loyihani boshlash <span>→</span>
+      </a>
+    </div>
   </section>
 
-  <footer>
-    © 2026 BuildAI — AI asosidagi qurilish platformasi
+  <footer class="landingFooter">
+    <div class="footerBrand">
+      <img src="logo/imora-logo.jpg" alt="IMORA logo">
+      <div>
+        <b>IMORA</b>
+        <small>AI asosidagi premium qurilish ekotizimi</small>
+      </div>
+    </div>
+    <div class="footerCopy">© 2026 IMORA. Barcha huquqlar himoyalangan.</div>
   </footer>
 </section>
 
 <section id="registerPage" class="register hidden">
   <div class="blob b1"></div><div class="blob b2"></div>
   <div class="registerCard animUp">
-    <img class="logoImage" src="logo/buildai-logo.jpg" alt="BuildAI logo">
-    <h1>Build<span>AI</span></h1>
+    <div class="regLogoFrame">
+      <img class="logoImage" src="logo/imora-logo.jpg" alt="IMORA logo">
+    </div>
+    <h1>IMORA</h1>
     <p>Uy qurish jarayonini AI yordamida rejalashtiruvchi premium platforma.</p>
-    <label>Ismingiz</label><input id="regName" placeholder="Ismingiz">
-    <label>Telefon raqam</label><input id="regPhone" placeholder="+998 90 123 45 67">
-    <label>Shahar</label><select id="regCity"><option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Qo‘qon</option></select>
-    <label>Rolingiz</label><select id="regRole"><option value="customer">Uy quruvchi foydalanuvchi</option><option value="provider">Usta / sotuvchi / ijara beruvchi</option></select>
-    <button onclick="registerUser()" class="btn full">Platformaga kirish</button>
+
+    <div id="tgStepForm">
+      <label>Ismingiz (ixtiyoriy)</label><input id="regName" placeholder="Bo‘sh qoldirsangiz Telegram ismingiz olinadi">
+      <label>Shahar</label><select id="regCity"><option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Qo‘qon</option></select>
+      <label>Rolingiz</label><select id="regRole"><option value="customer">Uy quruvchi foydalanuvchi</option><option value="provider">Usta / sotuvchi / ijara beruvchi</option></select>
+      <button id="tgStartBtn" type="button" onclick="startTelegramAuth()" class="btn full tgBtn">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21.5 3.5L2.5 11l6.5 2.4L18 6.5l-6.8 8.3v5.7l3.4-3.6 4.2 3.1 2.7-16.5z"/></svg>
+        Telegram orqali kirish / ro‘yxatdan o‘tish
+      </button>
+      <p class="tgHint">Parolsiz va xavfsiz — Telegram botda 1 bosishda tasdiqlanadi.</p>
+    </div>
+
+    <div id="tgStepWait" class="tgWaitBox hidden">
+      <div class="tgBotTag">TELEGRAM TASDIQLASH</div>
+      <h3>Telegram botga o‘ting</h3>
+      <p id="tgWaitSubtitle">Quyidagi tugmani bosing va Telegramda <b>Start</b> tugmasini bosing — kabinetingiz avtomatik ochiladi.</p>
+      <a id="tgDeepLinkBtn" href="#" target="_blank" rel="noopener" class="btn full tgBtn">Telegram botni ochish →</a>
+      <div id="tgPollStatus" class="tgWaitPill"><span class="tgPulse"></span> Telegramda Start bosilishi kutilmoqda...</div>
+      <button type="button" onclick="cancelTelegramAuth()" class="btn ghost full">Parametrlarni o‘zgartirish</button>
+    </div>
+
+    <div id="tgAuthError" class="tgErrorBox hidden"></div>
+    <button type="button" onclick="backToLanding()" class="regBackLink">← Bosh sahifaga qaytish</button>
   </div>
 </section>
 
 <div id="app" class="hidden">
 <nav class="nav">
-  <div class="brand"><img class="logoImage small" src="logo/buildai-logo.jpg" alt="BuildAI logo"><b>Build<span>AI</span></b></div>
+  <div class="brand"><img class="logoImage small" src="logo/imora-logo.jpg" alt="IMORA logo"><b>IMORA</b></div>
   <div class="navRight"><span id="userMini"></span><button onclick="logout()" class="miniBtn">Chiqish</button></div>
 </nav>
 
 <div class="appLayout">
 <aside id="customerSidebar" class="customerSidebar">
-  <div class="sideLogo">Build<span>AI</span></div>
+  <div class="sideLogo">IMO<span>RA</span></div>
   <div class="sideMenu">
     <button data-page="customer-home" onclick="openPage('customer-home')" class="sideLink active">Asosiy</button>
     <button data-page="projects" onclick="openPage('projects')" class="sideLink">Prayektlar</button>
@@ -297,7 +459,7 @@
   <div class="hero">
     <div class="heroText animLeft">
       <span class="badge">Tadbirkor paneli</span>
-      <h1>Xizmat va mahsulotlaringizni <span>BuildAI</span> orqali soting</h1>
+      <h1>Xizmat va mahsulotlaringizni <span>IMORA</span> orqali soting</h1>
       <p>E’lon qo‘shing, narx va omborni yangilang, mijozlardan kelgan buyurtmalarni kuzating.</p>
     </div>
     <div class="heroVisual animRight">
@@ -320,33 +482,71 @@
 </section>
 
 <section id="page-planner" class="page">
-  <div class="pageHead"><span class="badge">Planner</span><h2>Uy rejasini chizing</h2><p>Xonalarni qo‘shing, suring va o‘lchamini kiriting. Reja asosida platforma 3D model va AI smeta tayyorlaydi.</p></div>
+  <div class="pageHead"><span class="badge">Planner Studio</span><h2>Uy rejasini chizing</h2><p>Tayyor shablonni tanlang yoki xonalarni chizing. Reja asosida IMORA 3D model va aniq smeta tayyorlaydi.</p></div>
+
+  <div class="presetStrip">
+    <span class="presetLabel">Tayyor shablonlar:</span>
+    <button type="button" class="presetChip" onclick="applyPlannerPreset('compact1')">🏠 Ixcham 1 qavat (110 m²)</button>
+    <button type="button" class="presetChip" onclick="applyPlannerPreset('cottage2')">🏡 Kottej 2 qavat (175 m²)</button>
+    <button type="button" class="presetChip" onclick="applyPlannerPreset('villa2')">🏛 Premium Hovli (260 m²)</button>
+  </div>
 
   <div class="layout">
     <div class="glass">
-      <h3>Loyiha parametrlari</h3>
-      <label>Uy umumiy maydoni (m²)</label><input id="pTotalArea" type="number" min="20" max="5000" step="0.1" value="150" onchange="setPlannerTotalArea(this.value)">
-      <div class="grid2">
-        <div><label>Qavatlar</label><select id="pFloors" onchange="setPlannerParam('floors',this.value)"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></div>
-        <div><label>Qavat balandligi (m)</label><input id="pHeight" type="number" step="0.1" value="3" onchange="setPlannerParam('floorHeight',this.value)"></div>
+      <div class="plannerTabs" role="tablist">
+        <button type="button" class="pTab active" data-ptab="basic" onclick="switchPlannerTab('basic')">1. Asosiy</button>
+        <button type="button" class="pTab" data-ptab="rooms" onclick="switchPlannerTab('rooms')">2. Xonalar</button>
+        <button type="button" class="pTab" data-ptab="struct" onclick="switchPlannerTab('struct')">3. Konstruksiya &amp; AI</button>
       </div>
-      <div class="grid2">
-        <div><label>Devor materiali</label><select id="pWall" onchange="setPlannerParam('wallType',this.value)"><option value="brick">Pishiq g‘isht</option><option value="gazoblock">Gazoblok</option><option value="monolith">Monolit</option></select></div>
-        <div><label>Tom turi</label><select id="pRoof" onchange="setPlannerParam('roofType',this.value)"><option value="metal">Metallocherepitsa</option><option value="soft">Yumshoq tom</option><option value="flat">Yassi tom</option></select></div>
-      </div>
-      <label>Uslub</label><select id="pStyle" onchange="setPlannerParam('style',this.value)"><option>Modern</option><option>Minimal</option><option>Classic</option><option>Milliy</option></select>
 
-      <div class="roomTools">
-        <button class="btn small" onclick="addRoom()">+ Xona qo‘shish</button>
-        <button class="btn ghost small" onclick="renameSelected()">Nomini o‘zgartirish</button>
-        <button class="btn ghost small" onclick="resetPlanner()">Tozalash</button>
+      <div id="ptab-basic" class="pTabPanel active">
+        <label>Uy umumiy maydoni (m²)</label>
+        <input id="pTotalArea" type="number" min="20" max="5000" step="0.1" value="150" onchange="setPlannerTotalArea(this.value)">
+        <div class="grid2">
+          <div><label>Qavatlar</label><select id="pFloors" onchange="setPlannerParam('floors',this.value)"><option value="1">1 qavat</option><option value="2" selected>2 qavat</option><option value="3">3 qavat</option><option value="4">4 qavat</option></select></div>
+          <div><label>Qavat balandligi (m)</label><input id="pHeight" type="number" step="0.1" min="2.5" max="4.5" value="3" onchange="setPlannerParam('floorHeight',this.value)"></div>
+        </div>
+        <div class="grid2">
+          <div><label>Arxitektura uslubi</label><select id="pStyle" onchange="setPlannerParam('style',this.value)"><option>Modern</option><option>Minimal</option><option>Classic</option><option>Milliy</option></select></div>
+          <div><label>Budjet (mln so‘m)</label><input id="budget" type="number" min="50" value="650"></div>
+        </div>
       </div>
-      <div id="roomList" class="roomList"></div>
 
-      <label>AI ga yozing (xohishlaringiz)</label>
-      <textarea id="prompt">Modern uy. Katta oshxona, mustahkam poydevor, arzonroq material variantlari kerak.</textarea>
-      <div class="grid2"><div><label>Budjet mln so‘m</label><input id="budget" type="number" value="550"></div><div><label>Poydevor</label><select id="foundationType"><option value="strip">Lentasimon</option><option value="slab">Plita</option><option value="pile">Qoziqli</option></select></div></div>
-      <div><label>Seysmik zona</label><select id="seismicZone"><option value="7">7 ball</option><option selected value="8">8 ball</option><option value="9">9 ball</option></select></div>
+      <div id="ptab-rooms" class="pTabPanel hidden">
+        <label>Tezkor xona qo‘shish</label>
+        <div class="quickRoomChips">
+          <button type="button" class="qRoomBtn" onclick="addRoom('Mehmonxona',5,4)">+ Mehmonxona</button>
+          <button type="button" class="qRoomBtn" onclick="addRoom('Oshxona',4,3.5)">+ Oshxona</button>
+          <button type="button" class="qRoomBtn" onclick="addRoom('Yotoqxona',4,3.5)">+ Yotoqxona</button>
+          <button type="button" class="qRoomBtn" onclick="addRoom('Hammom',2.5,2.5)">+ Hammom</button>
+          <button type="button" class="qRoomBtn" onclick="addRoom('Garaj',4,6)">+ Garaj</button>
+          <button type="button" class="qRoomBtn" onclick="addRoom('Terassa',4,3)">+ Terassa</button>
+        </div>
+        <div class="roomTools">
+          <button type="button" class="btn ghost small" onclick="addRoom()">+ Erkin xona</button>
+          <button type="button" class="btn ghost small" onclick="resetPlanner()">Tozalash</button>
+        </div>
+        <div id="roomList" class="roomList"></div>
+      </div>
+
+      <div id="ptab-struct" class="pTabPanel hidden">
+        <div class="grid2">
+          <div><label>Devor materiali</label><select id="pWall" onchange="setPlannerParam('wallType',this.value)"><option value="brick">Pishiq g‘isht</option><option value="gazoblock">Gazoblok</option><option value="monolith">Monolit</option></select></div>
+          <div><label>Tom turi</label><select id="pRoof" onchange="setPlannerParam('roofType',this.value)"><option value="metal">Metallocherepitsa</option><option value="soft">Yumshoq tom</option><option value="flat">Yassi tom</option></select></div>
+        </div>
+        <div class="grid2">
+          <div><label>Poydevor</label><select id="foundationType"><option value="strip">Lentasimon</option><option value="slab">Plita</option><option value="pile">Qoziqli</option></select></div>
+          <div><label>Seysmik zona</label><select id="seismicZone"><option value="7">7 ball</option><option selected value="8">8 ball</option><option value="9">9 ball</option></select></div>
+        </div>
+        <label>AI ga yozing (xohishlaringiz)</label>
+        <div class="promptChips">
+          <button type="button" class="pChip" onclick="appendPromptTag('Arzonroq tejamkor variant kerak.')">Arzonroq</button>
+          <button type="button" class="pChip" onclick="appendPromptTag('Issiqlik saqlovchi energotejamkor uy.')">Issiqlik saqlash</button>
+          <button type="button" class="pChip" onclick="appendPromptTag('Tez muddatda bitadigan yechim.')">Tez bitish</button>
+          <button type="button" class="pChip" onclick="appendPromptTag('Premium sifatli fasad va pardoz.')">Premium</button>
+        </div>
+        <textarea id="prompt">Modern uy. Katta oshxona, mustahkam poydevor, arzonroq material variantlari kerak.</textarea>
+      </div>
 
       <button onclick="createPlan()" class="btn full">📊 AI hisob-kitob (material, smeta, ustalar)</button>
       <button onclick="openModelFromPlanner()" class="btn ghost full">🏠 3D modelni ko‘rish</button>
@@ -361,9 +561,12 @@
     </div>
 
     <div class="glass">
-      <h3>2D reja <small style="color:var(--muted);font-weight:400">— xonani bosib suring, burchakdan cho‘zib o‘lchang</small></h3>
+      <div class="canvasHead">
+        <h3>2D reja <small style="color:var(--muted);font-weight:400">— xonani bosib suring, burchakdan cho‘zib o‘lchang</small></h3>
+        <span id="plannerLiveSummary" class="badge">150 m² · 2 qavat</span>
+      </div>
       <div class="canvasWrap"><canvas id="plannerCanvas"></canvas></div>
-      <p style="font-size:13px;margin-top:10px">1 katak ≈ 1 metr. O‘ng pastki burchakdan tortib xonani kattalashtiring. O‘ng paneldagi raqamlardan aniq o‘lcham kiriting.</p>
+      <p style="font-size:13px;margin-top:10px">1 katak = 1 metr (0.25 m aniqlik). Xona nomini «2. Xonalar» bo‘limida to‘g‘ridan-to‘g‘ri tahrirlashingiz mumkin.</p>
     </div>
   </div>
 </section>
@@ -417,14 +620,17 @@
     <div class="model3dBar">
       <div id="model3dInfo">Planner sahifasida reja chizing, keyin “3D modelni yaratish” tugmasini bosing.</div>
       <div class="model3dActions">
-        <button class="btn small" onclick="build3D()">↻ Modelni yangilash</button>
+        <button class="btn small" onclick="build3D()">↻ Yangilash</button>
+        <button id="cutawayBtn" class="btn ghost small" onclick="toggleCutaway3D()">◫ Ichki reja (tomni yechish)</button>
+        <button id="lightingBtn" class="btn ghost small" onclick="toggleLighting3D()">🌙 Kechki yorug‘lik</button>
+        <button class="btn ghost small" onclick="download3DSnapshot()">📸 PNG yuklash</button>
         <select id="arScale" class="miniSelect" title="AR masshtab">
           <option value="0.02">1:50</option>
           <option value="0.05" selected>1:20</option>
           <option value="0.1">1:10</option>
           <option value="1">1:1</option>
         </select>
-        <button class="btn small" onclick="startHouseAR()">Kamerada AR ko‘rish</button>
+        <button class="btn small" onclick="startHouseAR()">Kamerada AR</button>
         <button class="btn ghost small" onclick="openPage('planner')">Rejani tahrirlash</button>
       </div>
     </div>
@@ -441,10 +647,17 @@
 
   <section id="aiInsight" class="aiInsight">
     <div class="aiInsightHead">
-      <span class="badge">AI xulosa</span>
-      <h2>Qurilish qarorlari uchun aqlli xulosa</h2>
+      <div>
+        <span id="aiProviderBadge" class="badge">AI xulosa</span>
+        <h2>Qurilish qarorlari uchun aqlli xulosa</h2>
+      </div>
     </div>
     <div id="aiText" class="aiText">Planner sahifasida “AI hisob-kitob” tugmasini bosing.</div>
+    <div class="aiAskBox">
+      <input id="aiFollowupInput" placeholder="AI maslahatchidan so‘rang (masalan: Gazoblok o‘rniga g‘isht olsam qanchaga farq qiladi?)" onkeydown="if(event.key==='Enter') askAiFollowup()">
+      <button id="aiFollowupBtn" type="button" class="btn small" onclick="askAiFollowup()">AI dan so‘rash</button>
+    </div>
+    <div id="aiFollowupAnswer" class="aiFollowupAnswer hidden"></div>
   </section>
   <div class="glass mt"><h3>Qurilish bosqichlari</h3><div id="stages"></div></div>
 </section>

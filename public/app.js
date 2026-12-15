@@ -1,8 +1,10 @@
-const STORAGE_USER_KEY = "buildai_user";
-const STORAGE_PROJECTS_KEY = "buildai_projects";
-const STORAGE_FAVORITES_KEY = "buildai_favorites";
+const STORAGE_USER_KEY = "imora_user";
+const STORAGE_TOKEN_KEY = "imora_token";
+const STORAGE_PROJECTS_KEY = "imora_projects";
+const STORAGE_FAVORITES_KEY = "imora_favorites";
 
 let currentUser = JSON.parse(localStorage.getItem(STORAGE_USER_KEY) || "null");
+let authToken = localStorage.getItem(STORAGE_TOKEN_KEY) || "";
 let currentPlan = null;
 let roleMode = currentUser?.role || "customer";
 let currentListings = [];
@@ -10,6 +12,13 @@ let currentOrders = [];
 let editingListingId = null;
 let savedProjects = JSON.parse(localStorage.getItem(STORAGE_PROJECTS_KEY) || "[]");
 let favoriteListingIds = JSON.parse(localStorage.getItem(STORAGE_FAVORITES_KEY) || "[]");
+let telegramPollTimer = null;
+
+function authHeaders(extra = {}) {
+  const headers = { ...extra };
+  if (authToken) headers.Authorization = `Bearer ${authToken}`;
+  return headers;
+}
 
 const ROLE_HOME = {
   customer: "customer-home",
@@ -45,12 +54,112 @@ function setText(id, value) {
 
 function showLogin(event) {
   if (event) event.preventDefault();
-
+  cancelTelegramAuth();
   byId("landingPage")?.classList.add("hidden");
   const registerPage = byId("registerPage");
   registerPage?.classList.remove("hidden");
   registerPage?.scrollIntoView({ behavior: "smooth", block: "start" });
   byId("regName")?.focus({ preventScroll: true });
+}
+
+function backToLanding() {
+  cancelTelegramAuth();
+  byId("registerPage")?.classList.add("hidden");
+  byId("landingPage")?.classList.remove("hidden");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function showAuthError(message) {
+  const box = byId("tgAuthError");
+  if (!box) return;
+  if (!message) {
+    box.classList.add("hidden");
+    box.textContent = "";
+    return;
+  }
+  box.textContent = message;
+  box.classList.remove("hidden");
+}
+
+function cancelTelegramAuth() {
+  if (telegramPollTimer) {
+    clearInterval(telegramPollTimer);
+    telegramPollTimer = null;
+  }
+  showAuthError("");
+  byId("tgStepWait")?.classList.add("hidden");
+  byId("tgStepForm")?.classList.remove("hidden");
+  const startBtn = byId("tgStartBtn");
+  if (startBtn) startBtn.disabled = false;
+}
+
+async function startTelegramAuth() {
+  showAuthError("");
+  const startBtn = byId("tgStartBtn");
+  if (startBtn) startBtn.disabled = true;
+
+  try {
+    const response = await fetch("/api/auth/telegram/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        name: inputValue("regName").trim(),
+        city: inputValue("regCity", "Toshkent"),
+        role: inputValue("regRole", "customer")
+      })
+    });
+    const data = await response.json();
+
+    if (!response.ok || data.error) {
+      showAuthError(data.error || "Telegram kirishni boshlashda xatolik.");
+      if (startBtn) startBtn.disabled = false;
+      return;
+    }
+
+    const linkBtn = byId("tgDeepLinkBtn");
+    if (linkBtn) {
+      linkBtn.href = data.deepLink;
+      linkBtn.textContent = `@${data.botUsername} orqali ochish →`;
+    }
+    setText("tgPollStatus", "Telegramda Start bosilishi kutilmoqda...");
+    byId("tgStepForm")?.classList.add("hidden");
+    byId("tgStepWait")?.classList.remove("hidden");
+
+    if (telegramPollTimer) clearInterval(telegramPollTimer);
+    telegramPollTimer = setInterval(() => pollTelegramStatus(data.code), 2000);
+  } catch (error) {
+    showAuthError("Server bilan bog‘lanib bo‘lmadi. Server ishlayotganini tekshiring.");
+    if (startBtn) startBtn.disabled = false;
+  }
+}
+
+async function pollTelegramStatus(code) {
+  try {
+    const response = await fetch(`/api/auth/telegram/status?code=${encodeURIComponent(code)}`, {
+      credentials: "same-origin"
+    });
+    const data = await response.json();
+
+    if (data.status === "verified" && data.user) {
+      clearInterval(telegramPollTimer);
+      telegramPollTimer = null;
+      authToken = data.token || "";
+      currentUser = data.user;
+      if (authToken) localStorage.setItem(STORAGE_TOKEN_KEY, authToken);
+      localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+      await enterApp();
+      showToast(`Xush kelibsiz, ${currentUser.name}!`);
+      return;
+    }
+
+    if (data.status === "expired" || data.status === "not_found") {
+      clearInterval(telegramPollTimer);
+      telegramPollTimer = null;
+      cancelTelegramAuth();
+      showAuthError("Tasdiqlash vaqti tugadi. Qaytadan urinib ko‘ring.");
+    }
+  } catch (_err) {}
 }
 
 function inputValue(id, fallback = "") {
@@ -72,7 +181,10 @@ function compactMillion(value) {
 
 function currentUserLabel() {
   if (!currentUser) return "";
-  return `${currentUser.name} · ${currentUser.city} · ${currentUser.role === "provider" ? "E’lon beruvchi" : "Uy quruvchi"}`;
+  const handle = currentUser.telegramUsername ? `@${currentUser.telegramUsername}` : currentUser.phone || "";
+  return [currentUser.name, handle, currentUser.city, currentUser.role === "provider" ? "E’lon beruvchi" : "Uy quruvchi"]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function escapeHtml(value) {
@@ -97,7 +209,31 @@ function statusText(score) {
   return "Tekshirish kerak";
 }
 
-function init() {
+async function loadUserWorkspaceData() {
+  if (!currentUser) return;
+  try {
+    const [projRes, favRes] = await Promise.all([
+      fetch("/api/projects", { headers: authHeaders(), credentials: "same-origin" }),
+      fetch("/api/favorites", { headers: authHeaders(), credentials: "same-origin" })
+    ]);
+    if (projRes.ok) {
+      const projData = await projRes.json();
+      if (Array.isArray(projData.projects)) {
+        savedProjects = projData.projects;
+        localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(savedProjects));
+      }
+    }
+    if (favRes.ok) {
+      const favData = await favRes.json();
+      if (Array.isArray(favData.favoriteIds)) {
+        favoriteListingIds = favData.favoriteIds;
+        localStorage.setItem(STORAGE_FAVORITES_KEY, JSON.stringify(favoriteListingIds));
+      }
+    }
+  } catch (_e) {}
+}
+
+async function enterApp() {
   if (!currentUser) return;
 
   byId("landingPage")?.classList.add("hidden");
@@ -109,30 +245,47 @@ function init() {
   fillSettingsForm();
 
   setRoleMode(currentUser.role || "customer");
+  await loadUserWorkspaceData();
   openHome();
   loadListings();
   loadOrders();
 }
 
-function registerUser() {
-  const name = inputValue("regName").trim();
-  const phone = inputValue("regPhone").trim();
-  const city = inputValue("regCity");
-  const role = inputValue("regRole");
+async function init() {
+  if (!authToken && !currentUser) return;
 
-  if (!name || !phone) {
-    alert("Ism va telefon raqamingizni kiriting.");
-    return;
-  }
+  try {
+    const response = await fetch("/api/auth/me", {
+      headers: authHeaders(),
+      credentials: "same-origin"
+    });
+    if (response.ok) {
+      const data = await response.json();
+      if (data.user) {
+        currentUser = data.user;
+        localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+        await enterApp();
+        return;
+      }
+    }
+  } catch (_e) {}
 
-  currentUser = { name, phone, city, role };
-  roleMode = role;
-  localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
-  init();
+  currentUser = null;
+  authToken = "";
+  localStorage.removeItem(STORAGE_USER_KEY);
+  localStorage.removeItem(STORAGE_TOKEN_KEY);
 }
 
-function logout() {
+async function logout() {
+  try {
+    await fetch("/api/auth/logout", {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "same-origin"
+    });
+  } catch (_e) {}
   localStorage.removeItem(STORAGE_USER_KEY);
+  localStorage.removeItem(STORAGE_TOKEN_KEY);
   location.reload();
 }
 
@@ -215,7 +368,8 @@ function buildPlanPayload() {
 async function fetchPlan() {
   const response = await fetch("/api/plan", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    credentials: "same-origin",
     body: JSON.stringify(buildPlanPayload())
   });
   return response.json();
@@ -240,21 +394,27 @@ async function createPlan() {
 
   currentPlan = data;
   renderResult(data);
-  saveProjectSnapshot(data);
+  await saveProjectSnapshot(data);
   return data;
 }
 
-function saveProjectSnapshot(data) {
+async function saveProjectSnapshot(data) {
   if (!data?.project || !currentUser) return;
 
   const totalArea = Math.round(Number(data.project.area) * Number(data.project.floors));
-  const item = {
+  const title = `${totalArea} m² ${data.project.style || "uy"} loyihasi`;
+  let item = {
     id: `PR-${Date.now().toString(36).toUpperCase()}`,
-    title: `${totalArea} m² ${data.project.style || "uy"} loyihasi`,
+    title,
     city: currentUser.city || data.project.city || "Toshkent",
     createdAt: new Date().toISOString(),
     plan: data
   };
+
+  try {
+    const res = await postJson("/api/projects", { title, plan: data });
+    if (res.project) item = res.project;
+  } catch (_e) {}
 
   savedProjects = [item, ...savedProjects].slice(0, 12);
   localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(savedProjects));
@@ -334,8 +494,8 @@ function drawPlan(project) {
   const roomCount = Number(project.rooms);
 
   svg.innerHTML = `
-    <rect width="560" height="340" fill="#fff"/>
-    <rect x="22" y="22" width="516" height="286" fill="none" stroke="#ff7a00" stroke-width="3"/>
+    <rect width="560" height="340" fill="#F8FBFF"/>
+    <rect x="22" y="22" width="516" height="286" fill="none" stroke="#D48024" stroke-width="3"/>
   `;
 
   addSvgRoom(svg, 35, 35, 200, 112, "Mehmonxona", Math.round(floorArea * 0.22));
@@ -346,7 +506,7 @@ function drawPlan(project) {
   addSvgRoom(svg, 190, 147, 180, 148, "Koridor/Garaj", Math.round(floorArea * 0.18), "room2");
 
   svg.innerHTML += `
-    <text x="280" y="328" fill="#7a5d42" font-size="13" text-anchor="middle">
+    <text x="280" y="328" fill="#526079" font-size="13" text-anchor="middle">
       ${Math.round(totalArea)} m² umumiy · ${floors} qavat · ${roomCount} xona · ${escapeHtml(project.style)}
     </text>
   `;
@@ -355,9 +515,26 @@ function drawPlan(project) {
 function addSvgRoom(svg, x, y, width, height, name, area, className = "room") {
   svg.innerHTML += `
     <rect class="${className}" x="${x}" y="${y}" width="${width}" height="${height}" rx="8"/>
-    <text x="${x + width / 2}" y="${y + height / 2 - 5}" fill="#27180a" font-size="14" text-anchor="middle">${name}</text>
-    <text x="${x + width / 2}" y="${y + height / 2 + 14}" fill="#ff7a00" font-size="12" text-anchor="middle">${area} m²</text>
+    <text x="${x + width / 2}" y="${y + height / 2 - 5}" fill="#11182B" font-size="14" text-anchor="middle">${name}</text>
+    <text x="${x + width / 2}" y="${y + height / 2 + 14}" fill="#D48024" font-size="12" text-anchor="middle">${area} m²</text>
   `;
+}
+
+function switchPlannerTab(tab) {
+  document.querySelectorAll(".pTab").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.ptab === tab);
+  });
+  document.querySelectorAll(".pTabPanel").forEach(panel => {
+    panel.classList.toggle("hidden", panel.id !== `ptab-${tab}`);
+  });
+}
+
+function appendPromptTag(text) {
+  const el = byId("prompt");
+  if (!el) return;
+  const current = el.value.trim();
+  if (current.toLowerCase().includes(text.toLowerCase())) return;
+  el.value = current ? `${current} ${text}` : text;
 }
 
 function renderResult(data) {
@@ -385,6 +562,58 @@ function renderResult(data) {
   renderMasters(data.masters);
   renderStages(prediction.stages);
   renderAiInsight(data.aiText);
+
+  const badge = byId("aiProviderBadge");
+  if (badge) {
+    const labelMap = {
+      gemini: `Gemini AI · ${data.aiModel || ""}`.trim(),
+      openai: `OpenAI · ${data.aiModel || ""}`.trim(),
+      "rule-engine": "IMORA SHNK Rule-Engine"
+    };
+    badge.textContent = labelMap[data.aiProvider] || "AI xulosa";
+  }
+  const ansBox = byId("aiFollowupAnswer");
+  if (ansBox) {
+    ansBox.classList.add("hidden");
+    ansBox.textContent = "";
+  }
+}
+
+async function askAiFollowup() {
+  const input = byId("aiFollowupInput");
+  const btn = byId("aiFollowupBtn");
+  const ansBox = byId("aiFollowupAnswer");
+  const question = input?.value.trim() || "";
+  if (!question) {
+    showToast("Savolingizni yozing.", false);
+    return;
+  }
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Javob yozilmoqda...";
+  }
+  if (ansBox) {
+    ansBox.classList.remove("hidden");
+    ansBox.textContent = "IMORA AI loyihangizni tahlil qilmoqda...";
+  }
+  try {
+    const data = await postJson("/api/ai/ask", {
+      question,
+      planContext: currentPlan
+    });
+    if (data.error) {
+      if (ansBox) ansBox.textContent = data.error;
+    } else if (ansBox) {
+      ansBox.textContent = data.answer || "";
+    }
+  } catch (_e) {
+    if (ansBox) ansBox.textContent = "AI bilan bog‘lanishda xatolik.";
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "AI dan so‘rash";
+    }
+  }
 }
 
 function renderAiInsight(text) {
@@ -437,12 +666,13 @@ function renderProjectOutput(data) {
   const box = byId("projectOutput");
   if (!box) return;
 
-  const { project, materials, costs, prediction } = data;
+  const { project, materials, costs, prediction, stageCosts = [], tiers = [], promptAnalysis } = data;
   const totalArea = Math.round(Number(project.area) * Number(project.floors));
   const budget = Number(project.budget || 0);
-  const materialRows = materials.slice(0, 4);
+  const materialRows = materials.slice(0, 5);
   const maxTotal = Math.max(...materialRows.map(item => item.total || 0), 1);
   const steps = (prediction.stages || []).slice(0, 4);
+  const activeTierKey = promptAnalysis?.recommendedTier || "standart";
 
   box.classList.remove("hidden");
   box.innerHTML = `
@@ -451,14 +681,31 @@ function renderProjectOutput(data) {
       <h2>Proyekt va rejalashtirish</h2>
     </div>
 
+    ${tiers.length ? `
+      <div class="tierGrid">
+        ${tiers.map(tier => `
+          <div class="tierCard ${tier.key === activeTierKey ? "recommended" : ""}">
+            <div class="tierTop">
+              <b>${escapeHtml(tier.title)}</b>
+              ${tier.key === activeTierKey ? `<span class="badge">AI Tavsiya</span>` : ""}
+            </div>
+            <div class="tierCost">${compactMillion(tier.cost)} so‘m</div>
+            <small>${tier.perSqm.toLocaleString("uz-UZ")} so‘m / m²</small>
+            <p>${escapeHtml(tier.desc)}</p>
+          </div>
+        `).join("")}
+      </div>
+    ` : ""}
+
     <div class="project-grid">
       <div class="info-card">
         <h3>Proyekt parametrlari</h3>
         <p><b>Obyekt turi</b><br>Shaxsiy uy</p>
-        <p><b>Maydon</b><br>${totalArea} m²</p>
+        <p><b>Maydon</b><br>${totalArea} m² (${escapeHtml(project.city)})</p>
         <p><b>Qavat</b><br>${escapeHtml(project.floors)} qavat</p>
         <p><b>Uslub</b><br>${escapeHtml(project.style || "Modern")}</p>
-        <p><b>Budjet</b><br>${budget ? `${budget.toLocaleString("uz-UZ")} mln so‘m` : "Kiritilmagan"}</p>
+        <p><b>Jami smeta</b><br>${money(costs.totalCost)}</p>
+        <p><b>Kiritilgan budjet</b><br>${budget ? `${budget.toLocaleString("uz-UZ")} mln so‘m` : "Kiritilmagan"}</p>
         <button onclick="openPage('planner')">Tahrirlash</button>
       </div>
 
@@ -466,11 +713,11 @@ function renderProjectOutput(data) {
         <h3>AI material hisob-kitobi</h3>
         ${materialRows.map(material => `
           <div class="material">
-            <span>${escapeHtml(material.name)}<br><b>${Number(material.qty).toLocaleString("uz-UZ")} ${escapeHtml(material.unit)}</b></span>
+            <span>${escapeHtml(material.name)} — <b>${Number(material.qty).toLocaleString("uz-UZ")} ${escapeHtml(material.unit)}</b> (${compactMillion(material.total)})</span>
             <div class="bar"><div style="width:${Math.max(12, Math.round((material.total || 0) / maxTotal * 100))}%"></div></div>
           </div>
         `).join("")}
-        <button class="link-btn" onclick="openPage('market')">To‘liq hisob-kitobni ko‘rish</button>
+        <button class="link-btn" onclick="openPage('market')">To‘liq smeta va materiallar (${materials.length} ta)</button>
       </div>
 
       <div class="info-card">
@@ -485,10 +732,24 @@ function renderProjectOutput(data) {
       </div>
     </div>
 
+    ${stageCosts.length ? `
+      <div class="steps">
+        <h3>Bosqichma-bosqich xarajat taqsimoti</h3>
+        <div class="stageCostGrid">
+          ${stageCosts.map(st => `
+            <div class="stageCostCard">
+              <span>${escapeHtml(st.name)}</span>
+              <b>${compactMillion(st.cost)} so‘m</b>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    ` : ""}
+
     <div class="steps" id="projectSteps">
-      <h3>Bosqichma-bosqich yo‘riqnoma</h3>
+      <h3>Qurilish yo‘riqnomasi</h3>
       <div class="step-list">
-        ${steps.map((step, index) => `<span>${index + 1} ${escapeHtml(step)}</span>`).join("")}
+        ${steps.map((step, index) => `<span>${index + 1}. ${escapeHtml(step)}</span>`).join("")}
       </div>
     </div>
   `;
@@ -637,7 +898,8 @@ function showToast(message, ok = true) {
 async function postJson(url, body) {
   const response = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    credentials: "same-origin",
     body: JSON.stringify(body)
   });
   return response.json();
@@ -645,8 +907,9 @@ async function postJson(url, body) {
 
 async function requestJson(url, options = {}) {
   const response = await fetch(url, {
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-    ...options
+    credentials: "same-origin",
+    ...options,
+    headers: authHeaders({ "Content-Type": "application/json", ...(options.headers || {}) })
   });
   return response.json();
 }
@@ -776,25 +1039,34 @@ async function bookMaster(index) {
 }
 
 function isOwnListing(item) {
-  return !currentUser || item.ownerPhone === currentUser.phone || item.phone === currentUser.phone;
+  if (!currentUser) return true;
+  if (item.userId && currentUser.id) return item.userId === currentUser.id;
+  return Boolean(currentUser.phone) && (item.ownerPhone === currentUser.phone || item.phone === currentUser.phone);
 }
 
 function isFavoriteListing(id) {
-  return favoriteListingIds.includes(id);
+  return favoriteListingIds.includes(String(id));
 }
 
-function toggleFavoriteListing(id) {
-  if (isFavoriteListing(id)) {
-    favoriteListingIds = favoriteListingIds.filter(itemId => itemId !== id);
+async function toggleFavoriteListing(id) {
+  const strId = String(id);
+  if (isFavoriteListing(strId)) {
+    favoriteListingIds = favoriteListingIds.filter(itemId => itemId !== strId);
     showToast("Yoqtirganlardan olib tashlandi.");
   } else {
-    favoriteListingIds = [id, ...favoriteListingIds];
+    favoriteListingIds = [strId, ...favoriteListingIds];
     showToast("Yoqtirganlarga saqlandi.");
   }
 
   localStorage.setItem(STORAGE_FAVORITES_KEY, JSON.stringify(favoriteListingIds));
   renderListings();
   renderFavorites();
+
+  if (currentUser && /^\d+$/.test(strId)) {
+    try {
+      await postJson(`/api/favorites/${strId}`, {});
+    } catch (_e) {}
+  }
 }
 
 function listingCard(item, editable = false) {
@@ -900,7 +1172,10 @@ async function loadOrders() {
   if (!currentUser) return;
 
   try {
-    const response = await fetch(`/api/orders?phone=${encodeURIComponent(currentUser.phone)}`);
+    const response = await fetch(`/api/orders?phone=${encodeURIComponent(currentUser.phone || "")}`, {
+      headers: authHeaders(),
+      credentials: "same-origin"
+    });
     const data = await response.json();
     currentOrders = data.orders || [];
     renderProviderOrders();
@@ -1003,7 +1278,8 @@ async function createListing() {
 
   const response = await fetch(url, {
     method,
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    credentials: "same-origin",
     body: JSON.stringify(listingPayloadFromForm())
   });
   const data = await response.json();
@@ -1077,20 +1353,36 @@ function fillSettingsForm() {
   if (city) city.value = currentUser.city || "Toshkent";
 }
 
-function saveSettings() {
+async function saveSettings() {
   const name = inputValue("setName").trim();
   const phone = inputValue("setPhone").trim();
   const city = inputValue("setCity", "Toshkent");
 
-  if (!name || !phone) {
-    showToast("Ism va telefon raqamini kiriting.", false);
+  if (!name) {
+    showToast("Ismingizni kiriting.", false);
     return;
   }
 
-  currentUser = { ...currentUser, name, phone, city };
-  localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
-  setText("userMini", currentUserLabel());
-  showToast("Profil ma’lumotlari saqlandi.");
+  try {
+    const data = await requestJson("/api/auth/profile", {
+      method: "PUT",
+      body: JSON.stringify({ name, phone, city })
+    });
+    if (data.error) {
+      showToast(data.error, false);
+      return;
+    }
+    if (data.user) {
+      currentUser = data.user;
+    } else {
+      currentUser = { ...currentUser, name, phone, city };
+    }
+    localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+    setText("userMini", currentUserLabel());
+    showToast("Profil ma’lumotlari Supabase’ga saqlandi.");
+  } catch (_e) {
+    showToast("Profilni saqlashda xatolik.", false);
+  }
 }
 
 init();

@@ -1,5 +1,5 @@
 {
-  "name": "hackathonfr-buildai",
+  "name": "hackathonfr-imora",
   "version": "1.0.0",
   "type": "module",
   "private": true,
@@ -11,7 +11,9 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "cors": "^2.8.5",
+    "dotenv": "^18.0.10",
     "express": "^4.21.2"
   }
 }

@@ -1,12 +1,149 @@
 
+import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import { constructionKnowledge } from "./data/constructionKnowledge.js";
+import { hasSupabase, hashToken, randomCode, requireSupabase, supabase } from "./lib/supabase.js";
+import { getBotUsername, isTelegramConfigured, startTelegramBot } from "./lib/telegramBot.js";
+import { answerFollowupQuestion, generateAiAdvice, getAiConfig } from "./lib/aiAdvisor.js";
 
 const app = express();
 app.use(cors());
 app.use(express.json({limit:"20mb"}));
 app.use(express.static("public"));
+
+const SESSION_COOKIE = "imora_session";
+const SESSION_DAYS = 30;
+const AUTH_CODE_MINUTES = 10;
+
+function parseCookies(header = "") {
+  const result = {};
+  for (const part of String(header).split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (key) result[key] = decodeURIComponent(val);
+  }
+  return result;
+}
+
+function extractSessionToken(req) {
+  const auth = String(req.headers.authorization || "");
+  if (auth.toLowerCase().startsWith("bearer ")) {
+    return auth.slice(7).trim();
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  return cookies[SESSION_COOKIE] || "";
+}
+
+function setSessionCookie(res, token) {
+  const maxAge = SESSION_DAYS * 24 * 60 * 60;
+  res.setHeader(
+    "Set-Cookie",
+    `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`
+  );
+}
+
+function clearSessionCookie(res) {
+  res.setHeader(
+    "Set-Cookie",
+    `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
+  );
+}
+
+function serializeUser(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    telegramId: row.telegram_id,
+    telegramUsername: row.telegram_username || "",
+    name: row.name,
+    phone: row.phone || "",
+    city: row.city || "Toshkent",
+    role: row.role || "customer"
+  };
+}
+
+function serializeListing(row) {
+  return {
+    id: String(row.id),
+    userId: row.user_id || null,
+    business: row.business,
+    type: row.type,
+    typeLabel: row.type_label,
+    title: row.title,
+    price: Number(row.price) || 0,
+    unit: row.unit || "dona",
+    stock: Number(row.stock) || 0,
+    phone: row.phone,
+    city: row.city || "Toshkent",
+    note: row.note || "",
+    ownerPhone: row.owner_phone || row.phone || "",
+    status: row.status || "Moderation",
+    createdAt: row.created_at,
+    updatedAt: row.updated_at || null
+  };
+}
+
+function serializeOrder(row) {
+  return {
+    id: row.order_code || String(row.id),
+    item: row.item,
+    qty: row.qty || "",
+    supplier: row.supplier || "",
+    price: Number(row.price) || 0,
+    phone: row.phone || "",
+    listingId: row.listing_id ? String(row.listing_id) : "",
+    providerPhone: row.provider_phone || "",
+    user: row.customer_snapshot || null,
+    status: row.status || "Qabul qilindi",
+    createdAt: row.created_at
+  };
+}
+
+async function attachAuth(req, _res, next) {
+  req.user = null;
+  req.sessionId = null;
+  const token = extractSessionToken(req);
+  if (!token || !hasSupabase()) return next();
+
+  try {
+    const tokenHash = hashToken(token);
+    const { data: session } = await supabase
+      .from("user_sessions")
+      .select("id, user_id, expires_at")
+      .eq("token_hash", tokenHash)
+      .maybeSingle();
+
+    if (!session || new Date(session.expires_at).getTime() <= Date.now()) {
+      return next();
+    }
+
+    const { data: user } = await supabase
+      .from("users")
+      .select("*")
+      .eq("id", session.user_id)
+      .maybeSingle();
+
+    if (user) {
+      req.user = serializeUser(user);
+      req.sessionId = session.id;
+    }
+  } catch (err) {
+    console.error("Auth lookup error:", err.message);
+  }
+  next();
+}
+
+function requireAuth(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({ error: "Avval Telegram orqali tizimga kiring." });
+  }
+  next();
+}
+
+app.use(attachAuth);
 
 const suppliers = [
   {name:"Orange Build Market", city:"Toshkent", status:"Verified", rating:4.9, trust:96, delivery:"1 kun", phone:"+998 90 111 22 33",
@@ -17,7 +154,21 @@ const suppliers = [
    stock:{cement:500, brick:23000, rebar:3, concrete:75, sand:65, gravel:60, roof:130, windows:28, excavator:1, mixer:1, truck:2, crane:0, tools:9}}
 ];
 
-const prices = {cement:68000, brick:1850, rebar:9200000, concrete:720000, sand:180000, gravel:210000, roof:125000, windows:1800000};
+const prices = {
+  cement: 68000,
+  brick: 1850,
+  gazoblock: 24000,
+  monolith: 21000,
+  rebar: 9200000,
+  concrete: 720000,
+  sand: 180000,
+  gravel: 210000,
+  roof: 125000,
+  windows: 1850000,
+  insulation: 115000,
+  engineering: 165000,
+  finishing: 210000
+};
 const listings = [];
 const orders = [];   // material buyurtmalari
 const bookings = []; // usta / texnika band qilish
@@ -76,8 +227,8 @@ function normalizeProject(body){
 
 const wallProfiles = {
   brick: { label:"Pishiq g‘isht", brickPerSqm:145, cement:1, sand:1, concrete:1, rebar:1 },
-  gazoblock: { label:"Gazoblok", brickPerSqm:42, cement:.86, sand:.82, concrete:1, rebar:.96 },
-  monolith: { label:"Monolit karkas + to‘ldiruvchi devor", brickPerSqm:38, cement:1.16, sand:1.05, concrete:1.22, rebar:1.28 }
+  gazoblock: { label:"Gazoblok", brickPerSqm:18, cement:.78, sand:.75, concrete:1, rebar:.96 },
+  monolith: { label:"Monolit karkas + to‘ldiruvchi devor", brickPerSqm:16, cement:1.16, sand:1.05, concrete:1.22, rebar:1.28 }
 };
 const foundationProfiles = {
   strip: { label:"Lentasimon poydevor", cement:1, concrete:1, rebar:1, sand:1, gravel:1 },
@@ -94,57 +245,109 @@ function seismicCoef(zone){
   if(Number(zone) >= 8) return { label:"8 ball", structural:1.1, general:1.03 };
   return { label:"7 ball", structural:1, general:1 };
 }
-function materialsCalc({area,floors,rooms,style,wallType,foundationType,roofType,seismicZone}){
+function cityCoef(city){
+  const c = cleanText(city, "Toshkent");
+  if(c === "Toshkent") return { label: c, factor: 1.08, transportRate: 0.08 };
+  if(c === "Samarqand" || c === "Buxoro") return { label: c, factor: 0.98, transportRate: 0.07 };
+  return { label: c, factor: 0.92, transportRate: 0.065 };
+}
+
+function parsePromptIntent(prompt){
+  const text = String(prompt || "").toLowerCase();
+  const notes = [];
+  let recommendedTier = "standart";
+  let tierLabel = "Standart (Optimal)";
+
+  if(/arzon|tejam|ekonom|kam chiqim|byudjet|budjet/.test(text)){
+    recommendedTier = "ekonom";
+    tierLabel = "Ekonom (Tejamkor)";
+    notes.push("Matnda tejamkorlik so‘ralgani uchun Ekonom ssenariy va gazoblok / metallocherepitsa kombinatsiyasi ustuvor qilindi.");
+  } else if(/premium|hashamat|lyuks|lux|qimmat|yuqori sifat/.test(text)){
+    recommendedTier = "premium";
+    tierLabel = "Premium (Yuqori sifat)";
+    notes.push("Premium sifat so‘ralgani uchun yaxshilangan izolyatsiya, energotejamkor oynalar va pardoz zaxirasi qo‘shildi.");
+  }
+
+  if(/issiq|sovuq|izolyatsiya|teplo|energiya/.test(text)){
+    notes.push("Issiqlik saqlash talabi bo‘yicha fasad va tom izolyatsiyasi (bazalt/penoplex) alohida smetaga kiritildi.");
+  }
+  if(/oshxona|kuxnya|keng|zal|mehmonxona/.test(text)){
+    notes.push("Katta oshxona va keng yashash zonasi uchun ventilyatsiya, gaz/suv nuqtalari va kengaytirilgan elektr tarmog‘i hisobga olindi.");
+  }
+  if(/garaj|podval|yerto‘la|ombor/.test(text)){
+    notes.push("Qo‘shimcha texnik/garaj zonasi uchun mustahkamlangan pol plitasi va gidroizolyatsiya tavsiya etiladi.");
+  }
+  if(/tez|shoshilinch|qisqa muddat/.test(text)){
+    notes.push("Tez bitirish maqsadida tayyor gazoblok va parallel brigada rejimi bilan muddatni 15–20% qisqartirish mumkin.");
+  }
+  if(/mustahkam|poydevor|seysmik|zilzila/.test(text)){
+    notes.push("Mustahkam poydevor va seysmik xavfsizlik uchun A500C armatura va M300 beton zaxirasi saqlandi.");
+  }
+
+  if(!notes.length){
+    notes.push("Sizning parametrlaringiz bo‘yicha muvozanatli Standart smeta va konstruksiya tavsiya qilindi.");
+  }
+
+  return { recommendedTier, tierLabel, notes };
+}
+
+function materialsCalc({area,floors,rooms,style,wallType,foundationType,roofType,seismicZone,city}){
   const totalArea = Number(area) * Number(floors);
-  const coef = {Modern:1.08,Minimal:0.96,Classic:1.12,Milliy:1.15}[style] || 1;
+  const coef = {Modern:1.06,Minimal:0.96,Classic:1.12,Milliy:1.14}[style] || 1;
   const wall = wallProfiles[wallType] || wallProfiles.brick;
   const foundation = foundationProfiles[foundationType] || foundationProfiles.strip;
   const roof = roofProfiles[roofType] || roofProfiles.metal;
   const seismic = seismicCoef(seismicZone);
+  const region = cityCoef(city);
   const structuralCoef = seismic.structural;
   const generalCoef = seismic.general;
+  const wallUnitPrice = prices[wallType] || prices.brick;
+  const wallUnitLabel = wallType === "brick" ? "dona" : "blok";
   const concreteQty = Math.ceil((totalArea*.34*wall.concrete*foundation.concrete*structuralCoef) + (Number(area)*roof.extraConcrete));
   const rebarQty = +((totalArea*.018*wall.rebar*foundation.rebar*structuralCoef) + (Number(area)*roof.extraRebar)).toFixed(1);
+  const insulationArea = Math.ceil(totalArea * 0.95);
   const list = [
-    {key:"cement", name:"Sement", type:"M400/M500", qty:Math.ceil(totalArea*.55*wall.cement*foundation.cement*generalCoef), unit:"qop", unitPrice:prices.cement, basis:`${wall.label}, ${foundation.label}, ${seismic.label}`},
-    {key:"brick", name:"Devor materiali", type:wall.label, qty:Math.ceil(totalArea*wall.brickPerSqm), unit:wallType==="brick"?"dona":"blok/dona", unitPrice:prices.brick, basis:"Devor turi bo‘yicha dastlabki sarf"},
-    {key:"rebar", name:"Armatura", type:"A500C 12-16 mm", qty:rebarQty, unit:"tonna", unitPrice:prices.rebar, basis:`Poydevor/karkas va seysmik ${seismic.label} zaxirasi`},
-    {key:"concrete", name:"Beton", type:"M250/M300", qty:concreteQty, unit:"m³", unitPrice:prices.concrete, basis:`${foundation.label}, tom/karkas yuklamasi`},
-    {key:"sand", name:"Qum", type:"Yuvilgan qurilish qumi", qty:Math.ceil(totalArea*.28*wall.sand*foundation.sand*generalCoef), unit:"m³", unitPrice:prices.sand, basis:"Qorishma va poydevor ishlari"},
-    {key:"gravel", name:"Shag‘al", type:"5-20 fraksiya", qty:Math.ceil(totalArea*.22*foundation.gravel*generalCoef), unit:"m³", unitPrice:prices.gravel, basis:"Beton va asos tayyorlash"},
-    {key:"roof", name:"Tom materiali", type:roof.label, qty:Math.ceil(Number(area)*roof.areaCoef), unit:"m²", unitPrice:Math.round(prices.roof*coef*roof.priceCoef), basis:"SHNK 2.03.10-24 bo‘yicha tom turi alohida tekshiriladi"},
-    {key:"windows", name:"Deraza/eshik", type:"PVC + metall eshik", qty:Math.max(8, Number(rooms)+Number(floors)*3), unit:"ta", unitPrice:Math.round(prices.windows*coef), basis:"Xona va qavat soni bo‘yicha starter hisob"}
+    {key:"cement", name:"Sement", type:"M400/M500", qty:Math.ceil(totalArea*.55*wall.cement*foundation.cement*generalCoef), unit:"qop", unitPrice:prices.cement, stage:"karkas", basis:`${wall.label}, ${foundation.label}, ${seismic.label}`},
+    {key:"brick", name:"Devor materiali", type:wall.label, qty:Math.ceil(totalArea*wall.brickPerSqm), unit:wallUnitLabel, unitPrice:wallUnitPrice, stage:"karkas", basis:`${wall.label} bo‘yicha real bozor narxi (${wallUnitPrice.toLocaleString("uz-UZ")} so‘m/${wallUnitLabel})`},
+    {key:"rebar", name:"Armatura", type:"A500C 12-16 mm", qty:rebarQty, unit:"tonna", unitPrice:prices.rebar, stage:"poydevor", basis:`Poydevor/karkas va seysmik ${seismic.label} zaxirasi`},
+    {key:"concrete", name:"Beton", type:"M250/M300", qty:concreteQty, unit:"m³", unitPrice:prices.concrete, stage:"poydevor", basis:`${foundation.label}, tom/karkas yuklamasi`},
+    {key:"sand", name:"Qum", type:"Yuvilgan qurilish qumi", qty:Math.ceil(totalArea*.28*wall.sand*foundation.sand*generalCoef), unit:"m³", unitPrice:prices.sand, stage:"karkas", basis:"Qorishma va poydevor ishlari"},
+    {key:"gravel", name:"Shag‘al", type:"5-20 fraksiya", qty:Math.ceil(totalArea*.22*foundation.gravel*generalCoef), unit:"m³", unitPrice:prices.gravel, stage:"poydevor", basis:"Beton va asos tayyorlash"},
+    {key:"roof", name:"Tom materiali", type:roof.label, qty:Math.ceil(Number(area)*roof.areaCoef), unit:"m²", unitPrice:Math.round(prices.roof*coef*roof.priceCoef), stage:"tom", basis:"SHNK 2.03.10-24 bo‘yicha tom turi alohida tekshiriladi"},
+    {key:"insulation", name:"Issiqlik va gidroizolyatsiya", type:"Bazalt plita + membrana", qty:insulationArea, unit:"m²", unitPrice:prices.insulation, stage:"tom", basis:"Energiya tejash va namlikdan himoya qatlami"},
+    {key:"windows", name:"Deraza/eshik", type:"PVC energotejamkor + kirish eshigi", qty:Math.max(8, Number(rooms)+Number(floors)*3), unit:"ta", unitPrice:Math.round(prices.windows*coef), stage:"pardoz", basis:"Xona va qavat soni bo‘yicha hisob"},
+    {key:"engineering", name:"Elektr va santexnika to‘plami", type:"Kabel, avtomat, truba, isitish", qty:Math.round(totalArea), unit:"m²", unitPrice:Math.round(prices.engineering * region.factor), stage:"muhandislik", basis:`${region.label} hududi bo‘yicha muhandislik tarmoqlari`},
+    {key:"finishing", name:"Ichki pardoz materiallari", type:"Suvoq, shpaklyovka, kafel, bo‘yoq", qty:Math.round(totalArea), unit:"m²", unitPrice:Math.round(prices.finishing * coef * region.factor), stage:"pardoz", basis:`${style} uslubi bo‘yicha bazaviy pardoz paketi`}
   ];
   return list.map(x=>({...x,total:Math.round(x.qty*x.unitPrice)}));
 }
 function toolsCalc({area,floors}){
   const totalArea = Number(area)*Number(floors);
-  // bosqichlarga qarab taxminiy ijara kunlari
-  const digDays = Math.max(5, Math.ceil(Number(area)/55)+4);
-  const concreteDays = Math.max(6, Math.ceil(totalArea/40));
-  const haulDays = Math.max(8, Math.ceil(totalArea/30));
-  const craneDays = Math.max(5, Number(floors)*6);
+  const digDays = Math.max(3, Math.min(7, Math.ceil(Number(area)/70)+2));
+  const concreteDays = Math.max(3, Math.min(8, Math.ceil(totalArea/75)+1));
+  const haulDays = Math.max(5, Math.min(12, Math.ceil(totalArea/45)));
+  const craneDays = Math.max(3, Number(floors)*3);
   const tools = [
-    {key:"excavator", name:"Ekskavator", category:"Texnika", qty:area>120?2:1, days:digDays, purpose:"Poydevor va yer qazish"},
-    {key:"mixer", name:"Beton mixer", category:"Texnika", qty:floors>=2?2:1, days:concreteDays, purpose:"Beton quyish"},
-    {key:"truck", name:"Yuk mashina", category:"Texnika", qty:area>160?3:2, days:haulDays, purpose:"Material tashish"},
-    {key:"tools", name:"Perforator", category:"Asbob", qty:2, days:Math.ceil(totalArea/12), purpose:"Montaj ishlari"},
-    {key:"tools", name:"Bolgarka", category:"Asbob", qty:2, days:Math.ceil(totalArea/14), purpose:"Metall kesish"},
-    {key:"tools", name:"Lazer nivelir", category:"Asbob", qty:1, days:Math.ceil(totalArea/20), purpose:"Aniq o‘lchov"}
+    {key:"excavator", name:"Ekskavator", category:"Texnika", qty:area>280?2:1, days:digDays, purpose:"Poydevor va yer qazish"},
+    {key:"mixer", name:"Beton mixer", category:"Texnika", qty:floors>=3?2:1, days:concreteDays, purpose:"Poydevor va seysmik kamar betonlash"},
+    {key:"truck", name:"Yuk mashina", category:"Texnika", qty:area>220?2:1, days:haulDays, purpose:"Material yetkazish va tuproq tashish"},
+    {key:"tools", name:"Perforator", category:"Asbob", qty:2, days:Math.min(10, Math.max(4, Math.ceil(totalArea/35))), purpose:"Montaj va muhandislik ishlari"},
+    {key:"tools", name:"Bolgarka", category:"Asbob", qty:2, days:Math.min(10, Math.max(4, Math.ceil(totalArea/35))), purpose:"Armatura va tom kesish"},
+    {key:"tools", name:"Lazer nivelir", category:"Asbob", qty:1, days:Math.min(10, Math.max(4, Math.ceil(totalArea/40))), purpose:"Aniq geometrik o‘lchov"}
   ];
-  if(Number(floors)>=2) tools.push({key:"crane", name:"Kran", category:"Texnika", qty:1, days:craneDays, purpose:"Yuk ko‘tarish"});
-  // ijara narxi va jami
+  if(Number(floors)>=2) tools.push({key:"crane", name:"Kran", category:"Texnika", qty:1, days:craneDays, purpose:"Yuqori qavatga yuk ko‘tarish"});
   return tools.map(t=>{
     const pricePerDay = rentPerDay[t.key] || 100000;
     const total = pricePerDay * t.qty * t.days;
     return {...t, pricePerDay, total};
   });
 }
-function mastersCalc({area,floors,wallType,roofType}){
+function mastersCalc({area,floors,wallType,roofType,city}){
   const totalArea = Number(area)*Number(floors);
-  const wallArea = Math.round(totalArea*2.6);   // taxminiy devor yuzasi (m²)
+  const region = cityCoef(city);
+  const wallArea = Math.round(totalArea*2.4);
   const roofArea = Math.round(Number(area)*(roofProfiles[roofType]?.areaCoef||1.2));
-  const finishArea = Math.round(totalArea*1.8);  // suvoq/pardoz yuzasi
+  const finishArea = Math.round(totalArea*1.65);
   const need = {
     foundation: {qty:1, basisQty:1, basis:"Butun loyiha"},
     mason:      {qty:wallArea, basisQty:wallArea, basis:`Devor yuzasi ~${wallArea} m²`},
@@ -153,17 +356,44 @@ function mastersCalc({area,floors,wallType,roofType}){
     electric:   {qty:totalArea, basisQty:totalArea, basis:`Umumiy maydon ~${totalArea} m²`},
     plumber:    {qty:totalArea, basisQty:totalArea, basis:`Umumiy maydon ~${totalArea} m²`},
     plaster:    {qty:finishArea, basisQty:finishArea, basis:`Suvoq/pardoz ~${finishArea} m²`},
-    tiler:      {qty:Math.round(totalArea*0.4), basisQty:Math.round(totalArea*0.4), basis:"Hammom/oshxona kafeli"}
+    tiler:      {qty:Math.round(totalArea*0.35), basisQty:Math.round(totalArea*0.35), basis:"Hammom/oshxona kafeli"}
   };
   return masterCatalog.map(m=>{
     const n = need[m.key] || {qty:1, basis:""};
-    const total = Math.round(m.rate * n.qty);
+    const regionalRate = Math.round(m.rate * region.factor);
+    const total = Math.round(regionalRate * n.qty);
     return {
       key:m.key, role:m.role, rating:m.rating, city:m.city, phone:m.phone,
-      available:m.available, rate:m.rate, unit:m.unit,
+      available:m.available, rate:regionalRate, unit:m.unit,
       qty:n.qty, basis:n.basis, total
     };
   });
+}
+function buildStageCosts({materials, workCost, rentCost, transportCost}){
+  const byStage = { poydevor: 0, karkas: 0, tom: 0, muhandislik: 0, pardoz: 0 };
+  for(const m of materials){
+    const k = byStage[m.stage] !== undefined ? m.stage : "karkas";
+    byStage[k] += m.total;
+  }
+  const extra = rentCost + transportCost;
+  return [
+    { key:"poydevor", name:"1. Poydevor va karkas betoni", cost: Math.round(byStage.poydevor + workCost * 0.22 + extra * 0.35) },
+    { key:"karkas", name:"2. Devor ko‘tarish (quti)", cost: Math.round(byStage.karkas + workCost * 0.25 + extra * 0.35) },
+    { key:"tom", name:"3. Tom va issiqlik izolyatsiyasi", cost: Math.round(byStage.tom + workCost * 0.14 + extra * 0.12) },
+    { key:"muhandislik", name:"4. Elektr, santexnika va isitish", cost: Math.round(byStage.muhandislik + workCost * 0.14 + extra * 0.08) },
+    { key:"pardoz", name:"5. Deraza, eshik va ichki pardoz", cost: Math.round(byStage.pardoz + workCost * 0.25 + extra * 0.10) }
+  ];
+}
+function buildBudgetTiers({totalCost, totalArea}){
+  const make = (key, title, factor, desc) => {
+    const cost = Math.round(totalCost * factor);
+    return { key, title, cost, perSqm: Math.round(cost / Math.max(1, totalArea)), desc };
+  };
+  return [
+    make("ekonom", "Ekonom", 0.84, "Gazoblok / iqtisodiy tom va bazaviy pardoz bilan tejamkor variant"),
+    make("standart", "Standart", 1.0, "Tanlangan parametrlar bo‘yicha muvozanatli me’yoriy smeta"),
+    make("premium", "Premium", 1.24, "Kuchaytirilgan izolyatsiya, premium fasad va to‘liq dizayn pardoz")
+  ];
 }
 function matchSuppliers(materials, tools, city){
   return suppliers.map(s=>{
@@ -190,7 +420,7 @@ function applicableKnowledgeRules(project){
     .filter(rule => rule.appliesTo.includes(projectType))
     .slice(0, 8);
 }
-function buildAiAssessment({project,materials,tools,pred,materialTotal,totalCost,suppliersMatched}){
+function imoraAssessment({project,materials,tools,pred,materialTotal,totalCost,suppliersMatched}){
   const totalArea = Number(project.area) * Number(project.floors);
   const perSqm = Math.round(totalCost / totalArea);
   const budgetSom = Number(project.budget) * 1000000;
@@ -263,8 +493,8 @@ function buildAiAssessment({project,materials,tools,pred,materialTotal,totalCost
     topSupplier: topSupplier ? { name: topSupplier.name, score: topSupplier.score, inventoryFit: topSupplier.inventoryFit, city: topSupplier.city } : null
   };
 }
-function localAiAdvice({project,materials,tools,pred,materialTotal,totalCost,suppliersMatched,assessment}){
-  const ai = assessment || buildAiAssessment({project,materials,tools,pred,materialTotal,totalCost,suppliersMatched});
+function localAiAdvice({project,materials,tools,pred,materialTotal,totalCost,suppliersMatched,assessment,promptAnalysis}){
+  const ai = assessment || imoraAssessment({project,materials,tools,pred,materialTotal,totalCost,suppliersMatched});
   const requiredDocs = ai.requiredDocuments.map(doc => doc.name).join(", ");
   const standards = ai.knowledgeRules.map(rule => `${rule.rule}${rule.sourceCode ? ` (${rule.sourceCode})` : ""}`);
   const engineering = ai.engineeringSystems
@@ -273,8 +503,12 @@ function localAiAdvice({project,materials,tools,pred,materialTotal,totalCost,sup
   const budgetLine = ai.budgetGap >= 0
     ? `Kiritilgan budjet bilan dastlabki hisob orasida ${ai.budgetGap.toLocaleString("uz-UZ")} so‘m zaxira bor.`
     : `Budjet taxminan ${Math.abs(ai.budgetGap).toLocaleString("uz-UZ")} so‘mga yetmayapti; scope, tom materiali, pardoz va yetkazib berish variantlarini qayta ko‘rish kerak.`;
+  const promptNoteLine = promptAnalysis?.notes?.length
+    ? `Sizning so‘rovingiz bo‘yicha (${promptAnalysis.tierLabel}):\n- ${promptAnalysis.notes.join("\n- ")}`
+    : "";
   return [
     `AI xulosa: loyiha tayyorgarlik darajasi ${ai.readinessScore}%. Bu hali yakuniy loyiha emas, lekin dastlabki smeta va qaror qabul qilish uchun yetarli boshlang‘ich hisob.`,
+    ...(promptNoteLine ? [promptNoteLine] : []),
     `Loyiha: ${project.area} m² maydon, ${project.floors} qavat, ${project.rooms} xona. Umumiy qurilish maydoni ${ai.totalArea} m² deb olindi.`,
     `Tanlangan konstruktiv parametrlar: devor - ${ai.selectedProfiles.wall}, poydevor - ${ai.selectedProfiles.foundation}, tom - ${ai.selectedProfiles.roof}, seysmik zona - ${ai.selectedProfiles.seismicZone}.`,
     `Materiallar taxminiy qiymati ${materialTotal.toLocaleString("uz-UZ")} so‘m, ishchi kuchi, ijara va transport bilan jami ${totalCost.toLocaleString("uz-UZ")} so‘m. 1 m² uchun o‘rtacha ${ai.perSqm.toLocaleString("uz-UZ")} so‘m chiqmoqda.`,
@@ -290,6 +524,295 @@ function localAiAdvice({project,materials,tools,pred,materialTotal,totalCost,sup
   ].join("\n\n");
 }
 
+app.get("/api/auth/config", (_req, res) => {
+  res.json({
+    supabaseConfigured: hasSupabase(),
+    telegramConfigured: isTelegramConfigured(),
+    botUsername: getBotUsername()
+  });
+});
+
+app.post("/api/auth/telegram/init", async (req, res) => {
+  try {
+    const db = requireSupabase();
+    if (!isTelegramConfigured()) {
+      const err = new Error("Telegram bot ulanmagan: .env faylida TELEGRAM_BOT_TOKEN ni kiriting.");
+      err.status = 503;
+      throw err;
+    }
+
+    const botUsername = getBotUsername();
+    if (!botUsername) {
+      const err = new Error("Telegram bot username aniqlanmadi. Bot tokenini tekshiring.");
+      err.status = 503;
+      throw err;
+    }
+
+    const requestedName = cleanText(req.body.name, "");
+    const city = cleanText(req.body.city, "Toshkent");
+    const role = req.body.role === "provider" ? "provider" : "customer";
+    const code = randomCode(16);
+    const expiresAt = new Date(Date.now() + AUTH_CODE_MINUTES * 60 * 1000).toISOString();
+
+    const { error } = await db.from("telegram_auth_sessions").insert({
+      code,
+      status: "pending",
+      requested_name: requestedName,
+      city,
+      role,
+      expires_at: expiresAt
+    });
+    if (error) throw error;
+
+    res.status(201).json({
+      code,
+      botUsername,
+      deepLink: `https://t.me/${botUsername}?start=${code}`,
+      expiresAt
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Telegram kirishni boshlashda xatolik" });
+  }
+});
+
+app.get("/api/auth/telegram/status", async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const code = cleanText(req.query.code, "");
+    if (!code) {
+      return res.status(400).json({ error: "Auth kodi kerak" });
+    }
+
+    const { data: authRow, error } = await db
+      .from("telegram_auth_sessions")
+      .select("*")
+      .eq("code", code)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!authRow) {
+      return res.status(404).json({ status: "not_found", error: "Sessiya topilmadi" });
+    }
+
+    if (authRow.status === "pending" && new Date(authRow.expires_at).getTime() <= Date.now()) {
+      await db.from("telegram_auth_sessions").update({ status: "expired" }).eq("id", authRow.id);
+      return res.json({ status: "expired" });
+    }
+
+    if (authRow.status === "pending") {
+      return res.json({ status: "pending" });
+    }
+
+    if (authRow.status === "expired" || authRow.status === "consumed") {
+      return res.json({ status: authRow.status });
+    }
+
+    if (authRow.status === "verified" && authRow.user_id) {
+      const { data: claimed, error: claimErr } = await db
+        .from("telegram_auth_sessions")
+        .update({ status: "consumed" })
+        .eq("id", authRow.id)
+        .eq("status", "verified")
+        .select("*")
+        .maybeSingle();
+
+      if (claimErr) throw claimErr;
+      if (!claimed) {
+        return res.json({ status: "consumed" });
+      }
+
+      const { data: userRow, error: userErr } = await db
+        .from("users")
+        .select("*")
+        .eq("id", authRow.user_id)
+        .single();
+      if (userErr) throw userErr;
+
+      const rawToken = randomCode(32);
+      const tokenHash = hashToken(rawToken);
+      const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+
+      const { error: sessionErr } = await db.from("user_sessions").insert({
+        user_id: userRow.id,
+        token_hash: tokenHash,
+        expires_at: expiresAt
+      });
+      if (sessionErr) throw sessionErr;
+
+      setSessionCookie(res, rawToken);
+      return res.json({
+        status: "verified",
+        token: rawToken,
+        user: serializeUser(userRow)
+      });
+    }
+
+    res.json({ status: authRow.status });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Statusni tekshirishda xatolik" });
+  }
+});
+
+app.get("/api/auth/me", (req, res) => {
+  if (!req.user) {
+    return res.status(401).json({ error: "Tizimga kirilmagan" });
+  }
+  res.json({ user: req.user });
+});
+
+app.put("/api/auth/profile", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const name = cleanText(req.body.name, req.user.name);
+    const phone = cleanText(req.body.phone, req.user.phone);
+    const city = cleanText(req.body.city, req.user.city);
+
+    if (!name) {
+      return res.status(400).json({ error: "Ism bo‘sh bo‘lishi mumkin emas." });
+    }
+
+    const { data, error } = await db
+      .from("users")
+      .update({
+        name,
+        phone,
+        city,
+        updated_at: new Date().toISOString()
+      })
+      .eq("id", req.user.id)
+      .select("*")
+      .single();
+
+    if (error) throw error;
+    res.json({ user: serializeUser(data) });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Profilni saqlashda xatolik" });
+  }
+});
+
+app.post("/api/auth/logout", async (req, res) => {
+  try {
+    if (req.sessionId && hasSupabase()) {
+      await supabase.from("user_sessions").delete().eq("id", req.sessionId);
+    }
+  } catch (e) {
+    console.error(e);
+  }
+  clearSessionCookie(res);
+  res.json({ ok: true });
+});
+
+app.get("/api/projects", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const { data, error } = await db
+      .from("projects")
+      .select("*")
+      .eq("user_id", req.user.id)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (error) throw error;
+
+    const projects = (data || []).map(row => ({
+      id: `PR-${row.id}`,
+      dbId: row.id,
+      title: row.title,
+      city: row.plan_data?.project?.city || req.user.city,
+      createdAt: row.created_at,
+      plan: row.plan_data
+    }));
+    res.json({ projects });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Prayektlarni yuklashda xatolik" });
+  }
+});
+
+app.post("/api/projects", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const title = cleanText(req.body.title, "Uy loyihasi");
+    const plan = req.body.plan;
+    if (!plan || typeof plan !== "object") {
+      return res.status(400).json({ error: "Loyiha ma’lumoti kerak" });
+    }
+
+    const { data, error } = await db
+      .from("projects")
+      .insert({
+        user_id: req.user.id,
+        title,
+        plan_data: plan
+      })
+      .select("*")
+      .single();
+    if (error) throw error;
+
+    res.status(201).json({
+      project: {
+        id: `PR-${data.id}`,
+        dbId: data.id,
+        title: data.title,
+        city: data.plan_data?.project?.city || req.user.city,
+        createdAt: data.created_at,
+        plan: data.plan_data
+      }
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Prayektni saqlashda xatolik" });
+  }
+});
+
+app.get("/api/favorites", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const { data, error } = await db
+      .from("favorites")
+      .select("listing_id")
+      .eq("user_id", req.user.id)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    res.json({ favoriteIds: (data || []).map(row => String(row.listing_id)) });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Yoqtirganlarni yuklashda xatolik" });
+  }
+});
+
+app.post("/api/favorites/:listingId", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const listingId = Number(req.params.listingId);
+    if (!Number.isInteger(listingId) || listingId <= 0) {
+      return res.status(400).json({ error: "Noto‘g‘ri e’lon ID" });
+    }
+
+    const { data: existing } = await db
+      .from("favorites")
+      .select("listing_id")
+      .eq("user_id", req.user.id)
+      .eq("listing_id", listingId)
+      .maybeSingle();
+
+    let liked = false;
+    if (existing) {
+      await db.from("favorites").delete().eq("user_id", req.user.id).eq("listing_id", listingId);
+      liked = false;
+    } else {
+      await db.from("favorites").insert({ user_id: req.user.id, listing_id: listingId });
+      liked = true;
+    }
+    res.json({ liked });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Yoqtirganlarni yangilashda xatolik" });
+  }
+});
+
 app.get("/api/knowledge", (req,res)=>{
   res.json(constructionKnowledge);
 });
@@ -298,29 +821,86 @@ app.post("/api/plan", async (req,res)=>{
   try{
     const project = normalizeProject(req.body);
     const {prompt,area,floors,rooms,budget,city,style,user,wallType,foundationType,roofType,seismicZone}=project;
-    const materials=materialsCalc({area,floors,rooms,style,wallType,foundationType,roofType,seismicZone});
+    const region = cityCoef(city);
+    const materials=materialsCalc({area,floors,rooms,style,wallType,foundationType,roofType,seismicZone,city});
     const tools=toolsCalc({area:Number(area),floors:Number(floors)});
-    const masters=mastersCalc({area:Number(area),floors:Number(floors),wallType,roofType});
+    const masters=mastersCalc({area:Number(area),floors:Number(floors),wallType,roofType,city});
     const suppliersMatched=matchSuppliers(materials,tools,city);
     const pred=prediction({area,floors});
     const materialTotal=materials.reduce((s,m)=>s+m.total,0);
     const rentCost=tools.reduce((s,t)=>s+t.total,0);          // texnika ijarasi (itemlangan)
     const workCost=masters.reduce((s,m)=>s+m.total,0);        // ustalar ish haqi (itemlangan)
-    const transportCost=Math.round(materialTotal*.12);
+    const transportCost=Math.round(materialTotal * region.transportRate);
     const totalCost=materialTotal+workCost+rentCost+transportCost;
-    const assessment = buildAiAssessment({project,materials,tools,pred,materialTotal,totalCost,suppliersMatched});
+    const totalArea = Number(area) * Number(floors);
+    const promptAnalysis = parsePromptIntent(prompt);
+    const stageCosts = buildStageCosts({materials, workCost, rentCost, transportCost});
+    const tiers = buildBudgetTiers({totalCost, totalArea});
+    const assessment = imoraAssessment({project,materials,tools,pred,materialTotal,totalCost,suppliersMatched});
 
-    const aiText=localAiAdvice({project,materials,tools,pred,materialTotal,totalCost,suppliersMatched,assessment});
-    res.json({project,materials,tools,masters,prediction:pred,suppliers:suppliersMatched,assessment,knowledgeRules:assessment.knowledgeRules,costs:{materialTotal,workCost,rentCost,transportCost,totalCost},aiText});
+    const fallbackText = localAiAdvice({project,materials,tools,pred,materialTotal,totalCost,suppliersMatched,assessment,promptAnalysis});
+    const aiResult = await generateAiAdvice(
+      {project,materials,tools,costs:{materialTotal,workCost,rentCost,transportCost,totalCost},stageCosts,assessment,promptAnalysis},
+      fallbackText
+    );
+    res.json({
+      project,materials,tools,masters,prediction:pred,suppliers:suppliersMatched,assessment,
+      knowledgeRules:assessment.knowledgeRules,stageCosts,tiers,promptAnalysis,
+      costs:{materialTotal,workCost,rentCost,transportCost,totalCost},
+      aiText: aiResult.text,
+      aiProvider: aiResult.provider,
+      aiModel: aiResult.model
+    });
   }catch(e){console.error(e);res.status(e.status || 500).json({error:e.status ? e.message : "Plan yaratishda xatolik"})}
 });
 
-app.post("/api/order", (req,res)=>{
+app.post("/api/ai/ask", async (req,res)=>{
+  try{
+    const result = await answerFollowupQuestion(req.body?.question, req.body?.planContext);
+    res.json(result);
+  }catch(e){
+    res.status(e.status || 500).json({error:e.status ? e.message : "AI javob berishda xatolik"});
+  }
+});
+
+app.post("/api/order", async (req,res)=>{
   try{
     const item = cleanText(req.body.item);
     if(!item){ const e=new Error("Mahsulot nomi kerak"); e.status=400; throw e; }
-    const listingId = cleanText(req.body.listingId, "");
-    const listing = listingId ? listings.find(x => x.id === listingId) : null;
+    const listingIdRaw = cleanText(req.body.listingId, "");
+    const userPayload = req.user || req.body.user || null;
+
+    if (hasSupabase()) {
+      const listingNumericId = /^\d+$/.test(listingIdRaw) ? Number(listingIdRaw) : null;
+      let listing = null;
+      if (listingNumericId) {
+        const { data } = await supabase.from("listings").select("*").eq("id", listingNumericId).maybeSingle();
+        listing = data;
+      }
+      const orderCode = "ORD-" + Date.now().toString(36).toUpperCase();
+      const { data: created, error } = await supabase
+        .from("orders")
+        .insert({
+          order_code: orderCode,
+          user_id: req.user?.id || null,
+          listing_id: listing?.id || null,
+          item,
+          qty: cleanText(req.body.qty, ""),
+          supplier: cleanText(req.body.supplier, listing?.business || ""),
+          price: Number(req.body.price) || 0,
+          phone: cleanText(req.body.phone, listing?.phone || ""),
+          provider_phone: cleanText(req.body.providerPhone, listing?.owner_phone || listing?.phone || ""),
+          customer_snapshot: userPayload,
+          status: "Qabul qilindi"
+        })
+        .select("*")
+        .single();
+      if (error) throw error;
+      const order = serializeOrder(created);
+      return res.status(201).json({ order, message: `Buyurtma qabul qilindi. Sotuvchi tez orada bog‘lanadi (${order.supplier || "sotuvchi"}).` });
+    }
+
+    const listing = listingIdRaw ? listings.find(x => x.id === listingIdRaw) : null;
     const order = {
       id: "ORD-" + Date.now().toString(36).toUpperCase(),
       item,
@@ -328,9 +908,9 @@ app.post("/api/order", (req,res)=>{
       supplier: cleanText(req.body.supplier, listing?.business || ""),
       price: Number(req.body.price)||0,
       phone: cleanText(req.body.phone, listing?.phone || ""),
-      listingId,
+      listingId: listingIdRaw,
       providerPhone: cleanText(req.body.providerPhone, listing?.ownerPhone || listing?.phone || ""),
-      user: req.body.user || null,
+      user: userPayload,
       status: "Qabul qilindi",
       createdAt: new Date().toISOString()
     };
@@ -339,19 +919,72 @@ app.post("/api/order", (req,res)=>{
   }catch(e){res.status(e.status||500).json({error:e.status?e.message:"Buyurtmada xatolik"})}
 });
 
-app.get("/api/orders", (req,res)=>{
-  const phone = cleanText(req.query.phone, "");
-  const filtered = phone
-    ? orders.filter(order => order.providerPhone === phone || order.phone === phone || order.user?.phone === phone)
-    : orders;
-  res.json({orders:filtered.slice().reverse()});
+app.get("/api/orders", async (req,res)=>{
+  try{
+    const phone = cleanText(req.query.phone, req.user?.phone || "");
+    if (hasSupabase()) {
+      let ownListingIds = new Set();
+      if (req.user) {
+        const { data: ownRows } = await supabase
+          .from("listings")
+          .select("id")
+          .eq("user_id", req.user.id);
+        ownListingIds = new Set((ownRows || []).map(r => String(r.id)));
+      }
+      const { data, error } = await supabase
+        .from("orders")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      const serialized = (data || []).map(serializeOrder);
+      const filtered = serialized.filter(order => {
+        if (req.user && (order.user?.id === req.user.id || ownListingIds.has(order.listingId))) return true;
+        if (phone && (order.providerPhone === phone || order.phone === phone || order.user?.phone === phone)) return true;
+        return !phone && !req.user;
+      });
+      return res.json({ orders: filtered });
+    }
+    const filtered = phone
+      ? orders.filter(order => order.providerPhone === phone || order.phone === phone || order.user?.phone === phone)
+      : orders;
+    res.json({orders:filtered.slice().reverse()});
+  }catch(e){res.status(500).json({error:"Buyurtmalarni yuklashda xatolik"})}
 });
 
-app.post("/api/book", (req,res)=>{
+app.post("/api/book", async (req,res)=>{
   try{
     const target = cleanText(req.body.target);
     const kind = cleanText(req.body.kind, "master"); // master | equipment
     if(!target){ const e=new Error("Nomi kerak"); e.status=400; throw e; }
+    const userPayload = req.user || req.body.user || null;
+
+    if (hasSupabase()) {
+      const bookingCode = "BK-" + Date.now().toString(36).toUpperCase();
+      const { data: created, error } = await supabase
+        .from("bookings")
+        .insert({
+          booking_code: bookingCode,
+          user_id: req.user?.id || null,
+          kind,
+          target,
+          role: cleanText(req.body.role, ""),
+          days: Number(req.body.days) || 0,
+          total: Number(req.body.total) || 0,
+          phone: cleanText(req.body.phone, ""),
+          customer_snapshot: userPayload,
+          status: "Band qilindi"
+        })
+        .select("*")
+        .single();
+      if (error) throw error;
+      const label = kind === "equipment" ? "Texnika band qilindi" : "Usta band qilindi";
+      return res.status(201).json({
+        booking: { ...created, id: created.booking_code },
+        message: `${label}: ${target}. Tasdiqlash uchun qo‘ng‘iroq qilinadi.`
+      });
+    }
+
     const booking = {
       id: "BK-" + Date.now().toString(36).toUpperCase(),
       kind,
@@ -360,7 +993,7 @@ app.post("/api/book", (req,res)=>{
       days: Number(req.body.days)||0,
       total: Number(req.body.total)||0,
       phone: cleanText(req.body.phone, ""),
-      user: req.body.user || null,
+      user: userPayload,
       status: "Band qilindi",
       createdAt: new Date().toISOString()
     };
@@ -370,11 +1003,21 @@ app.post("/api/book", (req,res)=>{
   }catch(e){res.status(e.status||500).json({error:e.status?e.message:"Band qilishda xatolik"})}
 });
 
-app.get("/api/listings", (req,res)=>{
-  res.json({listings:listings.slice().reverse()});
+app.get("/api/listings", async (_req,res)=>{
+  try{
+    if (hasSupabase()) {
+      const { data, error } = await supabase
+        .from("listings")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return res.json({ listings: (data || []).map(serializeListing) });
+    }
+    res.json({listings:listings.slice().reverse()});
+  }catch(e){res.status(500).json({error:"E’lonlarni yuklashda xatolik"})}
 });
 
-app.post("/api/listings", (req,res)=>{
+app.post("/api/listings", async (req,res)=>{
   try{
     const type = cleanText(req.body.type, "material");
     if(!listingTypeLabels[type]){
@@ -384,26 +1027,57 @@ app.post("/api/listings", (req,res)=>{
     }
     const title = cleanText(req.body.title);
     const business = cleanText(req.body.business);
-    const phone = cleanText(req.body.phone);
+    const phone = cleanText(req.body.phone, req.user?.phone || "");
     if(!title || !business || !phone){
       const err = new Error("Biznes nomi, mahsulot/xizmat va telefon kiriting");
       err.status = 400;
       throw err;
     }
+    const price = asPositiveNumber(req.body.price, "Narx", 0, 100000000000);
+    const stock = asPositiveNumber(req.body.stock, "Ombor", 0, 100000000);
+    const unit = cleanText(req.body.unit, "dona");
+    const city = cleanText(req.body.city, req.user?.city || "Toshkent");
+    const note = cleanText(req.body.note);
+    const ownerPhone = cleanText(req.user?.phone || req.body.owner?.phone || phone, "");
+
+    if (hasSupabase()) {
+      const { data, error } = await supabase
+        .from("listings")
+        .insert({
+          user_id: req.user?.id || null,
+          business,
+          type,
+          type_label: listingTypeLabels[type],
+          title,
+          price,
+          unit,
+          stock,
+          phone,
+          city,
+          note,
+          owner_phone: ownerPhone,
+          status: "Moderation"
+        })
+        .select("*")
+        .single();
+      if (error) throw error;
+      return res.status(201).json({ listing: serializeListing(data) });
+    }
+
     const item = {
       id: Date.now().toString(36),
       business,
       type,
       typeLabel: listingTypeLabels[type],
       title,
-      price: asPositiveNumber(req.body.price, "Narx", 0, 100000000000),
-      unit: cleanText(req.body.unit, "dona"),
-      stock: asPositiveNumber(req.body.stock, "Ombor", 0, 100000000),
+      price,
+      unit,
+      stock,
       phone,
-      city: cleanText(req.body.city, "Toshkent"),
-      note: cleanText(req.body.note),
+      city,
+      note,
       owner: req.body.owner || null,
-      ownerPhone: cleanText(req.body.owner?.phone || req.body.phone, ""),
+      ownerPhone,
       status: "Moderation",
       createdAt: new Date().toISOString()
     };
@@ -412,21 +1086,9 @@ app.post("/api/listings", (req,res)=>{
   }catch(e){console.error(e);res.status(e.status || 500).json({error:e.status ? e.message : "E’lon yaratishda xatolik"})}
 });
 
-app.put("/api/listings/:id", (req,res)=>{
+app.put("/api/listings/:id", async (req,res)=>{
   try{
-    const item = listings.find(x => x.id === req.params.id);
-    if(!item){
-      const err = new Error("E’lon topilmadi");
-      err.status = 404;
-      throw err;
-    }
-    const ownerPhone = cleanText(req.body.owner?.phone || req.body.phone, "");
-    if(item.ownerPhone && ownerPhone && item.ownerPhone !== ownerPhone){
-      const err = new Error("Faqat o‘zingiz qo‘ygan e’lonni tahrirlashingiz mumkin");
-      err.status = 403;
-      throw err;
-    }
-    const type = cleanText(req.body.type, item.type);
+    const type = cleanText(req.body.type, "material");
     if(!listingTypeLabels[type]){
       const err = new Error("E’lon turi noto‘g‘ri");
       err.status = 400;
@@ -434,10 +1096,70 @@ app.put("/api/listings/:id", (req,res)=>{
     }
     const title = cleanText(req.body.title);
     const business = cleanText(req.body.business);
-    const phone = cleanText(req.body.phone);
+    const phone = cleanText(req.body.phone, req.user?.phone || "");
     if(!title || !business || !phone){
       const err = new Error("Biznes nomi, mahsulot/xizmat va telefon kiriting");
       err.status = 400;
+      throw err;
+    }
+    const price = asPositiveNumber(req.body.price, "Narx", 0, 100000000000);
+    const stock = asPositiveNumber(req.body.stock, "Ombor", 0, 100000000);
+    const unit = cleanText(req.body.unit, "dona");
+    const city = cleanText(req.body.city, req.user?.city || "Toshkent");
+    const note = cleanText(req.body.note);
+
+    if (hasSupabase()) {
+      const listingId = Number(req.params.id);
+      const { data: existing, error: findErr } = await supabase
+        .from("listings")
+        .select("*")
+        .eq("id", listingId)
+        .maybeSingle();
+      if (findErr) throw findErr;
+      if (!existing) {
+        const err = new Error("E’lon topilmadi");
+        err.status = 404;
+        throw err;
+      }
+      if (existing.user_id && req.user && existing.user_id !== req.user.id) {
+        const err = new Error("Faqat o‘zingiz qo‘ygan e’lonni tahrirlashingiz mumkin");
+        err.status = 403;
+        throw err;
+      }
+
+      const { data: updated, error: updErr } = await supabase
+        .from("listings")
+        .update({
+          business,
+          type,
+          type_label: listingTypeLabels[type],
+          title,
+          price,
+          unit,
+          stock,
+          phone,
+          city,
+          note,
+          status: "Moderation",
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", listingId)
+        .select("*")
+        .single();
+      if (updErr) throw updErr;
+      return res.json({ listing: serializeListing(updated) });
+    }
+
+    const item = listings.find(x => x.id === req.params.id);
+    if(!item){
+      const err = new Error("E’lon topilmadi");
+      err.status = 404;
+      throw err;
+    }
+    const ownerPhone = cleanText(req.body.owner?.phone || phone, "");
+    if(item.ownerPhone && ownerPhone && item.ownerPhone !== ownerPhone){
+      const err = new Error("Faqat o‘zingiz qo‘ygan e’lonni tahrirlashingiz mumkin");
+      err.status = 403;
       throw err;
     }
     Object.assign(item, {
@@ -445,12 +1167,12 @@ app.put("/api/listings/:id", (req,res)=>{
       type,
       typeLabel: listingTypeLabels[type],
       title,
-      price: asPositiveNumber(req.body.price, "Narx", 0, 100000000000),
-      unit: cleanText(req.body.unit, item.unit || "dona"),
-      stock: asPositiveNumber(req.body.stock, "Ombor", 0, 100000000),
+      price,
+      unit,
+      stock,
       phone,
-      city: cleanText(req.body.city, item.city || "Toshkent"),
-      note: cleanText(req.body.note),
+      city,
+      note,
       owner: req.body.owner || item.owner || null,
       ownerPhone: item.ownerPhone || ownerPhone,
       status: "Moderation",
@@ -460,8 +1182,31 @@ app.put("/api/listings/:id", (req,res)=>{
   }catch(e){console.error(e);res.status(e.status || 500).json({error:e.status ? e.message : "E’lon tahrirlashda xatolik"})}
 });
 
-app.delete("/api/listings/:id", (req,res)=>{
+app.delete("/api/listings/:id", async (req,res)=>{
   try{
+    if (hasSupabase()) {
+      const listingId = Number(req.params.id);
+      const { data: existing, error: findErr } = await supabase
+        .from("listings")
+        .select("*")
+        .eq("id", listingId)
+        .maybeSingle();
+      if (findErr) throw findErr;
+      if (!existing) {
+        const err = new Error("E’lon topilmadi");
+        err.status = 404;
+        throw err;
+      }
+      if (existing.user_id && req.user && existing.user_id !== req.user.id) {
+        const err = new Error("Faqat o‘zingiz qo‘ygan e’lonni o‘chirishingiz mumkin");
+        err.status = 403;
+        throw err;
+      }
+      const { error: delErr } = await supabase.from("listings").delete().eq("id", listingId);
+      if (delErr) throw delErr;
+      return res.json({ ok: true });
+    }
+
     const index = listings.findIndex(x => x.id === req.params.id);
     if(index === -1){
       const err = new Error("E’lon topilmadi");
@@ -484,7 +1229,11 @@ const port = Number(process.env.PORT || 5001);
 const host = process.env.HOST || "0.0.0.0";
 app
   .listen(port, host, () => {
-    console.log("BuildAI Premium: http://" + (host === "0.0.0.0" ? "localhost" : host) + ":" + port);
+    console.log("IMORA Premium: http://" + (host === "0.0.0.0" ? "localhost" : host) + ":" + port);
+    console.log("Supabase DB:", hasSupabase() ? "Connected" : "Missing SUPABASE_SERVICE_ROLE_KEY in .env");
+    const aiCfg = getAiConfig();
+    console.log("IMORA AI:", aiCfg.configured ? `${aiCfg.provider} (${aiCfg.model})` : "Rule-engine fallback (add GEMINI_API_KEY or OPENAI_API_KEY for LLM)");
+    startTelegramBot();
   })
   .on("error", error => {
     if (error.code === "EADDRINUSE") {

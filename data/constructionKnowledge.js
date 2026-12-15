@@ -1,5 +1,5 @@
 export const constructionKnowledge = {
-  sourceFolder: "/Users/good/Downloads/buildai_premium_orange_white/public",
+  sourceFolder: "imora/public",
   documents: [
     {
       id: "shnk-1-03-02-04",
@@ -115,7 +115,7 @@ export const constructionKnowledge = {
       ]
     },
     {
-      id: "buildai-standards-collection",
+      id: "imora-standards-collection",
       code: "Local collection",
       title: "Qurilish standartlari jamlanmasi",
       type: "mixed",
@@ -241,14 +241,14 @@ export const constructionKnowledge = {
     { id: "industrial", name: "Korxona / ishlab chiqarish binosi", complexity: "high", aiSupportedNow: false }
   ],
   materialNorms: [
-    { key: "cement", name: "Sement", unit: "qop", basePerSqm: 0.55, scope: "demo_private_house", source: "BuildAI starter formula, to be calibrated by standards and real projects" },
-    { key: "brick", name: "G‘isht / gazoblok", unit: "dona", basePerSqm: 145, scope: "demo_private_house", source: "BuildAI starter formula, wall type needed for accuracy" },
-    { key: "rebar", name: "Armatura", unit: "tonna", basePerSqm: 0.018, scope: "demo_private_house", source: "BuildAI starter formula, structural calculation required" },
-    { key: "concrete", name: "Beton", unit: "m3", basePerSqm: 0.34, scope: "demo_private_house", source: "BuildAI starter formula, foundation type needed for accuracy" },
-    { key: "sand", name: "Qum", unit: "m3", basePerSqm: 0.28, scope: "demo_private_house", source: "BuildAI starter formula" },
-    { key: "gravel", name: "Shag‘al", unit: "m3", basePerSqm: 0.22, scope: "demo_private_house", source: "BuildAI starter formula" },
+    { key: "cement", name: "Sement", unit: "qop", basePerSqm: 0.55, scope: "demo_private_house", source: "IMORA starter formula, to be calibrated by standards and real projects" },
+    { key: "brick", name: "G‘isht / gazoblok", unit: "dona", basePerSqm: 145, scope: "demo_private_house", source: "IMORA starter formula, wall type needed for accuracy" },
+    { key: "rebar", name: "Armatura", unit: "tonna", basePerSqm: 0.018, scope: "demo_private_house", source: "IMORA starter formula, structural calculation required" },
+    { key: "concrete", name: "Beton", unit: "m3", basePerSqm: 0.34, scope: "demo_private_house", source: "IMORA starter formula, foundation type needed for accuracy" },
+    { key: "sand", name: "Qum", unit: "m3", basePerSqm: 0.28, scope: "demo_private_house", source: "IMORA starter formula" },
+    { key: "gravel", name: "Shag‘al", unit: "m3", basePerSqm: 0.22, scope: "demo_private_house", source: "IMORA starter formula" },
     { key: "roof", name: "Tom materiali", unit: "m2", basePerGroundSqm: 1.25, scope: "demo_private_house", source: "SHNK 2.03.10-24 should calibrate this" },
-    { key: "windows", name: "Deraza va eshik", unit: "ta", rule: "max(8, rooms + floors * 3)", scope: "demo_private_house", source: "BuildAI starter formula" }
+    { key: "windows", name: "Deraza va eshik", unit: "ta", rule: "max(8, rooms + floors * 3)", scope: "demo_private_house", source: "IMORA starter formula" }
   ],
   serviceCategories: [
     "arxitektor", "konstruktor", "smetachi", "geodezist", "geolog", "betonchi", "g‘isht teruvchi", "gazoblok ustasi",
