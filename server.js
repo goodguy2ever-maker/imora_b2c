@@ -27,7 +27,7 @@ if (!process.env.VERCEL) {
   app.use(express.static("public"));
 }
 
-app.get("/", (_req, res) => {
+app.get(["/", "/logova"], (_req, res) => {
   const htmlPath = new URL("./public/index.html", import.meta.url);
   res.type("html").send(fs.readFileSync(htmlPath, "utf8"));
 });

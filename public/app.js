@@ -294,7 +294,7 @@ function compactMillion(value) {
 function currentUserLabel() {
   if (!currentUser) return "";
   const handle = currentUser.telegramUsername ? `@${currentUser.telegramUsername}` : currentUser.phone || "";
-  const roleLabel = currentUser.isAdmin ? "Admin" : (currentUser.role === "provider" ? "E’lon beruvchi" : "Uy quruvchi");
+  const roleLabel = currentUser.isAdmin ? "Logova" : (currentUser.role === "provider" ? "E’lon beruvchi" : "Uy quruvchi");
   return [currentUser.name, handle, currentUser.city, roleLabel]
     .filter(Boolean)
     .join(" · ");
@@ -369,7 +369,11 @@ async function enterApp() {
 }
 
 async function init() {
-  if (!authToken && !currentUser) return;
+  const wantsLogova = window.location.pathname === "/logova";
+  if (!authToken && !currentUser) {
+    if (wantsLogova) showLogin();
+    return;
+  }
 
   try {
     const response = await fetch("/api/auth/me", {
@@ -380,6 +384,7 @@ async function init() {
       const data = await response.json();
       if (data.user) {
         await handleAuthenticatedUser(data.user, "");
+        if (wantsLogova && data.user.isAdmin) openAdminPanel();
         return;
       }
     }
@@ -389,6 +394,7 @@ async function init() {
   authToken = "";
   localStorage.removeItem(STORAGE_USER_KEY);
   localStorage.removeItem(STORAGE_TOKEN_KEY);
+  if (wantsLogova) showLogin();
 }
 
 async function logout() {
