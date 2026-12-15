@@ -15,8 +15,10 @@ import {
   isAdminTelegramId,
   isTelegramConfigured,
   normalizePhone,
+  notifyAdminsNewBuilder,
   notifyAdminsNewListing,
   notifyAdminsNewOrder,
+  notifyBuildersNewTender,
   processUpdate,
   sendBotMessage,
   startTelegramBot
@@ -1764,6 +1766,670 @@ app.put("/api/admin/prices", requireAdmin, async (req, res) => {
     res.json({ prices: sanitized });
   } catch (e) {
     res.status(e.status || 500).json({ error: e.status ? e.message : "Narxlarni saqlashda xatolik" });
+  }
+});
+
+const BUILDER_SPECIALTIES = {
+  pod_klyuch: "Pod klyuch (Kalitgacha)",
+  karobka: "Karobka (Poydevor, devor, tom)",
+  pardoz: "Ichki pardoz / Remont",
+  engineering: "Muhandislik (Elektr, santexnika)"
+};
+
+const BUILDER_STATUSES = new Set(["pending", "called", "verified", "rejected"]);
+
+function sanitizePortfolioPhotos(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const safe = [];
+  for (const item of rawList.slice(0, 4)) {
+    const val = String(item || "").trim();
+    if (!val) continue;
+    const isSafeDataImage = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(val) && val.length <= 450000;
+    const isHttpsUrl = /^https:\/\/.+/i.test(val) && val.length <= 500;
+    if (isSafeDataImage || isHttpsUrl) safe.push(val);
+  }
+  return safe;
+}
+
+function serializeBuilderProfile(profile, userRow = null, includeContact = true, includeOperatorNotes = false) {
+  const realPhone = userRow?.phone || "";
+  return {
+    id: String(profile.id),
+    userId: profile.user_id,
+    companyName: profile.company_name || "",
+    specialty: profile.specialty || "karobka",
+    specialtyLabel: BUILDER_SPECIALTIES[profile.specialty] || profile.specialty || "Quruvchi",
+    city: profile.city || userRow?.city || "Toshkent",
+    experienceYears: Number(profile.experience_years) || 1,
+    teamSize: Number(profile.team_size) || 4,
+    bio: profile.bio || "",
+    portfolioPhotos: Array.isArray(profile.portfolio_photos) ? profile.portfolio_photos : [],
+    verificationStatus: profile.verification_status || "pending",
+    operatorNotes: includeOperatorNotes ? (profile.operator_notes || "") : "",
+    verifiedAt: profile.verified_at || null,
+    createdAt: profile.created_at || null,
+    updatedAt: profile.updated_at || null,
+    ownerName: userRow?.name || "",
+    telegramUsername: userRow?.telegram_username || "",
+    phone: includeContact ? realPhone : maskPhoneForGuest(realPhone),
+    phoneLocked: !includeContact,
+    isBlocked: Boolean(userRow?.is_blocked)
+  };
+}
+
+// Public marketplace endpoint: returns ONLY operator-verified builders
+app.get("/api/builders", async (req, res) => {
+  try {
+    if (!hasSupabase()) return res.json({ builders: [] });
+    const db = requireSupabase();
+    const cityFilter = cleanText(req.query.city, "");
+    const specFilter = cleanText(req.query.specialty, "");
+
+    let query = db
+      .from("builder_profiles")
+      .select("*")
+      .eq("verification_status", "verified")
+      .order("verified_at", { ascending: false, nullsFirst: false })
+      .limit(100);
+
+    if (cityFilter && cityFilter !== "all") query = query.eq("city", cityFilter);
+    if (specFilter && specFilter !== "all" && BUILDER_SPECIALTIES[specFilter]) {
+      query = query.eq("specialty", specFilter);
+    }
+
+    const { data: profiles, error } = await query;
+    if (error) throw error;
+    if (!profiles?.length) return res.json({ builders: [] });
+
+    const userIds = profiles.map(p => p.user_id);
+    const { data: usersRows, error: usersErr } = await db
+      .from("users")
+      .select("id, name, phone, city, telegram_username, is_blocked")
+      .in("id", userIds);
+    if (usersErr) throw usersErr;
+
+    const userMap = new Map((usersRows || []).map(u => [u.id, u]));
+    const includeContact = Boolean(req.user);
+    const builders = profiles
+      .filter(p => !userMap.get(p.user_id)?.is_blocked)
+      .map(p => serializeBuilderProfile(p, userMap.get(p.user_id), includeContact, false));
+
+    res.json({ builders });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Tasdiqlangan quruvchilarni yuklashda xatolik" });
+  }
+});
+
+app.get("/api/builders/me", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const { data, error } = await db
+      .from("builder_profiles")
+      .select("*")
+      .eq("user_id", req.user.id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) {
+      return res.json({
+        builder: {
+          id: null,
+          userId: req.user.id,
+          companyName: "",
+          specialty: "karobka",
+          specialtyLabel: BUILDER_SPECIALTIES.karobka,
+          city: req.user.city || "Toshkent",
+          experienceYears: 2,
+          teamSize: 5,
+          bio: "",
+          portfolioPhotos: [],
+          verificationStatus: "none",
+          operatorNotes: "",
+          ownerName: req.user.name,
+          phone: req.user.phone || "",
+          phoneLocked: false
+        }
+      });
+    }
+    res.json({ builder: serializeBuilderProfile(data, req.user, true, true) });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Quruvchi profilini yuklashda xatolik" });
+  }
+});
+
+app.put("/api/builders/me", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const companyName = cleanText(req.body?.companyName, req.user.name).slice(0, 120);
+    const specialty = cleanText(req.body?.specialty, "karobka");
+    if (!BUILDER_SPECIALTIES[specialty]) {
+      return res.status(400).json({ error: "Qurilish yo‘nalishi noto‘g‘ri." });
+    }
+    if (!companyName) {
+      return res.status(400).json({ error: "Brigada yoki kompaniya nomini kiriting." });
+    }
+
+    const city = cleanText(req.body?.city, req.user.city || "Toshkent");
+    const experienceYears = asPositiveNumber(req.body?.experienceYears ?? 2, "Tajriba (yil)", 0, 60);
+    const teamSize = Math.max(1, Math.round(asPositiveNumber(req.body?.teamSize ?? 4, "Jamoa soni", 1, 200)));
+    const bio = cleanText(req.body?.bio, "").slice(0, 1000);
+    const portfolioPhotos = sanitizePortfolioPhotos(req.body?.portfolioPhotos);
+    const nowIso = new Date().toISOString();
+
+    const { data: existing } = await db
+      .from("builder_profiles")
+      .select("*")
+      .eq("user_id", req.user.id)
+      .maybeSingle();
+
+    const nextStatus = existing?.verification_status === "verified"
+      ? "verified"
+      : (existing?.verification_status === "called" ? "called" : "pending");
+
+    const { data: saved, error } = await db
+      .from("builder_profiles")
+      .upsert({
+        user_id: req.user.id,
+        company_name: companyName,
+        specialty,
+        city,
+        experience_years: experienceYears,
+        team_size: teamSize,
+        bio,
+        portfolio_photos: portfolioPhotos,
+        verification_status: nextStatus,
+        updated_at: nowIso
+      }, { onConflict: "user_id" })
+      .select("*")
+      .single();
+
+    if (error) throw error;
+
+    // Ensure role upgrades cleanly to provider if still customer
+    if (req.user.role === "customer" && !req.user.isAdmin) {
+      await db.from("users").update({ role: "provider", updated_at: nowIso }).eq("id", req.user.id);
+    }
+
+    if (!existing || saved.verification_status === "pending") {
+      notifyAdminsNewBuilder(saved, req.user).catch(() => {});
+    }
+
+    res.json({
+      builder: serializeBuilderProfile(saved, req.user, true, true),
+      message: saved.verification_status === "verified"
+        ? "Quruvchi profilingiz yangilandi."
+        : "Profilingiz saqlandi! Operator tez orada qo‘ng‘iroq qilib tasdiqlaydi."
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Quruvchi profilini saqlashda xatolik" });
+  }
+});
+
+// Private Home-Building Tender Exchange APIs
+app.get("/api/tenders", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const [tendersRes, myBuilderRes] = await Promise.all([
+      db.from("construction_tenders").select("*").order("created_at", { ascending: false }).limit(120),
+      db.from("builder_profiles").select("*").eq("user_id", req.user.id).maybeSingle()
+    ]);
+    if (tendersRes.error) throw tendersRes.error;
+    if (myBuilderRes.error) throw myBuilderRes.error;
+
+    const allTenders = tendersRes.data || [];
+    const tenderIds = allTenders.map(t => t.id);
+
+    let allBids = [];
+    if (tenderIds.length) {
+      const { data: bidsData, error: bidsErr } = await db
+        .from("tender_bids")
+        .select("*")
+        .in("tender_id", tenderIds)
+        .order("created_at", { ascending: true });
+      if (bidsErr) throw bidsErr;
+      allBids = bidsData || [];
+    }
+
+    const bidderIds = [...new Set(allBids.map(b => b.builder_user_id))];
+    const builderMap = new Map();
+    const userMap = new Map();
+    if (bidderIds.length) {
+      const [bpRes, uRes] = await Promise.all([
+        db.from("builder_profiles").select("*").in("user_id", bidderIds),
+        db.from("users").select("id, name, phone, city, telegram_username, is_blocked").in("id", bidderIds)
+      ]);
+      for (const bp of bpRes.data || []) builderMap.set(bp.user_id, bp);
+      for (const u of uRes.data || []) userMap.set(u.id, u);
+    }
+
+    const bidsByTender = new Map();
+    for (const bid of allBids) {
+      const list = bidsByTender.get(bid.tender_id) || [];
+      list.push(bid);
+      bidsByTender.set(bid.tender_id, list);
+    }
+
+    const myTenders = [];
+    const openTenders = [];
+
+    for (const t of allTenders) {
+      const tBids = bidsByTender.get(t.id) || [];
+      const isOwner = t.user_id === req.user.id || req.user.isAdmin;
+      const myBid = tBids.find(b => b.builder_user_id === req.user.id) || null;
+      const myBidAccepted = myBid?.status === "accepted";
+
+      const base = {
+        id: String(t.id),
+        tenderCode: t.tender_code,
+        userId: t.user_id,
+        title: t.title,
+        scope: t.scope,
+        scopeLabel: BUILDER_SPECIALTIES[t.scope] || t.scope,
+        city: t.city,
+        area: Number(t.area) || 0,
+        floors: Number(t.floors) || 1,
+        wallType: t.wall_type || "brick",
+        budgetEst: Number(t.budget_est) || 0,
+        planSummary: t.plan_summary || {},
+        contactPhone: (isOwner || myBidAccepted) ? (t.contact_phone || "") : maskPhoneForGuest(t.contact_phone || "+998900000000"),
+        phoneLocked: !(isOwner || myBidAccepted),
+        status: t.status,
+        selectedBidId: t.selected_bid_id ? String(t.selected_bid_id) : null,
+        maxBids: Number(t.max_bids) || 7,
+        bidsCount: tBids.length,
+        createdAt: t.created_at
+      };
+
+      if (t.user_id === req.user.id) {
+        base.bids = tBids.map(b => {
+          const bp = builderMap.get(b.builder_user_id);
+          const u = userMap.get(b.builder_user_id);
+          const revealPhone = b.status === "accepted" || req.user.isAdmin;
+          return {
+            id: String(b.id),
+            price: Number(b.price) || 0,
+            durationDays: Number(b.duration_days) || 30,
+            note: b.note || "",
+            status: b.status,
+            createdAt: b.created_at,
+            builder: bp
+              ? serializeBuilderProfile(bp, u, revealPhone, false)
+              : {
+                  companyName: u?.name || "Quruvchi",
+                  specialtyLabel: "Quruvchi",
+                  city: u?.city || t.city,
+                  experienceYears: 1,
+                  teamSize: 3,
+                  portfolioPhotos: [],
+                  verificationStatus: "verified",
+                  phone: revealPhone ? (u?.phone || "") : maskPhoneForGuest(u?.phone || "+998900000000"),
+                  phoneLocked: !revealPhone
+                }
+          };
+        });
+        myTenders.push(base);
+      } else if (t.status === "open" || myBid) {
+        base.myBid = myBid ? {
+          id: String(myBid.id),
+          price: Number(myBid.price) || 0,
+          durationDays: Number(myBid.duration_days) || 30,
+          note: myBid.note || "",
+          status: myBid.status,
+          createdAt: myBid.created_at
+        } : null;
+        openTenders.push(base);
+      }
+    }
+
+    res.json({
+      myTenders,
+      openTenders,
+      myBuilderStatus: myBuilderRes.data?.verification_status || "none"
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Tenderlarni yuklashda xatolik" });
+  }
+});
+
+app.post("/api/tenders", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const scope = cleanText(req.body?.scope, "karobka");
+    if (!BUILDER_SPECIALTIES[scope]) {
+      return res.status(400).json({ error: "Qurilish bosqichi noto‘g‘ri tanlangan." });
+    }
+
+    const { count: activeCount } = await db
+      .from("construction_tenders")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", req.user.id)
+      .eq("status", "open");
+    if ((activeCount || 0) >= 5) {
+      return res.status(429).json({ error: "Bir vaqtda ko‘pi bilan 5 ta ochiq zakaz joylash mumkin." });
+    }
+
+    const area = asPositiveNumber(req.body?.area ?? 120, "Maydon", 20, 5000);
+    const floors = Math.max(1, Math.min(4, Math.round(Number(req.body?.floors) || 1)));
+    const city = cleanText(req.body?.city, req.user.city || "Toshkent");
+    const wallType = cleanText(req.body?.wallType, "brick");
+    const budgetEst = asPositiveNumber(req.body?.budgetEst ?? 0, "Taxminiy budjet", 0, 100000000000);
+    const title = cleanText(req.body?.title, `${Math.round(area * floors)} m² ${floors} qavatli uy — ${BUILDER_SPECIALTIES[scope]}`).slice(0, 140);
+    const contactPhone = normalizePhone(req.body?.contactPhone || req.user.phone) || cleanText(req.user.phone, "");
+    if (!contactPhone) {
+      return res.status(400).json({ error: "Zakaz berish uchun profilingizda telefon raqam bo‘lishi shart." });
+    }
+
+    const tenderCode = "TND-" + Date.now().toString(36).toUpperCase();
+    const { data: created, error } = await db
+      .from("construction_tenders")
+      .insert({
+        tender_code: tenderCode,
+        user_id: req.user.id,
+        title,
+        scope,
+        city,
+        area,
+        floors,
+        wall_type: wallType,
+        budget_est: budgetEst,
+        plan_summary: req.body?.planSummary && typeof req.body.planSummary === "object" ? req.body.planSummary : {},
+        contact_phone: contactPhone,
+        status: "open",
+        max_bids: 7
+      })
+      .select("*")
+      .single();
+    if (error) throw error;
+
+    // Notify verified builders in the same city via Telegram Bot
+    const { data: verifiedBuilders } = await db
+      .from("builder_profiles")
+      .select("user_id, city")
+      .eq("verification_status", "verified")
+      .limit(100);
+    const matchingUserIds = (verifiedBuilders || [])
+      .filter(b => !b.city || b.city === city)
+      .map(b => b.user_id);
+    if (matchingUserIds.length) {
+      const { data: builderUsers } = await db
+        .from("users")
+        .select("telegram_id")
+        .in("id", matchingUserIds);
+      const tgIds = (builderUsers || []).map(u => u.telegram_id).filter(Boolean);
+      notifyBuildersNewTender(created, tgIds).catch(() => {});
+    }
+
+    res.status(201).json({
+      tender: created,
+      message: `Zakaz yaratildi (${tenderCode})! Shahringizdagi tasdiqlangan brigadalarga xabar yuborildi.`
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Zakaz yaratishda xatolik" });
+  }
+});
+
+app.post("/api/tenders/:id/bids", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const tenderId = Number(req.params.id);
+    if (!Number.isInteger(tenderId) || tenderId <= 0) {
+      return res.status(400).json({ error: "Noto‘g‘ri zakaz ID" });
+    }
+
+    // Security Gate: ONLY operator-verified builders can bid
+    const { data: builderProfile } = await db
+      .from("builder_profiles")
+      .select("*")
+      .eq("user_id", req.user.id)
+      .maybeSingle();
+
+    if (!req.user.isAdmin && (!builderProfile || builderProfile.verification_status !== "verified")) {
+      return res.status(403).json({
+        error: "Taklif yuborish uchun avval Quruvchi profilingizni to‘ldiring va operator tasdiqlashini kuting."
+      });
+    }
+
+    const { data: tender, error: tErr } = await db
+      .from("construction_tenders")
+      .select("*")
+      .eq("id", tenderId)
+      .maybeSingle();
+    if (tErr) throw tErr;
+    if (!tender || tender.status !== "open") {
+      return res.status(404).json({ error: "Bu zakaz topilmadi yoki yopilgan." });
+    }
+    if (tender.user_id === req.user.id) {
+      return res.status(400).json({ error: "O‘z zakazingizga taklif yubora olmaysiz." });
+    }
+
+    const { count: bidsCount } = await db
+      .from("tender_bids")
+      .select("id", { count: "exact", head: true })
+      .eq("tender_id", tenderId);
+    if ((bidsCount || 0) >= (Number(tender.max_bids) || 7)) {
+      return res.status(409).json({ error: "Ushbu zakaz bo‘yicha takliflar limiti to‘lgan." });
+    }
+
+    const price = asPositiveNumber(req.body?.price, "Taklif narxi", 100000, 100000000000);
+    const durationDays = Math.max(1, Math.min(730, Math.round(asPositiveNumber(req.body?.durationDays ?? 45, "Muddat (kun)", 1, 730))));
+    const note = cleanText(req.body?.note, "").slice(0, 600);
+
+    const { data: bid, error: bidErr } = await db
+      .from("tender_bids")
+      .insert({
+        tender_id: tenderId,
+        builder_user_id: req.user.id,
+        price,
+        duration_days: durationDays,
+        note,
+        status: "pending"
+      })
+      .select("*")
+      .single();
+
+    if (bidErr) {
+      if (bidErr.code === "23505") {
+        return res.status(409).json({ error: "Siz ushbu zakazga allaqachon taklif yuborgansiz." });
+      }
+      throw bidErr;
+    }
+
+    // Notify homeowner in Telegram (keeping phones masked until homeowner accepts)
+    const { data: ownerRow } = await db.from("users").select("telegram_id").eq("id", tender.user_id).maybeSingle();
+    if (ownerRow?.telegram_id) {
+      sendBotMessage(
+        ownerRow.telegram_id,
+        `📩 Yangi brigada taklifi (${tender.tender_code})!\n\n` +
+          `• Brigada: ${builderProfile?.company_name || req.user.name}\n` +
+          `• Taklif narxi: ${Math.round(price).toLocaleString("uz-UZ")} so‘m\n` +
+          `• Muddat: ${durationDays} kun\n\n` +
+          `Saytdagi «Zakazlarim» bo‘limida portfolio va rasmlarni ko‘rib tanlashingiz mumkin.`
+      ).catch(() => {});
+    }
+
+    res.status(201).json({ bid, message: "Taklifingiz mijozga yuborildi!" });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Taklif yuborishda xatolik" });
+  }
+});
+
+app.post("/api/tenders/:id/bids/:bidId/select", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const tenderId = Number(req.params.id);
+    const bidId = Number(req.params.bidId);
+
+    const { data: tender } = await db.from("construction_tenders").select("*").eq("id", tenderId).maybeSingle();
+    if (!tender) return res.status(404).json({ error: "Zakaz topilmadi" });
+    if (tender.user_id !== req.user.id && !req.user.isAdmin) {
+      return res.status(403).json({ error: "Faqat zakaz egasi brigadani tanlay oladi." });
+    }
+
+    const { data: bid } = await db
+      .from("tender_bids")
+      .select("*")
+      .eq("id", bidId)
+      .eq("tender_id", tenderId)
+      .maybeSingle();
+    if (!bid) return res.status(404).json({ error: "Taklif topilmadi" });
+
+    const nowIso = new Date().toISOString();
+    await db.from("tender_bids").update({ status: "rejected" }).eq("tender_id", tenderId).neq("id", bidId);
+    await db.from("tender_bids").update({ status: "accepted" }).eq("id", bidId);
+    await db
+      .from("construction_tenders")
+      .update({ status: "in_progress", selected_bid_id: bidId, updated_at: nowIso })
+      .eq("id", tenderId);
+
+    const { data: builderUser } = await db.from("users").select("name, phone, telegram_id").eq("id", bid.builder_user_id).maybeSingle();
+    if (builderUser?.telegram_id) {
+      sendBotMessage(
+        builderUser.telegram_id,
+        `🎉 Tabriklaymiz! Sizning brigadangiz «${tender.title}» (${tender.tender_code}) zakaziga tanlandi!\n\n` +
+          `• Kelishilgan narx: ${Math.round(Number(bid.price) || 0).toLocaleString("uz-UZ")} so‘m\n` +
+          `• Mijoz bilan bog‘lanish: ${tender.contact_phone}`
+      ).catch(() => {});
+    }
+
+    res.json({
+      ok: true,
+      builderPhone: builderUser?.phone || "",
+      message: `Brigada tanlandi! Aloqa raqami ochildi: ${builderUser?.phone || "-"}`
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Brigadani tanlashda xatolik" });
+  }
+});
+
+app.patch("/api/tenders/:id/cancel", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const tenderId = Number(req.params.id);
+    const { data: tender } = await db.from("construction_tenders").select("*").eq("id", tenderId).maybeSingle();
+    if (!tender) return res.status(404).json({ error: "Zakaz topilmadi" });
+    if (tender.user_id !== req.user.id && !req.user.isAdmin) {
+      return res.status(403).json({ error: "Ruxsat yo‘q" });
+    }
+    await db
+      .from("construction_tenders")
+      .update({ status: "cancelled", updated_at: new Date().toISOString() })
+      .eq("id", tenderId);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: "Zakazni bekor qilishda xatolik" });
+  }
+});
+
+// Logova Admin: Builder Sorting & Operator Verification
+app.get("/api/admin/builders", requireAdmin, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const statusFilter = cleanText(req.query.status, "all");
+    const sortMode = cleanText(req.query.sort, "newest");
+    const q = cleanText(req.query.q, "").toLowerCase();
+
+    const { data: profiles, error } = await db
+      .from("builder_profiles")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (error) throw error;
+
+    const userIds = (profiles || []).map(p => p.user_id);
+    const userMap = new Map();
+    if (userIds.length) {
+      const { data: usersRows, error: uErr } = await db
+        .from("users")
+        .select("id, name, phone, city, telegram_username, is_blocked")
+        .in("id", userIds);
+      if (uErr) throw uErr;
+      for (const u of usersRows || []) userMap.set(u.id, u);
+    }
+
+    const allSerialized = (profiles || []).map(p => serializeBuilderProfile(p, userMap.get(p.user_id), true, true));
+    const counts = {
+      total: allSerialized.length,
+      pending: allSerialized.filter(b => b.verificationStatus === "pending").length,
+      called: allSerialized.filter(b => b.verificationStatus === "called").length,
+      verified: allSerialized.filter(b => b.verificationStatus === "verified").length,
+      rejected: allSerialized.filter(b => b.verificationStatus === "rejected").length
+    };
+
+    let filtered = allSerialized.filter(b => {
+      if (statusFilter !== "all" && b.verificationStatus !== statusFilter) return false;
+      if (q) {
+        const hay = `${b.companyName} ${b.ownerName} ${b.phone} ${b.city} ${b.specialtyLabel}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (sortMode === "experience") {
+      filtered.sort((a, b) => b.experienceYears - a.experienceYears);
+    } else if (sortMode === "city") {
+      filtered.sort((a, b) => a.city.localeCompare(b.city));
+    } else if (sortMode === "status") {
+      const rank = { pending: 0, called: 1, verified: 2, rejected: 3 };
+      filtered.sort((a, b) => (rank[a.verificationStatus] ?? 9) - (rank[b.verificationStatus] ?? 9));
+    }
+
+    res.json({ builders: filtered, counts });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Quruvchilarni yuklashda xatolik" });
+  }
+});
+
+app.patch("/api/admin/builders/:id", requireAdmin, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const builderId = Number(req.params.id);
+    const nextStatus = cleanText(req.body?.verificationStatus, "");
+    if (!BUILDER_STATUSES.has(nextStatus)) {
+      return res.status(400).json({ error: "Noto‘g‘ri verifikatsiya holati." });
+    }
+
+    const patch = {
+      verification_status: nextStatus,
+      updated_at: new Date().toISOString()
+    };
+    if (req.body?.operatorNotes !== undefined) {
+      patch.operator_notes = cleanText(req.body.operatorNotes, "").slice(0, 600);
+    }
+    if (nextStatus === "verified") {
+      patch.verified_at = new Date().toISOString();
+    }
+
+    const { data: updated, error } = await db
+      .from("builder_profiles")
+      .update(patch)
+      .eq("id", builderId)
+      .select("*")
+      .single();
+    if (error) throw error;
+
+    const { data: userRow } = await db.from("users").select("*").eq("id", updated.user_id).maybeSingle();
+    if (userRow?.telegram_id) {
+      const statusMessages = {
+        called: `📞 IMORA operatori siz bilan bog‘landi. Yakuniy tekshiruvdan so‘ng profilingiz Marketda faollashadi.`,
+        verified: `✅ Tabriklaymiz, ${updated.company_name}! IMORA operatorlari brigadangizni tasdiqladi — endi Marketda ko‘rinasiz va Tenderlarga taklif yubora olasiz.`,
+        rejected: `⛔ Afsuski, brigada so‘rovingiz rad etildi.${updated.operator_notes ? ` Sabab: ${updated.operator_notes}` : ""}`
+      };
+      if (statusMessages[nextStatus]) {
+        sendBotMessage(userRow.telegram_id, statusMessages[nextStatus]).catch(() => {});
+      }
+    }
+
+    res.json({ builder: serializeBuilderProfile(updated, userRow, true, true) });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Quruvchi holatini yangilashda xatolik" });
   }
 });
 

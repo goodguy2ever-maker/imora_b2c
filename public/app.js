@@ -49,6 +49,7 @@ const ROLE_PAGES = {
   customer: new Set([
     "customer-home",
     "projects",
+    "tenders",
     "marketplace-all",
     "ready-projects",
     "messages",
@@ -65,6 +66,7 @@ const ROLE_PAGES = {
     "admin",
     "customer-home",
     "projects",
+    "tenders",
     "marketplace-all",
     "ready-projects",
     "messages",
@@ -648,6 +650,7 @@ async function enterGuestApp(initialPage = "customer-home") {
   }
   openPage(initialPage);
   loadListings();
+  loadVerifiedBuilders();
 }
 
 function handleTopAuthAction() {
@@ -708,7 +711,12 @@ async function enterApp() {
     openHome();
   }
   loadListings();
+  loadVerifiedBuilders();
   loadOrders();
+  if (currentUser.role === "provider" || currentUser.isAdmin) {
+    loadMyBuilderProfile();
+    loadTendersData();
+  }
 }
 
 async function init() {
@@ -772,7 +780,9 @@ function openPage(name) {
 
   if (name === "customer-home") renderHomeProjects();
   if (name === "projects") renderSavedProjects();
-  if (name === "marketplace-all") renderListings();
+  if (name === "tenders") loadTendersData();
+  if (name === "marketplace-all") { renderListings(); loadVerifiedBuilders(); }
+  if (name === "provider") { loadMyBuilderProfile(); loadTendersData(); }
   if (name === "favorites") renderFavorites();
   if (name === "settings") fillSettingsForm();
   if (name === "admin") loadAdminAll();
@@ -801,6 +811,7 @@ function canOpenPage(name) {
       "market",
       "equipment",
       "marketplace-all",
+      "tenders",
       "ready-projects",
       "messages",
       "favorites",
@@ -2029,6 +2040,7 @@ async function loadAdminAll() {
     renderAdminOrders();
     renderAdminUsers();
     renderAdminPrices();
+    loadAdminBuilders();
   } catch (_e) {
     showToast("Admin ma’lumotlarini yuklashda xatolik.", false);
   }
@@ -2211,4 +2223,492 @@ async function saveAdminPrices() {
     return;
   }
   showToast("Bozor narxlari saqlandi!");
+}
+
+/* ===== Verified Builders, Portfolio & Home-Building Tenders ===== */
+let verifiedBuilders = [];
+let builderDraftPhotos = [];
+let myBuilderProfile = null;
+let tendersState = { myTenders: [], openTenders: [], myBuilderStatus: "none" };
+let adminBuilders = [];
+
+function renderThumbStrip(photos = []) {
+  if (!Array.isArray(photos) || !photos.length) return "";
+  return `
+    <div class="thumbStrip">
+      ${photos.slice(0, 4).map(src => `<img src="${escapeHtml(src)}" alt="Ish namunasi" class="thumbImg" onclick="openPhotoLightbox(this.src)">`).join("")}
+    </div>
+  `;
+}
+
+function openPhotoLightbox(src) {
+  if (!src) return;
+  let box = byId("photoLightboxModal");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "photoLightboxModal";
+    box.className = "photoLightbox";
+    box.onclick = () => box.remove();
+    document.body.appendChild(box);
+  }
+  box.innerHTML = `<img src="${escapeHtml(src)}" alt="Brigada ishi">`;
+}
+
+function builderStatusLabel(status) {
+  const map = {
+    pending: { text: "🟡 Kutilmoqda (Operator qo‘ng‘iroq qiladi)", cls: "warn" },
+    called: { text: "🔵 Qo‘ng‘iroq qilindi (Tekshiruvda)", cls: "warn" },
+    verified: { text: "🟢 Tasdiqlangan Brigada ✓", cls: "ok" },
+    rejected: { text: "🔴 Rad etilgan", cls: "bad" },
+    none: { text: "To‘ldirilmagan", cls: "warn" }
+  };
+  return map[status] || map.none;
+}
+
+function compressImageToDataUrl(file, maxSide = 800, quality = 0.72) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.onerror = reject;
+      img.src = reader.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleBuilderPhotos(input) {
+  const files = Array.from(input?.files || []).slice(0, 4);
+  if (!files.length) return;
+  for (const file of files) {
+    if (builderDraftPhotos.length >= 4) break;
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      builderDraftPhotos.push(dataUrl);
+    } catch (_e) {
+      showToast("Rasmni o‘qishda xatolik.", false);
+    }
+  }
+  if (input) input.value = "";
+  renderBuilderPhotoGrid();
+}
+
+function removeBuilderPhoto(index) {
+  builderDraftPhotos.splice(index, 1);
+  renderBuilderPhotoGrid();
+}
+
+function renderBuilderPhotoGrid() {
+  const grid = byId("builderPhotoGrid");
+  if (!grid) return;
+  if (!builderDraftPhotos.length) {
+    grid.innerHTML = "<p style='grid-column:1/-1;font-size:12.5px;color:var(--muted)'>Hali rasm yuklanmagan (kamida 1–2 ta qurgan uyingiz rasmini qo‘shing).</p>";
+    return;
+  }
+  grid.innerHTML = builderDraftPhotos.map((src, idx) => `
+    <div class="portfolioThumb">
+      <img src="${escapeHtml(src)}" alt="Portfolio ${idx + 1}" onclick="openPhotoLightbox(this.src)">
+      <button type="button" class="portfolioDelBtn" onclick="removeBuilderPhoto(${idx})" title="O‘chirish">✕</button>
+    </div>
+  `).join("");
+}
+
+async function loadMyBuilderProfile() {
+  if (!currentUser) return;
+  try {
+    const data = await requestJson("/api/builders/me");
+    if (!data?.builder) return;
+    myBuilderProfile = data.builder;
+    if (byId("builderCompany")) byId("builderCompany").value = myBuilderProfile.companyName || currentUser.name || "";
+    if (byId("builderSpecialty")) byId("builderSpecialty").value = myBuilderProfile.specialty || "karobka";
+    if (byId("builderCity")) byId("builderCity").value = myBuilderProfile.city || currentUser.city || "Toshkent";
+    if (byId("builderExp")) byId("builderExp").value = myBuilderProfile.experienceYears || 2;
+    if (byId("builderTeamSize")) byId("builderTeamSize").value = myBuilderProfile.teamSize || 5;
+    if (byId("builderBio")) byId("builderBio").value = myBuilderProfile.bio || "";
+    builderDraftPhotos = Array.isArray(myBuilderProfile.portfolioPhotos) ? myBuilderProfile.portfolioPhotos.slice(0, 4) : [];
+    renderBuilderPhotoGrid();
+
+    const badge = byId("builderVerifyBadge");
+    const info = builderStatusLabel(myBuilderProfile.verificationStatus);
+    if (badge) {
+      badge.className = `status ${info.cls}`;
+      badge.textContent = info.text;
+    }
+    const noteBox = byId("builderOperatorNoteBox");
+    if (noteBox) {
+      if (myBuilderProfile.operatorNotes) {
+        noteBox.textContent = `Operator izohi: ${myBuilderProfile.operatorNotes}`;
+        noteBox.classList.remove("hidden");
+      } else {
+        noteBox.classList.add("hidden");
+      }
+    }
+  } catch (_e) {}
+}
+
+async function saveBuilderProfile() {
+  if (!requireRegisteredUser("Brigada profilini saqlash uchun tizimga kiring.", "provider")) return;
+  const companyName = inputValue("builderCompany").trim();
+  if (!companyName) {
+    showToast("Brigada yoki prorab nomini kiriting.", false);
+    return;
+  }
+  const btn = setButtonBusy("saveBuilderBtn", "Saqlanmoqda...");
+  try {
+    const data = await requestJson("/api/builders/me", {
+      method: "PUT",
+      body: JSON.stringify({
+        companyName,
+        specialty: inputValue("builderSpecialty", "karobka"),
+        city: inputValue("builderCity", "Toshkent"),
+        experienceYears: inputNumber("builderExp", 2),
+        teamSize: inputNumber("builderTeamSize", 4),
+        bio: inputValue("builderBio").trim(),
+        portfolioPhotos: builderDraftPhotos
+      })
+    });
+    if (data.error) {
+      showToast(data.error, false);
+      return;
+    }
+    showToast(data.message || "Quruvchi profili saqlandi!");
+    await loadMyBuilderProfile();
+    loadVerifiedBuilders();
+  } catch (_e) {
+    showToast("Profilni saqlashda xatolik.", false);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "✅ Profil va rasmlarni yuborish (Operator tekshiruvi)";
+    }
+  }
+}
+
+async function loadVerifiedBuilders() {
+  try {
+    const response = await fetch("/api/builders", {
+      headers: authHeaders(),
+      credentials: "same-origin"
+    });
+    const data = await response.json();
+    verifiedBuilders = data.builders || [];
+    renderVerifiedBuilders();
+  } catch (_e) {
+    renderVerifiedBuilders();
+  }
+}
+
+function renderVerifiedBuilders() {
+  const box = byId("verifiedBuildersGrid");
+  if (!box) return;
+  const q = inputValue("listingSearch").trim().toLowerCase();
+  const city = inputValue("listingCityFilter", "all");
+  const spec = inputValue("builderSpecFilter", "all");
+
+  const items = verifiedBuilders.filter(b => {
+    const hay = `${b.companyName} ${b.ownerName} ${b.specialtyLabel} ${b.city} ${b.bio}`.toLowerCase();
+    return (!q || hay.includes(q)) &&
+      (city === "all" || b.city === city) &&
+      (spec === "all" || b.specialty === spec);
+  });
+
+  if (!items.length) {
+    box.innerHTML = "<p>Hozircha bu filter bo‘yicha operator tasdiqlagan brigada topilmadi.</p>";
+    return;
+  }
+
+  box.innerHTML = items.map(b => {
+    const locked = !currentUser || b.phoneLocked;
+    return `
+      <div class="itemCard">
+        <span class="status ok">Tasdiqlangan Brigada ✓</span>
+        <h3>${escapeHtml(b.companyName || b.ownerName)}</h3>
+        <p>${escapeHtml(b.specialtyLabel)} · ${escapeHtml(b.city)}</p>
+        <p><b>Tajriba:</b> ${b.experienceYears} yil · <b>Jamoa:</b> ${b.teamSize} kishi</p>
+        ${b.bio ? `<p>${escapeHtml(b.bio)}</p>` : ""}
+        ${renderThumbStrip(b.portfolioPhotos)}
+        <p><b>Telefon:</b> ${locked ? "+998 •• ••• •• ••" : escapeHtml(b.phone || "-")}</p>
+        ${locked ? `<button type="button" class="unlockPhoneBtn" onclick="requireRegisteredUser('Brigada telefon raqamini olish uchun ro‘yxatdan o‘ting.', 'marketplace-all')">🔓 Raqamni olish</button>` : ""}
+      </div>
+    `;
+  }).join("");
+}
+
+function openTenderFromPlan() {
+  if (!requireRegisteredUser("Brigadalardan narx taklifi (Tender) olish uchun ro‘yxatdan o‘ting.", "tenders")) return;
+  if (currentPlan?.project) {
+    const p = currentPlan.project;
+    const totalArea = Math.round(Number(p.area || 150) * Number(p.floors || 1));
+    if (byId("tenderTitleInput")) {
+      byId("tenderTitleInput").value = `${totalArea} m² ${p.floors || 1} qavatli ${p.style || "Modern"} uy`;
+    }
+    if (byId("tenderCityInput")) byId("tenderCityInput").value = p.city || currentUser?.city || "Toshkent";
+    if (byId("tenderAreaInput")) byId("tenderAreaInput").value = String(totalArea);
+    if (byId("tenderFloorsInput")) byId("tenderFloorsInput").value = String(p.floors || 2);
+    if (byId("tenderBudgetInput")) byId("tenderBudgetInput").value = String(Math.round(currentPlan.costs?.totalCost || 400000000));
+  }
+  openPage("tenders");
+}
+
+async function submitTenderFromForm() {
+  if (!requireRegisteredUser("Zakaz joylash uchun ro‘yxatdan o‘ting.", "tenders")) return;
+  const title = inputValue("tenderTitleInput").trim();
+  const scope = inputValue("tenderScopeInput", "karobka");
+  const city = inputValue("tenderCityInput", currentUser?.city || "Toshkent");
+  const area = inputNumber("tenderAreaInput", 150);
+  const floors = inputNumber("tenderFloorsInput", 2);
+  const budgetEst = inputNumber("tenderBudgetInput", 0);
+
+  if (!title) {
+    showToast("Zakaz nomini kiriting.", false);
+    return;
+  }
+
+  const btn = setButtonBusy("createTenderBtn", "Yuborilmoqda...");
+  try {
+    const data = await postJson("/api/tenders", {
+      title,
+      scope,
+      city,
+      area,
+      floors,
+      wallType: currentPlan?.project?.wallType || "brick",
+      budgetEst,
+      planSummary: currentPlan ? {
+        style: currentPlan.project?.style,
+        wallType: currentPlan.project?.wallType,
+        totalCost: currentPlan.costs?.totalCost
+      } : {}
+    });
+    if (data.error) {
+      showToast(data.error, false);
+      return;
+    }
+    showToast(data.message || "Zakaz e’lon qilindi!");
+    await loadTendersData();
+  } catch (_e) {
+    showToast("Zakaz yuborishda xatolik.", false);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "👷 Zakazni e’lon qilish (Brigadalarga yuborish)";
+    }
+  }
+}
+
+async function loadTendersData() {
+  const myBox = byId("myTendersList");
+  const builderBox = byId("openTendersForBuilder");
+  if (!currentUser) {
+    if (myBox) myBox.innerHTML = "<p>Zakaz yaratish va kelgan takliflarni ko‘rish uchun ro‘yxatdan o‘ting.</p>";
+    return;
+  }
+  try {
+    const data = await requestJson("/api/tenders");
+    if (data.error) return;
+    tendersState = data;
+    renderMyTenders();
+    renderOpenTendersForBuilder();
+  } catch (_e) {}
+}
+
+function renderMyTenders() {
+  const box = byId("myTendersList");
+  if (!box) return;
+  const list = tendersState.myTenders || [];
+  if (!list.length) {
+    box.innerHTML = "<p>Hali uy qurish zakazi bermagansiz. Chapdagi forma orqali yoki AI Smeta natijasidan zakaz yarating.</p>";
+    return;
+  }
+
+  box.innerHTML = list.map(t => {
+    const bids = t.bids || [];
+    const statusLabel = t.status === "open" ? "Ochiq (Taklif yig‘ilmoqda)" : (t.status === "in_progress" ? "Brigada tanlangan ✓" : "Bekor qilingan");
+    const statusCls = t.status === "in_progress" ? "ok" : (t.status === "open" ? "warn" : "bad");
+    return `
+      <div class="itemCard">
+        <span class="status ${statusCls}">${statusLabel} · ${bids.length}/${t.maxBids} taklif</span>
+        <h3>${escapeHtml(t.title)}</h3>
+        <p><b>Yo‘nalish:</b> ${escapeHtml(t.scopeLabel)} · <b>Shahar:</b> ${escapeHtml(t.city)}</p>
+        <p><b>Hajm:</b> ${t.area} m² (${t.floors} qavat) · <b>Smeta:</b> ${money(t.budgetEst)}</p>
+        ${t.status === "open" ? `<button type="button" class="ord danger" onclick="cancelTender('${escapeHtml(t.id)}')">Zakazni bekor qilish</button>` : ""}
+        <div class="tenderBidList">
+          ${bids.length ? bids.map(b => {
+            const br = b.builder || {};
+            const isAccepted = b.status === "accepted";
+            return `
+              <div class="tenderBidCard ${isAccepted ? "accepted" : ""}">
+                <b>${escapeHtml(br.companyName || "Brigada")}</b> · ${escapeHtml(br.city || t.city)} (${br.experienceYears || 1} yil, ${br.teamSize || 4} kishi)
+                <p><b>Taklif:</b> ${money(b.price)} · <b>Muddat:</b> ${b.durationDays} kun</p>
+                ${b.note ? `<p>${escapeHtml(b.note)}</p>` : ""}
+                ${renderThumbStrip(br.portfolioPhotos)}
+                ${isAccepted
+                  ? `<p><b>✅ Tanlangan! Telefon:</b> ${escapeHtml(br.phone || "-")}</p>`
+                  : (t.status === "open" ? `<button type="button" class="btn small" onclick="selectTenderBid('${escapeHtml(t.id)}','${escapeHtml(b.id)}')">✅ Shu brigadani tanlash</button>` : "")
+                }
+              </div>
+            `;
+          }).join("") : "<small>Hali brigadalardan taklif kelmagan. Tasdiqlangan brigadalarga xabar yuborilgan.</small>"}
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function renderOpenTendersForBuilder() {
+  const box = byId("openTendersForBuilder");
+  if (!box) return;
+  const list = tendersState.openTenders || [];
+  const isVerified = tendersState.myBuilderStatus === "verified" || currentUser?.isAdmin;
+
+  if (!list.length) {
+    box.innerHTML = "<p>Hozircha ochiq uy qurish zakazlari yo‘q.</p>";
+    return;
+  }
+
+  box.innerHTML = list.map(t => {
+    const myBid = t.myBid;
+    const isAccepted = myBid?.status === "accepted";
+    return `
+      <div class="itemCard">
+        <span class="status ${isAccepted ? "ok" : "warn"}">${escapeHtml(t.scopeLabel)} · ${t.bidsCount}/${t.maxBids} taklif</span>
+        <h3>${escapeHtml(t.title)}</h3>
+        <p><b>Shahar:</b> ${escapeHtml(t.city)} · <b>Maydon:</b> ${t.area} m² (${t.floors} qavat)</p>
+        <p><b>Mijoz taxminiy byudjeti:</b> ${money(t.budgetEst)}</p>
+        <p><b>Mijoz telefoni:</b> ${isAccepted ? escapeHtml(t.contactPhone) : "+998 •• ••• •• •• (Mijoz sizni tanlagach ochiladi)"}</p>
+        ${myBid ? `
+          <div class="tenderBidCard ${isAccepted ? "accepted" : ""}">
+            <b>Sizning taklifingiz:</b> ${money(myBid.price)} · ${myBid.durationDays} kun (${escapeHtml(myBid.status)})
+          </div>
+        ` : (isVerified ? `
+          <div class="bidFormGrid">
+            <input id="bidPrice_${escapeHtml(t.id)}" type="number" min="100000" placeholder="Taklif narxi (so‘m)">
+            <input id="bidDays_${escapeHtml(t.id)}" type="number" min="1" max="730" placeholder="Muddat (kun)" value="60">
+          </div>
+          <input id="bidNote_${escapeHtml(t.id)}" placeholder="Tajriba, kafolat yoki izohingiz">
+          <button type="button" class="btn small mt" onclick="submitTenderBid('${escapeHtml(t.id)}')">📩 Taklif yuborish</button>
+        ` : `<p style="color:var(--orange);font-weight:700">⚠ Taklif yuborish uchun yuqoridagi Quruvchi profilingizni yuboring va operator tasdiqlashini kuting.</p>`)}
+      </div>
+    `;
+  }).join("");
+}
+
+async function submitTenderBid(tenderId) {
+  const price = Number(byId(`bidPrice_${tenderId}`)?.value || 0);
+  const durationDays = Number(byId(`bidDays_${tenderId}`)?.value || 45);
+  const note = String(byId(`bidNote_${tenderId}`)?.value || "").trim();
+  if (!price || price < 100000) {
+    showToast("To‘g‘ri taklif narxini kiriting.", false);
+    return;
+  }
+  const data = await postJson(`/api/tenders/${tenderId}/bids`, { price, durationDays, note });
+  if (data.error) {
+    showToast(data.error, false);
+    return;
+  }
+  showToast(data.message || "Taklifingiz yuborildi!");
+  await loadTendersData();
+}
+
+async function selectTenderBid(tenderId, bidId) {
+  if (!confirm("Ushbu brigadani tanlaysizmi? Tanlangach telefon raqamlaringiz ochiladi.")) return;
+  const data = await postJson(`/api/tenders/${tenderId}/bids/${bidId}/select`, {});
+  if (data.error) {
+    showToast(data.error, false);
+    return;
+  }
+  showToast(data.message || "Brigada tanlandi!");
+  await loadTendersData();
+}
+
+async function cancelTender(tenderId) {
+  if (!confirm("Zakazni bekor qilasizmi?")) return;
+  const data = await requestJson(`/api/tenders/${tenderId}/cancel`, { method: "PATCH" });
+  if (data.error) {
+    showToast(data.error, false);
+    return;
+  }
+  showToast("Zakaz bekor qilindi.");
+  await loadTendersData();
+}
+
+/* ===== IMORA Logova Admin Builder Sorting & Operator Calls ===== */
+async function loadAdminBuilders() {
+  if (!currentUser?.isAdmin) return;
+  const status = inputValue("adminBuilderStatusFilter", "all");
+  const sort = inputValue("adminBuilderSort", "newest");
+  const q = inputValue("adminBuilderSearch").trim();
+  try {
+    const data = await requestJson(`/api/admin/builders?status=${encodeURIComponent(status)}&sort=${encodeURIComponent(sort)}&q=${encodeURIComponent(q)}`);
+    if (data.error) return;
+    adminBuilders = data.builders || [];
+    const c = data.counts || {};
+    const countsBox = byId("admBuilderCounts");
+    if (countsBox) {
+      countsBox.innerHTML = `
+        <span class="countChip">Jami: ${c.total || 0}</span>
+        <span class="countChip">🟡 Kutilmoqda: ${c.pending || 0}</span>
+        <span class="countChip">🔵 Qo‘ng‘iroq qilindi: ${c.called || 0}</span>
+        <span class="countChip">🟢 Tasdiqlangan: ${c.verified || 0}</span>
+        <span class="countChip">🔴 Rad etilgan: ${c.rejected || 0}</span>
+      `;
+    }
+    renderAdminBuilders();
+  } catch (_e) {}
+}
+
+function renderAdminBuilders() {
+  const box = byId("adminBuildersList");
+  if (!box) return;
+  if (!adminBuilders.length) {
+    box.innerHTML = "<p>Bu filter bo‘yicha quruvchi/brigadalar topilmadi.</p>";
+    return;
+  }
+
+  box.innerHTML = adminBuilders.map(b => {
+    const info = builderStatusLabel(b.verificationStatus);
+    return `
+      <div class="itemCard">
+        <span class="status ${info.cls}">${info.text}</span>
+        <h3>${escapeHtml(b.companyName || b.ownerName)}</h3>
+        <p><b>Egasi:</b> ${escapeHtml(b.ownerName)} ${b.telegramUsername ? `(@${escapeHtml(b.telegramUsername)})` : ""}</p>
+        <p><b>Qo‘ng‘iroq uchun Tel:</b> <a href="tel:${escapeHtml(b.phone)}">${escapeHtml(b.phone || "-")}</a></p>
+        <p><b>Yo‘nalish:</b> ${escapeHtml(b.specialtyLabel)} · <b>Shahar:</b> ${escapeHtml(b.city)}</p>
+        <p><b>Tajriba:</b> ${b.experienceYears} yil · <b>Jamoa:</b> ${b.teamSize} kishi</p>
+        ${b.bio ? `<p>${escapeHtml(b.bio)}</p>` : ""}
+        ${renderThumbStrip(b.portfolioPhotos)}
+        <textarea id="opNote_${escapeHtml(b.id)}" placeholder="Operator qo‘ng‘iroq natijasi / izoh...">${escapeHtml(b.operatorNotes || "")}</textarea>
+        <div class="adminActionRow">
+          <button type="button" class="ord" onclick="updateAdminBuilder('${escapeHtml(b.id)}','called')">📞 Qo‘ng‘iroq qilindi</button>
+          <button type="button" class="ord" onclick="updateAdminBuilder('${escapeHtml(b.id)}','verified')">✅ Tasdiqlash</button>
+          <button type="button" class="ord danger" onclick="updateAdminBuilder('${escapeHtml(b.id)}','rejected')">⛔ Rad etish</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+async function updateAdminBuilder(builderId, nextStatus) {
+  const operatorNotes = String(byId(`opNote_${builderId}`)?.value || "").trim();
+  const data = await requestJson(`/api/admin/builders/${builderId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ verificationStatus: nextStatus, operatorNotes })
+  });
+  if (data.error) {
+    showToast(data.error, false);
+    return;
+  }
+  showToast(`Quruvchi holati "${nextStatus}" ga yangilandi!`);
+  await loadAdminBuilders();
+  loadVerifiedBuilders();
 }

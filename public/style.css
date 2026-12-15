@@ -2484,3 +2484,152 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
 @media (max-width: 720px) {
   .guestTrialBanner { flex-direction: column; align-items: flex-start; }
 }
+
+/* ===== Builders, Portfolio Photos, Tenders & Logova Sorting ===== */
+.adminTabsFive {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+@media (max-width: 980px) {
+  .adminTabsFive { grid-template-columns: repeat(2, 1fr); }
+}
+
+.builderSectionHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.builderSectionHead h3 {
+  margin: 6px 0 4px;
+}
+
+.builderSectionHead p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.portfolioGrid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.portfolioThumb {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  aspect-ratio: 4 / 3;
+}
+
+.portfolioThumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.portfolioDelBtn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(17, 24, 43, 0.85);
+  color: #FFFFFF;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.thumbStrip {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+
+.thumbImg {
+  width: 68px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--line-gold);
+  cursor: pointer;
+  transition: transform 0.16s ease;
+}
+
+.thumbImg:hover {
+  transform: scale(1.06);
+}
+
+.admBuilderCounts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.countChip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.tenderBidList {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.tenderBidCard {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.tenderBidCard.accepted {
+  background: #ECFBF4;
+  border-color: #149A64;
+}
+
+.bidFormGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.photoLightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(11, 17, 32, 0.84);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.photoLightbox img {
+  max-width: min(92vw, 900px);
+  max-height: 86vh;
+  border-radius: 18px;
+  border: 2px solid var(--champagne);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
+}
