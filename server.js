@@ -7,7 +7,17 @@ import express from "express";
 import cors from "cors";
 import { constructionKnowledge } from "./data/constructionKnowledge.js";
 import { hasSupabase, hashToken, randomCode, requireSupabase, supabase } from "./lib/supabase.js";
-import { ensureBotUsername, getBotUsername, isTelegramConfigured, processUpdate, startTelegramBot } from "./lib/telegramBot.js";
+import {
+  ensureBotUsername,
+  generateSixDigitCode,
+  getBotUsername,
+  isAdminTelegramId,
+  isTelegramConfigured,
+  notifyAdminsNewListing,
+  notifyAdminsNewOrder,
+  processUpdate,
+  startTelegramBot
+} from "./lib/telegramBot.js";
 import { answerFollowupQuestion, generateAiAdvice, getAiConfig } from "./lib/aiAdvisor.js";
 
 const app = express();
@@ -66,6 +76,7 @@ function clearSessionCookie(req, res) {
 
 function serializeUser(row) {
   if (!row) return null;
+  const isAdmin = row.role === "admin" || isAdminTelegramId(row.telegram_id);
   return {
     id: row.id,
     telegramId: row.telegram_id,
@@ -73,7 +84,10 @@ function serializeUser(row) {
     name: row.name,
     phone: row.phone || "",
     city: row.city || "Toshkent",
-    role: row.role || "customer"
+    role: row.role || "customer",
+    isAdmin,
+    isBlocked: Boolean(row.is_blocked),
+    profileCompleted: Boolean(row.profile_completed)
   };
 }
 
@@ -138,7 +152,7 @@ async function attachAuth(req, _res, next) {
       .eq("id", session.user_id)
       .maybeSingle();
 
-    if (user) {
+    if (user && !user.is_blocked) {
       req.user = serializeUser(user);
       req.sessionId = session.id;
     }
@@ -155,6 +169,16 @@ function requireAuth(req, res, next) {
   next();
 }
 
+function requireAdmin(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({ error: "Avval Telegram orqali tizimga kiring." });
+  }
+  if (!req.user.isAdmin) {
+    return res.status(403).json({ error: "Bu bo‘lim faqat administratorlar uchun." });
+  }
+  next();
+}
+
 app.use(attachAuth);
 
 const suppliers = [
@@ -166,7 +190,7 @@ const suppliers = [
    stock:{cement:500, brick:23000, rebar:3, concrete:75, sand:65, gravel:60, roof:130, windows:28, excavator:1, mixer:1, truck:2, crane:0, tools:9}}
 ];
 
-const prices = {
+const defaultPrices = {
   cement: 68000,
   brick: 1850,
   gazoblock: 24000,
@@ -181,6 +205,21 @@ const prices = {
   engineering: 165000,
   finishing: 210000
 };
+
+async function getLivePrices() {
+  if (!hasSupabase()) return { ...defaultPrices };
+  try {
+    const { data } = await supabase
+      .from("imora_settings")
+      .select("value")
+      .eq("key", "material_prices")
+      .maybeSingle();
+    if (data?.value && typeof data.value === "object") {
+      return { ...defaultPrices, ...data.value };
+    }
+  } catch (_e) {}
+  return { ...defaultPrices };
+}
 const listings = [];
 const orders = [];   // material buyurtmalari
 const bookings = []; // usta / texnika band qilish
@@ -303,7 +342,8 @@ function parsePromptIntent(prompt){
   return { recommendedTier, tierLabel, notes };
 }
 
-function materialsCalc({area,floors,rooms,style,wallType,foundationType,roofType,seismicZone,city}){
+function materialsCalc({area,floors,rooms,style,wallType,foundationType,roofType,seismicZone,city,activePrices = defaultPrices}){
+  const prices = activePrices || defaultPrices;
   const totalArea = Number(area) * Number(floors);
   const coef = {Modern:1.06,Minimal:0.96,Classic:1.12,Milliy:1.14}[style] || 1;
   const wall = wallProfiles[wallType] || wallProfiles.brick;
@@ -564,7 +604,7 @@ app.post("/api/telegram/webhook", async (req, res) => {
   }
 });
 
-app.post("/api/auth/telegram/init", async (req, res) => {
+app.post("/api/auth/telegram/init", async (_req, res) => {
   try {
     const db = requireSupabase();
     if (!isTelegramConfigured()) {
@@ -580,31 +620,98 @@ app.post("/api/auth/telegram/init", async (req, res) => {
       throw err;
     }
 
-    const requestedName = cleanText(req.body.name, "");
-    const city = cleanText(req.body.city, "Toshkent");
-    const role = req.body.role === "provider" ? "provider" : "customer";
     const code = randomCode(16);
+    const shortCode = generateSixDigitCode();
     const expiresAt = new Date(Date.now() + AUTH_CODE_MINUTES * 60 * 1000).toISOString();
 
     const { error } = await db.from("telegram_auth_sessions").insert({
       code,
+      short_code: shortCode,
+      source: "web",
       status: "pending",
-      requested_name: requestedName,
-      city,
-      role,
       expires_at: expiresAt
     });
     if (error) throw error;
 
     res.status(201).json({
       code,
+      shortCode,
       botUsername,
-      deepLink: `https://t.me/${botUsername}?start=${code}`,
+      deepLink: `https://t.me/${botUsername}?start=${shortCode}`,
       expiresAt
     });
   } catch (e) {
     console.error(e);
     res.status(e.status || 500).json({ error: e.status ? e.message : "Telegram kirishni boshlashda xatolik" });
+  }
+});
+
+app.post("/api/auth/telegram/verify-code", async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const shortCode = cleanText(req.body?.shortCode, "").replace(/\D/g, "");
+    if (!/^\d{6}$/.test(shortCode)) {
+      return res.status(400).json({ error: "6 xonali kodni to‘g‘ri kiriting." });
+    }
+
+    const { data: rows, error } = await db
+      .from("telegram_auth_sessions")
+      .select("*")
+      .eq("short_code", shortCode)
+      .eq("status", "verified")
+      .order("created_at", { ascending: false })
+      .limit(1);
+
+    if (error) throw error;
+    const authRow = rows?.[0];
+    if (!authRow || !authRow.user_id) {
+      return res.status(404).json({ error: "Kod topilmadi yoki hali tasdiqlanmagan." });
+    }
+    if (new Date(authRow.expires_at).getTime() <= Date.now()) {
+      await db.from("telegram_auth_sessions").update({ status: "expired" }).eq("id", authRow.id);
+      return res.status(400).json({ error: "Kodning amal qilish muddati tugagan. Botda /login ni qayta bosing." });
+    }
+
+    const { data: claimed, error: claimErr } = await db
+      .from("telegram_auth_sessions")
+      .update({ status: "consumed" })
+      .eq("id", authRow.id)
+      .eq("status", "verified")
+      .select("*")
+      .maybeSingle();
+    if (claimErr) throw claimErr;
+    if (!claimed) {
+      return res.status(409).json({ error: "Bu kod allaqachon ishlatilgan." });
+    }
+
+    const { data: userRow, error: userErr } = await db
+      .from("users")
+      .select("*")
+      .eq("id", authRow.user_id)
+      .single();
+    if (userErr) throw userErr;
+    if (userRow.is_blocked) {
+      return res.status(403).json({ error: "Hisobingiz administrator tomonidan cheklangan." });
+    }
+
+    const rawToken = randomCode(32);
+    const tokenHash = hashToken(rawToken);
+    const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    const { error: sessionErr } = await db.from("user_sessions").insert({
+      user_id: userRow.id,
+      token_hash: tokenHash,
+      expires_at: expiresAt
+    });
+    if (sessionErr) throw sessionErr;
+
+    setSessionCookie(req, res, rawToken);
+    res.json({
+      token: rawToken,
+      user: serializeUser(userRow)
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Kod bilan kirishda xatolik" });
   }
 });
 
@@ -660,6 +767,9 @@ app.get("/api/auth/telegram/status", async (req, res) => {
         .eq("id", authRow.user_id)
         .single();
       if (userErr) throw userErr;
+      if (userRow.is_blocked) {
+        return res.status(403).json({ status: "blocked", error: "Hisobingiz administrator tomonidan cheklangan." });
+      }
 
       const rawToken = randomCode(32);
       const tokenHash = hashToken(rawToken);
@@ -700,6 +810,10 @@ app.put("/api/auth/profile", requireAuth, async (req, res) => {
     const name = cleanText(req.body.name, req.user.name);
     const phone = cleanText(req.body.phone, req.user.phone);
     const city = cleanText(req.body.city, req.user.city);
+    const requestedRole = cleanText(req.body.role, req.user.role);
+    const nextRole = req.user.isAdmin && req.user.role === "admin"
+      ? "admin"
+      : (requestedRole === "provider" ? "provider" : "customer");
 
     if (!name) {
       return res.status(400).json({ error: "Ism bo‘sh bo‘lishi mumkin emas." });
@@ -711,6 +825,8 @@ app.put("/api/auth/profile", requireAuth, async (req, res) => {
         name,
         phone,
         city,
+        role: nextRole,
+        profile_completed: true,
         updated_at: new Date().toISOString()
       })
       .eq("id", req.user.id)
@@ -854,7 +970,8 @@ app.post("/api/plan", async (req,res)=>{
     const project = normalizeProject(req.body);
     const {prompt,area,floors,rooms,budget,city,style,user,wallType,foundationType,roofType,seismicZone}=project;
     const region = cityCoef(city);
-    const materials=materialsCalc({area,floors,rooms,style,wallType,foundationType,roofType,seismicZone,city});
+    const activePrices = await getLivePrices();
+    const materials=materialsCalc({area,floors,rooms,style,wallType,foundationType,roofType,seismicZone,city,activePrices});
     const tools=toolsCalc({area:Number(area),floors:Number(floors)});
     const masters=mastersCalc({area:Number(area),floors:Number(floors),wallType,roofType,city});
     const suppliersMatched=matchSuppliers(materials,tools,city);
@@ -929,6 +1046,7 @@ app.post("/api/order", async (req,res)=>{
         .single();
       if (error) throw error;
       const order = serializeOrder(created);
+      notifyAdminsNewOrder(created).catch(() => {});
       return res.status(201).json({ order, message: `Buyurtma qabul qilindi. Sotuvchi tez orada bog‘lanadi (${order.supplier || "sotuvchi"}).` });
     }
 
@@ -1041,6 +1159,7 @@ app.get("/api/listings", async (_req,res)=>{
       const { data, error } = await supabase
         .from("listings")
         .select("*")
+        .neq("status", "Rejected")
         .order("created_at", { ascending: false });
       if (error) throw error;
       return res.json({ listings: (data || []).map(serializeListing) });
@@ -1093,6 +1212,7 @@ app.post("/api/listings", async (req,res)=>{
         .select("*")
         .single();
       if (error) throw error;
+      notifyAdminsNewListing(data).catch(() => {});
       return res.status(201).json({ listing: serializeListing(data) });
     }
 
@@ -1255,6 +1375,201 @@ app.delete("/api/listings/:id", async (req,res)=>{
     listings.splice(index, 1);
     res.json({ok:true});
   }catch(e){console.error(e);res.status(e.status || 500).json({error:e.status ? e.message : "E’lon o‘chirishda xatolik"})}
+});
+
+app.get("/api/admin/overview", requireAdmin, async (_req, res) => {
+  try {
+    const db = requireSupabase();
+    const [usersRes, listingsRes, ordersRes, bookingsRes, projectsRes] = await Promise.all([
+      db.from("users").select("id, role, is_blocked"),
+      db.from("listings").select("id, status, type"),
+      db.from("orders").select("id, price, status"),
+      db.from("bookings").select("id, total, status"),
+      db.from("projects").select("id", { count: "exact", head: true })
+    ]);
+
+    const allUsers = usersRes.data || [];
+    const allListings = listingsRes.data || [];
+    const allOrders = ordersRes.data || [];
+    const allBookings = bookingsRes.data || [];
+    const ordersVolume = allOrders.reduce((s, o) => s + (Number(o.price) || 0), 0);
+
+    res.json({
+      stats: {
+        usersTotal: allUsers.length,
+        customersCount: allUsers.filter(u => u.role === "customer").length,
+        providersCount: allUsers.filter(u => u.role === "provider").length,
+        listingsTotal: allListings.length,
+        listingsModeration: allListings.filter(l => l.status === "Moderation").length,
+        listingsPublished: allListings.filter(l => l.status === "Published").length,
+        listingsRejected: allListings.filter(l => l.status === "Rejected").length,
+        ordersTotal: allOrders.length,
+        bookingsTotal: allBookings.length,
+        projectsTotal: projectsRes.count || 0,
+        ordersVolume
+      }
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Admin statistikada xatolik" });
+  }
+});
+
+app.get("/api/admin/listings", requireAdmin, async (_req, res) => {
+  try {
+    const db = requireSupabase();
+    const { data, error } = await db
+      .from("listings")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (error) throw error;
+    res.json({ listings: (data || []).map(serializeListing) });
+  } catch (e) {
+    res.status(500).json({ error: "E’lonlarni yuklashda xatolik" });
+  }
+});
+
+app.patch("/api/admin/listings/:id/status", requireAdmin, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const listingId = Number(req.params.id);
+    const status = cleanText(req.body?.status, "");
+    if (!["Moderation", "Published", "Rejected"].includes(status)) {
+      return res.status(400).json({ error: "Noto‘g‘ri status" });
+    }
+    const { data, error } = await db
+      .from("listings")
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq("id", listingId)
+      .select("*")
+      .single();
+    if (error) throw error;
+    res.json({ listing: serializeListing(data) });
+  } catch (e) {
+    res.status(500).json({ error: "Statusni yangilashda xatolik" });
+  }
+});
+
+app.delete("/api/admin/listings/:id", requireAdmin, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const listingId = Number(req.params.id);
+    const { error } = await db.from("listings").delete().eq("id", listingId);
+    if (error) throw error;
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: "E’lonni o‘chirishda xatolik" });
+  }
+});
+
+app.get("/api/admin/users", requireAdmin, async (_req, res) => {
+  try {
+    const db = requireSupabase();
+    const { data, error } = await db
+      .from("users")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (error) throw error;
+    res.json({ users: (data || []).map(serializeUser) });
+  } catch (e) {
+    res.status(500).json({ error: "Foydalanuvchilarni yuklashda xatolik" });
+  }
+});
+
+app.patch("/api/admin/users/:id", requireAdmin, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const userId = Number(req.params.id);
+    const patch = { updated_at: new Date().toISOString() };
+    if (req.body?.role && ["customer", "provider", "admin"].includes(req.body.role)) {
+      patch.role = req.body.role;
+    }
+    if (typeof req.body?.isBlocked === "boolean") {
+      patch.is_blocked = req.body.isBlocked;
+    }
+    if (req.body?.city) {
+      patch.city = cleanText(req.body.city, "Toshkent");
+    }
+    const { data, error } = await db
+      .from("users")
+      .update(patch)
+      .eq("id", userId)
+      .select("*")
+      .single();
+    if (error) throw error;
+    res.json({ user: serializeUser(data) });
+  } catch (e) {
+    res.status(500).json({ error: "Foydalanuvchini yangilashda xatolik" });
+  }
+});
+
+app.get("/api/admin/orders", requireAdmin, async (_req, res) => {
+  try {
+    const db = requireSupabase();
+    const [ordersRes, bookingsRes] = await Promise.all([
+      db.from("orders").select("*").order("created_at", { ascending: false }).limit(150),
+      db.from("bookings").select("*").order("created_at", { ascending: false }).limit(150)
+    ]);
+    if (ordersRes.error) throw ordersRes.error;
+    if (bookingsRes.error) throw bookingsRes.error;
+    res.json({
+      orders: (ordersRes.data || []).map(row => ({ ...serializeOrder(row), dbId: row.id })),
+      bookings: bookingsRes.data || []
+    });
+  } catch (e) {
+    res.status(500).json({ error: "Buyurtmalarni yuklashda xatolik" });
+  }
+});
+
+app.patch("/api/admin/orders/:id", requireAdmin, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const orderId = Number(req.params.id);
+    const status = cleanText(req.body?.status, "");
+    if (!status) return res.status(400).json({ error: "Status kerak" });
+    const { data, error } = await db
+      .from("orders")
+      .update({ status })
+      .eq("id", orderId)
+      .select("*")
+      .single();
+    if (error) throw error;
+    res.json({ order: { ...serializeOrder(data), dbId: data.id } });
+  } catch (e) {
+    res.status(500).json({ error: "Buyurtma statusini yangilashda xatolik" });
+  }
+});
+
+app.get("/api/admin/prices", requireAdmin, async (_req, res) => {
+  const active = await getLivePrices();
+  res.json({ prices: active, defaults: defaultPrices });
+});
+
+app.put("/api/admin/prices", requireAdmin, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const incoming = req.body?.prices;
+    if (!incoming || typeof incoming !== "object") {
+      return res.status(400).json({ error: "Narxlar obyekti kerak" });
+    }
+    const sanitized = { ...(await getLivePrices()) };
+    for (const key of Object.keys(defaultPrices)) {
+      if (incoming[key] !== undefined) {
+        sanitized[key] = asPositiveNumber(incoming[key], key, 0, 1000000000);
+      }
+    }
+    const { error } = await db.from("imora_settings").upsert({
+      key: "material_prices",
+      value: sanitized,
+      updated_at: new Date().toISOString()
+    });
+    if (error) throw error;
+    res.json({ prices: sanitized });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Narxlarni saqlashda xatolik" });
+  }
 });
 
 if (!process.env.VERCEL) {

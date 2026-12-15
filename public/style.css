@@ -2036,3 +2036,112 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
 @media (max-width: 650px) {
   .aiAskBox { flex-direction: column; align-items: stretch; }
 }
+
+/* ===== Hybrid Auth & Admin Panel ===== */
+.authDivider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.authDivider::before,
+.authDivider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.codeLoginRow {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.codeLoginRow input {
+  flex: 1;
+  text-align: center;
+  letter-spacing: 0.14em;
+  font-weight: 800;
+}
+
+.tgCodeBadge {
+  margin: 10px auto 14px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: #FFFFFF;
+  border: 1px dashed var(--orange);
+  color: var(--navy);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  width: fit-content;
+}
+
+.adminPill {
+  background: var(--navy);
+  color: var(--champagne);
+  border-color: var(--line-gold);
+}
+
+.adminSideLink {
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  color: var(--orange);
+}
+
+.adminTabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  padding: 6px;
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  margin-bottom: 18px;
+}
+
+.aTab {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 13px;
+  font-family: inherit;
+  padding: 11px 10px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.aTab.active {
+  background: var(--navy);
+  color: #FFFFFF;
+}
+
+.aTabPanel.hidden { display: none; }
+
+.adminActionRow {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.miniSelectInline {
+  width: auto;
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  box-shadow: none;
+}
+
+@media (max-width: 900px) {
+  .adminTabs { grid-template-columns: repeat(2, 1fr); }
+}

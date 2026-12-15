@@ -22,7 +22,8 @@ function authHeaders(extra = {}) {
 
 const ROLE_HOME = {
   customer: "customer-home",
-  provider: "provider-home"
+  provider: "provider-home",
+  admin: "admin"
 };
 
 const ROLE_PAGES = {
@@ -40,7 +41,24 @@ const ROLE_PAGES = {
     "ai3d",
     "result"
   ]),
-  provider: new Set(["provider-home", "provider"])
+  provider: new Set(["provider-home", "provider", "market"]),
+  admin: new Set([
+    "admin",
+    "customer-home",
+    "projects",
+    "marketplace-all",
+    "ready-projects",
+    "messages",
+    "favorites",
+    "settings",
+    "planner",
+    "market",
+    "equipment",
+    "ai3d",
+    "result",
+    "provider-home",
+    "provider"
+  ])
 };
 
 function byId(id) {
@@ -59,7 +77,6 @@ function showLogin(event) {
   const registerPage = byId("registerPage");
   registerPage?.classList.remove("hidden");
   registerPage?.scrollIntoView({ behavior: "smooth", block: "start" });
-  byId("regName")?.focus({ preventScroll: true });
 }
 
 function backToLanding() {
@@ -88,9 +105,74 @@ function cancelTelegramAuth() {
   }
   showAuthError("");
   byId("tgStepWait")?.classList.add("hidden");
+  byId("tgStepOnboarding")?.classList.add("hidden");
   byId("tgStepForm")?.classList.remove("hidden");
   const startBtn = byId("tgStartBtn");
   if (startBtn) startBtn.disabled = false;
+  const codeBtn = byId("tgCodeVerifyBtn");
+  if (codeBtn) codeBtn.disabled = false;
+}
+
+async function handleAuthenticatedUser(user, token) {
+  if (token) {
+    authToken = token;
+    localStorage.setItem(STORAGE_TOKEN_KEY, authToken);
+  }
+  currentUser = user;
+  localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+
+  if (!currentUser.profileCompleted && !currentUser.isAdmin) {
+    byId("landingPage")?.classList.add("hidden");
+    byId("registerPage")?.classList.remove("hidden");
+    byId("tgStepForm")?.classList.add("hidden");
+    byId("tgStepWait")?.classList.add("hidden");
+    byId("tgStepOnboarding")?.classList.remove("hidden");
+    if (byId("onboardName")) byId("onboardName").value = currentUser.name || "";
+    if (byId("onboardPhone")) byId("onboardPhone").value = currentUser.phone || "";
+    if (byId("onboardCity")) byId("onboardCity").value = currentUser.city || "Toshkent";
+    if (byId("onboardRole")) byId("onboardRole").value = currentUser.role === "provider" ? "provider" : "customer";
+    return;
+  }
+
+  await enterApp();
+  showToast(`Xush kelibsiz, ${currentUser.name}!`);
+}
+
+async function completeOnboarding() {
+  showAuthError("");
+  const btn = byId("onboardSaveBtn");
+  const name = inputValue("onboardName").trim();
+  const phone = inputValue("onboardPhone").trim();
+  const city = inputValue("onboardCity", "Toshkent");
+  const role = inputValue("onboardRole", "customer");
+
+  if (!name) {
+    showAuthError("Ismingizni kiriting.");
+    return;
+  }
+  if (btn) btn.disabled = true;
+
+  try {
+    const data = await requestJson("/api/auth/profile", {
+      method: "PUT",
+      body: JSON.stringify({ name, phone, city, role })
+    });
+    if (data.error) {
+      showAuthError(data.error);
+      if (btn) btn.disabled = false;
+      return;
+    }
+    if (data.user) {
+      currentUser = data.user;
+      localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+    }
+    await enterApp();
+    showToast(`Xush kelibsiz, ${currentUser.name}!`);
+  } catch (_e) {
+    showAuthError("Profilni saqlashda xatolik.");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 async function startTelegramAuth() {
@@ -103,11 +185,7 @@ async function startTelegramAuth() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify({
-        name: inputValue("regName").trim(),
-        city: inputValue("regCity", "Toshkent"),
-        role: inputValue("regRole", "customer")
-      })
+      body: JSON.stringify({})
     });
     const data = await response.json();
 
@@ -122,15 +200,46 @@ async function startTelegramAuth() {
       linkBtn.href = data.deepLink;
       linkBtn.textContent = `@${data.botUsername} orqali ochish →`;
     }
-    setText("tgPollStatus", "Telegramda Start bosilishi kutilmoqda...");
+    setText("tgWaitShortCode", data.shortCode || "------");
+    setText("tgPollStatus", "Telegramda tasdiqlash kutilmoqda...");
     byId("tgStepForm")?.classList.add("hidden");
     byId("tgStepWait")?.classList.remove("hidden");
 
     if (telegramPollTimer) clearInterval(telegramPollTimer);
     telegramPollTimer = setInterval(() => pollTelegramStatus(data.code), 2000);
-  } catch (error) {
-    showAuthError("Server bilan bog‘lanib bo‘lmadi. Server ishlayotganini tekshiring.");
+  } catch (_error) {
+    showAuthError("Server bilan bog‘lanib bo‘lmadi.");
     if (startBtn) startBtn.disabled = false;
+  }
+}
+
+async function verifyBotCode() {
+  showAuthError("");
+  const code = inputValue("tgLoginCodeInput").replace(/\D/g, "");
+  if (!/^\d{6}$/.test(code)) {
+    showAuthError("Botdan olingan 6 xonali kodni kiriting.");
+    return;
+  }
+  const btn = byId("tgCodeVerifyBtn");
+  if (btn) btn.disabled = true;
+
+  try {
+    const response = await fetch("/api/auth/telegram/verify-code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ shortCode: code })
+    });
+    const data = await response.json();
+    if (!response.ok || data.error) {
+      showAuthError(data.error || "Kod noto‘g‘ri yoki eskirgan.");
+      return;
+    }
+    await handleAuthenticatedUser(data.user, data.token);
+  } catch (_e) {
+    showAuthError("Kod tekshirishda xatolik.");
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -141,15 +250,18 @@ async function pollTelegramStatus(code) {
     });
     const data = await response.json();
 
+    if (data.status === "blocked") {
+      clearInterval(telegramPollTimer);
+      telegramPollTimer = null;
+      cancelTelegramAuth();
+      showAuthError(data.error || "Hisobingiz administrator tomonidan cheklangan.");
+      return;
+    }
+
     if (data.status === "verified" && data.user) {
       clearInterval(telegramPollTimer);
       telegramPollTimer = null;
-      authToken = data.token || "";
-      currentUser = data.user;
-      if (authToken) localStorage.setItem(STORAGE_TOKEN_KEY, authToken);
-      localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
-      await enterApp();
-      showToast(`Xush kelibsiz, ${currentUser.name}!`);
+      await handleAuthenticatedUser(data.user, data.token || "");
       return;
     }
 
@@ -182,7 +294,8 @@ function compactMillion(value) {
 function currentUserLabel() {
   if (!currentUser) return "";
   const handle = currentUser.telegramUsername ? `@${currentUser.telegramUsername}` : currentUser.phone || "";
-  return [currentUser.name, handle, currentUser.city, currentUser.role === "provider" ? "E’lon beruvchi" : "Uy quruvchi"]
+  const roleLabel = currentUser.isAdmin ? "Admin" : (currentUser.role === "provider" ? "E’lon beruvchi" : "Uy quruvchi");
+  return [currentUser.name, handle, currentUser.city, roleLabel]
     .filter(Boolean)
     .join(" · ");
 }
@@ -240,8 +353,12 @@ async function enterApp() {
   byId("registerPage")?.classList.add("hidden");
   byId("app")?.classList.remove("hidden");
   setText("userMini", currentUserLabel());
-  byId("customerSidebar")?.classList.toggle("hidden", currentUser.role === "provider");
-  document.querySelector(".appLayout")?.classList.toggle("providerMode", currentUser.role === "provider");
+  byId("adminNavBtn")?.classList.toggle("hidden", !currentUser.isAdmin);
+  byId("adminSideBtn")?.classList.toggle("hidden", !currentUser.isAdmin);
+
+  const isProviderOnly = currentUser.role === "provider" && !currentUser.isAdmin;
+  byId("customerSidebar")?.classList.toggle("hidden", isProviderOnly);
+  document.querySelector(".appLayout")?.classList.toggle("providerMode", isProviderOnly);
   fillSettingsForm();
 
   setRoleMode(currentUser.role || "customer");
@@ -262,9 +379,7 @@ async function init() {
     if (response.ok) {
       const data = await response.json();
       if (data.user) {
-        currentUser = data.user;
-        localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
-        await enterApp();
+        await handleAuthenticatedUser(data.user, "");
         return;
       }
     }
@@ -306,6 +421,7 @@ function openPage(name) {
   if (name === "marketplace-all") renderListings();
   if (name === "favorites") renderFavorites();
   if (name === "settings") fillSettingsForm();
+  if (name === "admin") loadAdminAll();
 
   if (typeof window.onPageOpen === "function") {
     window.onPageOpen(name);
@@ -313,12 +429,17 @@ function openPage(name) {
 }
 
 function openHome() {
+  if (currentUser?.isAdmin) {
+    openPage("admin");
+    return;
+  }
   const role = currentUser?.role || "customer";
   openPage(ROLE_HOME[role] || ROLE_HOME.customer);
 }
 
 function canOpenPage(name) {
   if (!currentUser) return name === "customer-home";
+  if (currentUser.isAdmin) return ROLE_PAGES.admin.has(name);
   const role = currentUser.role || "customer";
   return ROLE_PAGES[role]?.has(name);
 }
@@ -1073,6 +1194,7 @@ function listingCard(item, editable = false) {
   const canOrder = !editable && currentUser?.role !== "provider";
   const safeId = escapeHtml(item.id);
   const status = item.status || "Published";
+  const statusTextLabel = status === "Published" ? "Tasdiqlangan ✓" : (status === "Moderation" ? "Moderatsiyada" : status);
   const liked = isFavoriteListing(item.id);
   return `
     <div class="itemCard">
@@ -1083,7 +1205,7 @@ function listingCard(item, editable = false) {
       <p><b>Narx:</b> ${Number(item.price).toLocaleString("uz-UZ")} so‘m / ${escapeHtml(item.unit)}</p>
       <p><b>Ombor:</b> ${Number(item.stock).toLocaleString("uz-UZ")}</p>
       <p><b>Telefon:</b> ${escapeHtml(item.phone)}</p>
-      <span class="status ${status === "Moderation" ? "warn" : "ok"}">${escapeHtml(status)}</span>
+      <span class="status ${status === "Moderation" ? "warn" : "ok"}">${escapeHtml(statusTextLabel)}</span>
       ${editable ? `
         <div class="listingActions">
           <button class="ord" onclick="editListing('${safeId}')">Edit</button>
@@ -1386,3 +1508,234 @@ async function saveSettings() {
 }
 
 init();
+
+/* ===== Admin Panel Logic ===== */
+let adminState = { listings: [], users: [], orders: [], bookings: [], prices: {} };
+
+function openAdminPanel() {
+  if (!currentUser?.isAdmin) {
+    showToast("Bu bo‘lim faqat administratorlar uchun.", false);
+    return;
+  }
+  openPage("admin");
+}
+
+function switchAdminTab(tab) {
+  document.querySelectorAll(".aTab").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.atab === tab);
+  });
+  document.querySelectorAll(".aTabPanel").forEach(panel => {
+    panel.classList.toggle("hidden", panel.id !== `atab-${tab}`);
+  });
+}
+
+async function loadAdminAll() {
+  if (!currentUser?.isAdmin) return;
+  try {
+    const [ov, lst, usr, ord, pr] = await Promise.all([
+      requestJson("/api/admin/overview"),
+      requestJson("/api/admin/listings"),
+      requestJson("/api/admin/users"),
+      requestJson("/api/admin/orders"),
+      requestJson("/api/admin/prices")
+    ]);
+
+    if (ov.stats) {
+      setText("admStatUsers", `${ov.stats.usersTotal} (${ov.stats.providersCount} ta usta/sotuvchi)`);
+      setText("admStatListings", `${ov.stats.listingsTotal} (${ov.stats.listingsModeration} / ${ov.stats.listingsPublished})`);
+      setText("admStatOrders", `${ov.stats.ordersTotal} / ${ov.stats.bookingsTotal}`);
+      setText("admStatProjects", `${ov.stats.projectsTotal}`);
+    }
+    adminState.listings = lst.listings || [];
+    adminState.users = usr.users || [];
+    adminState.orders = ord.orders || [];
+    adminState.bookings = ord.bookings || [];
+    adminState.prices = pr.prices || {};
+
+    renderAdminListings();
+    renderAdminOrders();
+    renderAdminUsers();
+    renderAdminPrices();
+  } catch (_e) {
+    showToast("Admin ma’lumotlarini yuklashda xatolik.", false);
+  }
+}
+
+function renderAdminListings() {
+  const box = byId("adminListingsList");
+  if (!box) return;
+  const q = inputValue("adminListingSearch").trim().toLowerCase();
+  const st = inputValue("adminListingStatusFilter", "all");
+
+  const items = adminState.listings.filter(item => {
+    const hay = `${item.title} ${item.business} ${item.city} ${item.phone}`.toLowerCase();
+    return (!q || hay.includes(q)) && (st === "all" || item.status === st);
+  });
+
+  if (!items.length) {
+    box.innerHTML = "<p>Mos e’lonlar topilmadi.</p>";
+    return;
+  }
+
+  box.innerHTML = items.map(item => {
+    const badgeClass = item.status === "Published" ? "ok" : (item.status === "Rejected" ? "bad" : "warn");
+    return `
+      <div class="itemCard">
+        <h3>${escapeHtml(item.title)}</h3>
+        <p>${escapeHtml(item.business)} · ${escapeHtml(item.city)}</p>
+        <p><b>Tur:</b> ${escapeHtml(item.typeLabel)} · <b>Narx:</b> ${money(item.price)} / ${escapeHtml(item.unit)}</p>
+        <p><b>Ombor:</b> ${item.stock} · <b>Tel:</b> ${escapeHtml(item.phone)}</p>
+        <span class="status ${badgeClass}">${escapeHtml(item.status)}</span>
+        <div class="adminActionRow">
+          ${item.status !== "Published" ? `<button class="ord" onclick="setAdminListingStatus('${escapeHtml(item.id)}','Published')">✅ Tasdiqlash</button>` : ""}
+          ${item.status !== "Rejected" ? `<button class="ord danger" onclick="setAdminListingStatus('${escapeHtml(item.id)}','Rejected')">⛔ Rad etish</button>` : ""}
+          <button class="ord danger" onclick="deleteAdminListing('${escapeHtml(item.id)}')">🗑 O‘chirish</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+async function setAdminListingStatus(id, status) {
+  const data = await requestJson(`/api/admin/listings/${id}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({ status })
+  });
+  if (data.error) {
+    showToast(data.error, false);
+    return;
+  }
+  showToast(`E’lon holati "${status}" ga o‘zgardi.`);
+  await loadAdminAll();
+  loadListings();
+}
+
+async function deleteAdminListing(id) {
+  if (!confirm("E’lonni butunlay o‘chirasizmi?")) return;
+  const data = await requestJson(`/api/admin/listings/${id}`, { method: "DELETE" });
+  if (data.error) {
+    showToast(data.error, false);
+    return;
+  }
+  showToast("E’lon o‘chirildi.");
+  await loadAdminAll();
+  loadListings();
+}
+
+function renderAdminOrders() {
+  const box = byId("adminOrdersList");
+  if (!box) return;
+  const orderHtml = adminState.orders.map(o => `
+    <div class="itemCard orderNotice">
+      <h3>🛒 ${escapeHtml(o.item)} (${escapeHtml(o.qty || "1")})</h3>
+      <p><b>Sotuvchi:</b> ${escapeHtml(o.supplier || "-")} · ${escapeHtml(o.phone || "-")}</p>
+      <p><b>Mijoz:</b> ${escapeHtml(o.user?.name || "Noma’lum")} · ${escapeHtml(o.user?.phone || "-")}</p>
+      <p><b>Summa:</b> ${money(o.price)}</p>
+      <div class="adminActionRow">
+        <select class="miniSelectInline" onchange="updateAdminOrderStatus(${o.dbId}, this.value)">
+          ${["Qabul qilindi", "Bog‘lanildi", "Yakunlandi", "Bekor qilindi"].map(s => `<option ${o.status === s ? "selected" : ""}>${s}</option>`).join("")}
+        </select>
+        <small>${new Date(o.createdAt).toLocaleString("uz-UZ")}</small>
+      </div>
+    </div>
+  `);
+  const bookingHtml = adminState.bookings.map(b => `
+    <div class="itemCard">
+      <h3>📅 ${escapeHtml(b.target)} (${escapeHtml(b.kind)})</h3>
+      <p><b>Mijoz:</b> ${escapeHtml(b.customer_snapshot?.name || "Noma’lum")} · ${escapeHtml(b.customer_snapshot?.phone || b.phone || "-")}</p>
+      <p><b>Summa:</b> ${money(b.total)} · <b>Muddat:</b> ${b.days || 0} kun</p>
+      <span class="status ok">${escapeHtml(b.status)}</span>
+    </div>
+  `);
+  box.innerHTML = [...orderHtml, ...bookingHtml].join("") || "<p>Hozircha buyurtmalar yo‘q.</p>";
+}
+
+async function updateAdminOrderStatus(dbId, status) {
+  const data = await requestJson(`/api/admin/orders/${dbId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status })
+  });
+  if (data.error) {
+    showToast(data.error, false);
+    return;
+  }
+  showToast("Buyurtma statusi yangilandi.");
+}
+
+function renderAdminUsers() {
+  const tbody = byId("adminUsersBody");
+  if (!tbody) return;
+  tbody.innerHTML = adminState.users.map(u => `
+    <tr>
+      <td><b>${escapeHtml(u.name)}</b><br><small>${u.telegramUsername ? `@${escapeHtml(u.telegramUsername)}` : `ID: ${u.telegramId}`}</small></td>
+      <td>${escapeHtml(u.phone || "-")}</td>
+      <td>${escapeHtml(u.city)}</td>
+      <td>
+        <select class="miniSelectInline" onchange="updateAdminUser(${u.id}, { role: this.value })">
+          ${["customer", "provider", "admin"].map(r => `<option value="${r}" ${u.role === r ? "selected" : ""}>${r}</option>`).join("")}
+        </select>
+      </td>
+      <td>
+        <button class="ord ${u.isBlocked ? "" : "danger"}" onclick="updateAdminUser(${u.id}, { isBlocked: ${!u.isBlocked} })">
+          ${u.isBlocked ? "Faollashtirish" : "Bloklash"}
+        </button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+async function updateAdminUser(userId, patch) {
+  const data = await requestJson(`/api/admin/users/${userId}`, {
+    method: "PATCH",
+    body: JSON.stringify(patch)
+  });
+  if (data.error) {
+    showToast(data.error, false);
+    return;
+  }
+  showToast("Foydalanuvchi yangilandi.");
+  await loadAdminAll();
+}
+
+function renderAdminPrices() {
+  const grid = byId("adminPricesGrid");
+  if (!grid) return;
+  const labels = {
+    cement: "Sement (1 qop)",
+    brick: "Pishiq g‘isht (1 dona)",
+    gazoblock: "Gazoblok (1 blok)",
+    monolith: "Monolit blok (1 blok)",
+    rebar: "Armatura (1 tonna)",
+    concrete: "Beton (1 m³)",
+    sand: "Qum (1 m³)",
+    gravel: "Shag‘al (1 m³)",
+    roof: "Tom materiali (1 m²)",
+    windows: "Deraza/eshik (1 dona)",
+    insulation: "Izolyatsiya (1 m²)",
+    engineering: "Elektr/santexnika (1 m²)",
+    finishing: "Ichki pardoz (1 m²)"
+  };
+  grid.innerHTML = Object.entries(labels).map(([key, label]) => `
+    <div>
+      <label>${label}</label>
+      <input id="admPrice_${key}" type="number" min="0" value="${Number(adminState.prices[key] || 0)}">
+    </div>
+  `).join("");
+}
+
+async function saveAdminPrices() {
+  const payload = {};
+  Object.keys(adminState.prices || {}).forEach(key => {
+    const el = byId(`admPrice_${key}`);
+    if (el) payload[key] = Number(el.value) || 0;
+  });
+  const data = await requestJson("/api/admin/prices", {
+    method: "PUT",
+    body: JSON.stringify({ prices: payload })
+  });
+  if (data.error) {
+    showToast(data.error, false);
+    return;
+  }
+  showToast("Bozor narxlari saqlandi!");
+}

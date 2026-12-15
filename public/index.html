@@ -313,23 +313,39 @@
     <p>Uy qurish jarayonini AI yordamida rejalashtiruvchi premium platforma.</p>
 
     <div id="tgStepForm">
-      <label>Ismingiz (ixtiyoriy)</label><input id="regName" placeholder="Bo‘sh qoldirsangiz Telegram ismingiz olinadi">
-      <label>Shahar</label><select id="regCity"><option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Qo‘qon</option></select>
-      <label>Rolingiz</label><select id="regRole"><option value="customer">Uy quruvchi foydalanuvchi</option><option value="provider">Usta / sotuvchi / ijara beruvchi</option></select>
       <button id="tgStartBtn" type="button" onclick="startTelegramAuth()" class="btn full tgBtn">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21.5 3.5L2.5 11l6.5 2.4L18 6.5l-6.8 8.3v5.7l3.4-3.6 4.2 3.1 2.7-16.5z"/></svg>
-        Telegram orqali kirish / ro‘yxatdan o‘tish
+        Telegram orqali kirish (1 bosishda)
       </button>
-      <p class="tgHint">Parolsiz va xavfsiz — Telegram botda 1 bosishda tasdiqlanadi.</p>
+
+      <div class="authDivider"><span>yoki botdan olingan kod bilan</span></div>
+
+      <div class="codeLoginRow">
+        <input id="tgLoginCodeInput" inputmode="numeric" maxlength="6" placeholder="6 xonali kod (masalan: 482910)" onkeydown="if(event.key==='Enter') verifyBotCode()">
+        <button id="tgCodeVerifyBtn" type="button" onclick="verifyBotCode()" class="btn small">Kirish</button>
+      </div>
+      <p class="tgHint">Eski foydalanuvchilar darhol kabinetga kiradi. Yangi foydalanuvchilar kirgach shahar va rolini tanlaydi.</p>
     </div>
 
     <div id="tgStepWait" class="tgWaitBox hidden">
       <div class="tgBotTag">TELEGRAM TASDIQLASH</div>
       <h3>Telegram botga o‘ting</h3>
-      <p id="tgWaitSubtitle">Quyidagi tugmani bosing va Telegramda <b>Start</b> tugmasini bosing — kabinetingiz avtomatik ochiladi.</p>
+      <p id="tgWaitSubtitle">Tugmani bosib <b>Start</b> bosing yoki botga ushbu 6 xonali kodni yuboring:</p>
+      <div id="tgWaitShortCode" class="tgCodeBadge">------</div>
       <a id="tgDeepLinkBtn" href="#" target="_blank" rel="noopener" class="btn full tgBtn">Telegram botni ochish →</a>
-      <div id="tgPollStatus" class="tgWaitPill"><span class="tgPulse"></span> Telegramda Start bosilishi kutilmoqda...</div>
-      <button type="button" onclick="cancelTelegramAuth()" class="btn ghost full">Parametrlarni o‘zgartirish</button>
+      <div id="tgPollStatus" class="tgWaitPill"><span class="tgPulse"></span> Telegramda tasdiqlash kutilmoqda...</div>
+      <button type="button" onclick="cancelTelegramAuth()" class="btn ghost full">Bekor qilish</button>
+    </div>
+
+    <div id="tgStepOnboarding" class="tgWaitBox hidden">
+      <div class="tgBotTag">PROFILNI YAKUNLASH</div>
+      <h3>Xush kelibsiz!</h3>
+      <p>Davom etish uchun asosiy ma’lumotlaringizni tasdiqlang:</p>
+      <label>Ismingiz</label><input id="onboardName" placeholder="Ismingiz">
+      <label>Telefon raqam (ixtiyoriy)</label><input id="onboardPhone" placeholder="+998 90 123 45 67">
+      <label>Shahar</label><select id="onboardCity"><option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Qo‘qon</option></select>
+      <label>Rolingiz</label><select id="onboardRole"><option value="customer">Uy quruvchi foydalanuvchi</option><option value="provider">Usta / sotuvchi / ijara beruvchi</option></select>
+      <button id="onboardSaveBtn" type="button" onclick="completeOnboarding()" class="btn full">Saqlash va platformaga kirish</button>
     </div>
 
     <div id="tgAuthError" class="tgErrorBox hidden"></div>
@@ -340,7 +356,11 @@
 <div id="app" class="hidden">
 <nav class="nav">
   <div class="brand"><img class="logoImage small" src="logo/imora-logo.jpg" alt="IMORA logo"><b>IMORA</b></div>
-  <div class="navRight"><span id="userMini"></span><button onclick="logout()" class="miniBtn">Chiqish</button></div>
+  <div class="navRight">
+    <span id="userMini"></span>
+    <button id="adminNavBtn" type="button" onclick="openAdminPanel()" class="miniBtn adminPill hidden">🛡 Admin</button>
+    <button onclick="logout()" class="miniBtn">Chiqish</button>
+  </div>
 </nav>
 
 <div class="appLayout">
@@ -354,6 +374,7 @@
     <button data-page="messages" onclick="openPage('messages')" class="sideLink">Habarlar</button>
     <button data-page="favorites" onclick="openPage('favorites')" class="sideLink">Yoqtirganlar</button>
     <button data-page="settings" onclick="openPage('settings')" class="sideLink">Sozlanmalar</button>
+    <button id="adminSideBtn" data-page="admin" onclick="openAdminPanel()" class="sideLink adminSideLink hidden">🛡 Admin Panel</button>
   </div>
 </aside>
 
@@ -660,6 +681,64 @@
     <div id="aiFollowupAnswer" class="aiFollowupAnswer hidden"></div>
   </section>
   <div class="glass mt"><h3>Qurilish bosqichlari</h3><div id="stages"></div></div>
+</section>
+
+<section id="page-admin" class="page">
+  <div class="pageHead">
+    <span class="badge">Administrator</span>
+    <h2>IMORA Boshqaruv Paneli</h2>
+    <p>E’lonlar moderatsiyasi, buyurtmalar, foydalanuvchilar va bozor narxlarini boshqaring.</p>
+  </div>
+
+  <div class="kpis" id="adminStatsGrid">
+    <div><b id="admStatUsers">0</b><small>Foydalanuvchilar</small></div>
+    <div><b id="admStatListings">0</b><small>E’lonlar (Mod / Tasd)</small></div>
+    <div><b id="admStatOrders">0</b><small>Buyurtma / Band</small></div>
+    <div><b id="admStatProjects">0</b><small>AI Loyihalar</small></div>
+  </div>
+
+  <div class="adminTabs">
+    <button type="button" class="aTab active" data-atab="listings" onclick="switchAdminTab('listings')">E’lonlar moderatsiyasi</button>
+    <button type="button" class="aTab" data-atab="orders" onclick="switchAdminTab('orders')">Buyurtmalar &amp; Band</button>
+    <button type="button" class="aTab" data-atab="users" onclick="switchAdminTab('users')">Foydalanuvchilar</button>
+    <button type="button" class="aTab" data-atab="prices" onclick="switchAdminTab('prices')">Bozor narxlari</button>
+  </div>
+
+  <div id="atab-listings" class="aTabPanel">
+    <div class="marketFilters">
+      <input id="adminListingSearch" placeholder="E’lon yoki biznes nomi bo‘yicha qidirish..." oninput="renderAdminListings()">
+      <select id="adminListingStatusFilter" onchange="renderAdminListings()">
+        <option value="all">Barcha holatlar</option>
+        <option value="Moderation">Moderatsiyada</option>
+        <option value="Published">Tasdiqlangan</option>
+        <option value="Rejected">Rad etilgan</option>
+      </select>
+      <button type="button" class="btn small" onclick="loadAdminAll()">↻ Yangilash</button>
+    </div>
+    <div id="adminListingsList" class="cards"></div>
+  </div>
+
+  <div id="atab-orders" class="aTabPanel hidden">
+    <div id="adminOrdersList" class="cards oneCol"></div>
+  </div>
+
+  <div id="atab-users" class="aTabPanel hidden">
+    <div class="tableBox">
+      <table>
+        <thead><tr><th>Ism / Telegram</th><th>Telefon</th><th>Shahar</th><th>Rol</th><th>Holat</th></tr></thead>
+        <tbody id="adminUsersBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="atab-prices" class="aTabPanel hidden">
+    <div class="glass">
+      <h3>Smeta material narxlari (so‘m)</h3>
+      <p>Bu yerda o‘zgartirilgan narxlar darhol barcha yangi AI smeta hisob-kitoblarida qo‘llaniladi.</p>
+      <div id="adminPricesGrid" class="grid2"></div>
+      <button type="button" class="btn mt" onclick="saveAdminPrices()">Narxlarni saqlash</button>
+    </div>
+  </div>
 </section>
 </main>
 </div>
