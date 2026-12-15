@@ -1,6 +1,7 @@
 
 import dns from "node:dns";
 dns.setDefaultResultOrder("ipv4first");
+import fs from "node:fs";
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
@@ -15,6 +16,11 @@ app.use(express.json({limit:"20mb"}));
 if (!process.env.VERCEL) {
   app.use(express.static("public"));
 }
+
+app.get("/", (_req, res) => {
+  const htmlPath = new URL("./public/index.html", import.meta.url);
+  res.type("html").send(fs.readFileSync(htmlPath, "utf8"));
+});
 
 const SESSION_COOKIE = "imora_session";
 const SESSION_DAYS = 30;
