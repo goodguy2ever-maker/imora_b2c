@@ -9,13 +9,16 @@ import { constructionKnowledge } from "./data/constructionKnowledge.js";
 import { hasSupabase, hashToken, randomCode, requireSupabase, supabase } from "./lib/supabase.js";
 import {
   ensureBotUsername,
+  findUserByPhone,
   generateSixDigitCode,
   getBotUsername,
   isAdminTelegramId,
   isTelegramConfigured,
+  normalizePhone,
   notifyAdminsNewListing,
   notifyAdminsNewOrder,
   processUpdate,
+  sendBotMessage,
   startTelegramBot
 } from "./lib/telegramBot.js";
 import { answerFollowupQuestion, generateAiAdvice, getAiConfig } from "./lib/aiAdvisor.js";
@@ -646,6 +649,204 @@ app.post("/api/auth/telegram/init", async (_req, res) => {
   }
 });
 
+async function issueUserSession(req, res, db, userRow) {
+  const rawToken = randomCode(32);
+  const tokenHash = hashToken(rawToken);
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const { error: sessionErr } = await db.from("user_sessions").insert({
+    user_id: userRow.id,
+    token_hash: tokenHash,
+    expires_at: expiresAt
+  });
+  if (sessionErr) throw sessionErr;
+  setSessionCookie(req, res, rawToken);
+  return {
+    token: rawToken,
+    user: serializeUser(userRow)
+  };
+}
+
+app.post("/api/auth/phone/request-code", async (req, res) => {
+  try {
+    const db = requireSupabase();
+    if (!isTelegramConfigured()) {
+      const err = new Error("Telegram bot ulanmagan: TELEGRAM_BOT_TOKEN ni kiriting.");
+      err.status = 503;
+      throw err;
+    }
+
+    const phone = normalizePhone(req.body?.phone);
+    if (!phone) {
+      return res.status(400).json({ error: "Telefon raqamni to‘g‘ri kiriting (masalan: +998 90 123 45 67)." });
+    }
+
+    const botUsername = await ensureBotUsername();
+    if (!botUsername) {
+      const err = new Error("Telegram bot username aniqlanmadi. Bot tokenini tekshiring.");
+      err.status = 503;
+      throw err;
+    }
+
+    await db
+      .from("telegram_auth_sessions")
+      .update({ status: "expired" })
+      .eq("phone", phone)
+      .in("source", ["phone_otp", "phone_link"])
+      .in("status", ["pending", "verified"]);
+
+    const code = randomCode(16);
+    const shortCode = generateSixDigitCode();
+    const expiresAt = new Date(Date.now() + AUTH_CODE_MINUTES * 60 * 1000).toISOString();
+    const existingUser = await findUserByPhone(phone);
+
+    if (existingUser) {
+      if (existingUser.is_blocked) {
+        return res.status(403).json({ error: "Hisobingiz administrator tomonidan cheklangan." });
+      }
+
+      const { error: insertErr } = await db.from("telegram_auth_sessions").insert({
+        code,
+        short_code: shortCode,
+        source: "phone_otp",
+        status: "verified",
+        phone,
+        requested_name: existingUser.name || "",
+        city: existingUser.city || "Toshkent",
+        role: existingUser.role || "customer",
+        user_id: existingUser.id,
+        telegram_id: existingUser.telegram_id,
+        expires_at: expiresAt
+      });
+      if (insertErr) throw insertErr;
+
+      try {
+        await sendBotMessage(
+          existingUser.telegram_id,
+          `🔐 IMORA kirish kodingiz:\n\n\`${shortCode}\`\n\nSaytdagi «6 xonali kod» maydoniga shu raqamni kiriting (10 daqiqa amal qiladi).`,
+          { parse_mode: "Markdown" }
+        );
+        return res.status(201).json({
+          ok: true,
+          mode: "sent",
+          phone,
+          requestId: code,
+          botUsername,
+          expiresAt
+        });
+      } catch (sendErr) {
+        console.warn("Direct Telegram OTP delivery failed, falling back to deep link:", sendErr.message);
+        await db
+          .from("telegram_auth_sessions")
+          .update({ source: "phone_link", status: "pending" })
+          .eq("code", code);
+      }
+    } else {
+      const { error: insertErr } = await db.from("telegram_auth_sessions").insert({
+        code,
+        short_code: shortCode,
+        source: "phone_link",
+        status: "pending",
+        phone,
+        expires_at: expiresAt
+      });
+      if (insertErr) throw insertErr;
+    }
+
+    res.status(201).json({
+      ok: true,
+      mode: "link_bot",
+      phone,
+      requestId: code,
+      botUsername,
+      deepLink: `https://t.me/${botUsername}?start=otp_${code}`,
+      expiresAt
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Kod yuborishda xatolik" });
+  }
+});
+
+app.post("/api/auth/phone/verify-code", async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const shortCode = cleanText(req.body?.code || req.body?.shortCode, "").replace(/\D/g, "");
+    const phone = normalizePhone(req.body?.phone);
+    const requestId = cleanText(req.body?.requestId, "");
+
+    if (!/^\d{6}$/.test(shortCode)) {
+      return res.status(400).json({ error: "6 xonali kodni to‘g‘ri kiriting." });
+    }
+    if (!requestId && !phone) {
+      return res.status(400).json({ error: "Avval telefon raqamingizni kiriting va kod oling." });
+    }
+
+    let query = db
+      .from("telegram_auth_sessions")
+      .select("*")
+      .eq("short_code", shortCode)
+      .in("source", ["phone_otp", "phone_link"]);
+
+    if (requestId) {
+      query = query.eq("code", requestId);
+    } else {
+      query = query.eq("phone", phone);
+    }
+
+    const { data: rows, error } = await query.order("created_at", { ascending: false }).limit(1);
+    if (error) throw error;
+
+    const authRow = rows?.[0];
+    if (!authRow) {
+      return res.status(404).json({ error: "Kod noto‘g‘ri. Telegram botdan kelgan 6 xonali kodni tekshiring." });
+    }
+
+    if (authRow.status === "consumed") {
+      return res.status(409).json({ error: "Bu kod allaqachon ishlatilgan. Yangi kod oling." });
+    }
+    if (authRow.status === "expired" || new Date(authRow.expires_at).getTime() <= Date.now()) {
+      await db.from("telegram_auth_sessions").update({ status: "expired" }).eq("id", authRow.id);
+      return res.status(400).json({ error: "Kodning amal qilish muddati tugagan. «Kod olish» tugmasini qayta bosing." });
+    }
+    if (authRow.status === "pending") {
+      return res.status(400).json({
+        error: "Hali Telegram botda raqam tasdiqlanmadi. Botni ochib «Raqamni tasdiqlash va kod olish» tugmasini bosing."
+      });
+    }
+    if (authRow.status !== "verified" || !authRow.user_id) {
+      return res.status(400).json({ error: "Kod tasdiqlanmagan." });
+    }
+
+    const { data: claimed, error: claimErr } = await db
+      .from("telegram_auth_sessions")
+      .update({ status: "consumed" })
+      .eq("id", authRow.id)
+      .eq("status", "verified")
+      .select("*")
+      .maybeSingle();
+    if (claimErr) throw claimErr;
+    if (!claimed) {
+      return res.status(409).json({ error: "Bu kod allaqachon ishlatilgan." });
+    }
+
+    const { data: userRow, error: userErr } = await db
+      .from("users")
+      .select("*")
+      .eq("id", authRow.user_id)
+      .single();
+    if (userErr) throw userErr;
+    if (userRow.is_blocked) {
+      return res.status(403).json({ error: "Hisobingiz administrator tomonidan cheklangan." });
+    }
+
+    const sessionPayload = await issueUserSession(req, res, db, userRow);
+    res.json(sessionPayload);
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Kod bilan kirishda xatolik" });
+  }
+});
+
 app.post("/api/auth/telegram/verify-code", async (req, res) => {
   try {
     const db = requireSupabase();
@@ -694,21 +895,8 @@ app.post("/api/auth/telegram/verify-code", async (req, res) => {
       return res.status(403).json({ error: "Hisobingiz administrator tomonidan cheklangan." });
     }
 
-    const rawToken = randomCode(32);
-    const tokenHash = hashToken(rawToken);
-    const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString();
-    const { error: sessionErr } = await db.from("user_sessions").insert({
-      user_id: userRow.id,
-      token_hash: tokenHash,
-      expires_at: expiresAt
-    });
-    if (sessionErr) throw sessionErr;
-
-    setSessionCookie(req, res, rawToken);
-    res.json({
-      token: rawToken,
-      user: serializeUser(userRow)
-    });
+    const sessionPayload = await issueUserSession(req, res, db, userRow);
+    res.json(sessionPayload);
   } catch (e) {
     console.error(e);
     res.status(e.status || 500).json({ error: e.status ? e.message : "Kod bilan kirishda xatolik" });
@@ -771,22 +959,10 @@ app.get("/api/auth/telegram/status", async (req, res) => {
         return res.status(403).json({ status: "blocked", error: "Hisobingiz administrator tomonidan cheklangan." });
       }
 
-      const rawToken = randomCode(32);
-      const tokenHash = hashToken(rawToken);
-      const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString();
-
-      const { error: sessionErr } = await db.from("user_sessions").insert({
-        user_id: userRow.id,
-        token_hash: tokenHash,
-        expires_at: expiresAt
-      });
-      if (sessionErr) throw sessionErr;
-
-      setSessionCookie(req, res, rawToken);
+      const sessionPayload = await issueUserSession(req, res, db, userRow);
       return res.json({
         status: "verified",
-        token: rawToken,
-        user: serializeUser(userRow)
+        ...sessionPayload
       });
     }
 
@@ -808,7 +984,7 @@ app.put("/api/auth/profile", requireAuth, async (req, res) => {
   try {
     const db = requireSupabase();
     const name = cleanText(req.body.name, req.user.name);
-    const phone = cleanText(req.body.phone, req.user.phone);
+    const phone = normalizePhone(req.body.phone) || cleanText(req.body.phone, req.user.phone);
     const city = cleanText(req.body.city, req.user.city);
     const requestedRole = cleanText(req.body.role, req.user.role);
     const nextRole = req.user.isAdmin && req.user.role === "admin"

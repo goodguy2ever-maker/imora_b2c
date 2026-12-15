@@ -13,6 +13,7 @@ let editingListingId = null;
 let savedProjects = JSON.parse(localStorage.getItem(STORAGE_PROJECTS_KEY) || "[]");
 let favoriteListingIds = JSON.parse(localStorage.getItem(STORAGE_FAVORITES_KEY) || "[]");
 let telegramPollTimer = null;
+let phoneOtpState = { phone: "", requestId: "" };
 
 function authHeaders(extra = {}) {
   const headers = { ...extra };
@@ -104,13 +105,132 @@ function cancelTelegramAuth() {
     telegramPollTimer = null;
   }
   showAuthError("");
+  byId("phoneOtpPanel")?.classList.add("hidden");
+  byId("phoneOtpBotLinkRow")?.classList.add("hidden");
   byId("tgStepWait")?.classList.add("hidden");
   byId("tgStepOnboarding")?.classList.add("hidden");
   byId("tgStepForm")?.classList.remove("hidden");
   const startBtn = byId("tgStartBtn");
   if (startBtn) startBtn.disabled = false;
-  const codeBtn = byId("tgCodeVerifyBtn");
-  if (codeBtn) codeBtn.disabled = false;
+  const reqBtn = byId("requestOtpBtn");
+  if (reqBtn) reqBtn.disabled = false;
+  const verifyBtn = byId("verifyPhoneOtpBtn");
+  if (verifyBtn) verifyBtn.disabled = false;
+}
+
+function resetPhoneOtp() {
+  phoneOtpState = { phone: "", requestId: "" };
+  showAuthError("");
+  byId("phoneOtpPanel")?.classList.add("hidden");
+  byId("phoneOtpBotLinkRow")?.classList.add("hidden");
+  if (byId("phoneOtpCodeInput")) byId("phoneOtpCodeInput").value = "";
+  byId("authPhoneInput")?.focus();
+}
+
+async function requestPhoneOtp() {
+  showAuthError("");
+  const rawPhone = inputValue("authPhoneInput").trim();
+  const digits = rawPhone.replace(/\D/g, "");
+  if (digits.length < 9) {
+    showAuthError("Telefon raqamni to‘g‘ri kiriting (masalan: +998 90 123 45 67).");
+    byId("authPhoneInput")?.focus();
+    return;
+  }
+
+  const reqBtn = byId("requestOtpBtn");
+  if (reqBtn) reqBtn.disabled = true;
+
+  try {
+    const response = await fetch("/api/auth/phone/request-code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ phone: rawPhone })
+    });
+    const data = await response.json();
+
+    if (!response.ok || data.error) {
+      showAuthError(data.error || "Kod yuborishda xatolik yuz berdi.");
+      return;
+    }
+
+    phoneOtpState = {
+      phone: data.phone || rawPhone,
+      requestId: data.requestId || ""
+    };
+    if (byId("authPhoneInput") && data.phone) {
+      byId("authPhoneInput").value = data.phone;
+    }
+
+    const panel = byId("phoneOtpPanel");
+    const notice = byId("phoneOtpNotice");
+    const botLinkRow = byId("phoneOtpBotLinkRow");
+    const botLinkBtn = byId("phoneOtpBotLinkBtn");
+
+    if (data.mode === "sent") {
+      if (notice) {
+        notice.textContent = `✅ 6 xonali tasdiqlash kodi @${data.botUsername} botiga avtomatik yuborildi! Telegramdan kodni olib kiriting.`;
+      }
+      botLinkRow?.classList.add("hidden");
+    } else {
+      if (notice) {
+        notice.textContent = `📲 Bu raqam bilan birinchi marta kirilmoqda. Tugmani bosib @${data.botUsername} da «Start» -> «Raqamni tasdiqlash» ni bosing — kod darhol botga keladi:`;
+      }
+      if (botLinkBtn) {
+        botLinkBtn.href = data.deepLink;
+        botLinkBtn.textContent = `📲 @${data.botUsername} ni ochish va kod olish →`;
+      }
+      botLinkRow?.classList.remove("hidden");
+    }
+
+    panel?.classList.remove("hidden");
+    if (byId("phoneOtpCodeInput")) {
+      byId("phoneOtpCodeInput").value = "";
+      if (data.mode === "sent") byId("phoneOtpCodeInput").focus();
+    }
+  } catch (_e) {
+    showAuthError("Server bilan bog‘lanib bo‘lmadi.");
+  } finally {
+    if (reqBtn) reqBtn.disabled = false;
+  }
+}
+
+async function verifyPhoneOtp() {
+  showAuthError("");
+  const code = inputValue("phoneOtpCodeInput").replace(/\D/g, "");
+  const phone = inputValue("authPhoneInput").trim() || phoneOtpState.phone;
+  if (!/^\d{6}$/.test(code)) {
+    showAuthError("Telegram botdan kelgan 6 xonali kodni kiriting.");
+    byId("phoneOtpCodeInput")?.focus();
+    return;
+  }
+
+  const btn = byId("verifyPhoneOtpBtn");
+  if (btn) btn.disabled = true;
+
+  try {
+    const response = await fetch("/api/auth/phone/verify-code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        phone,
+        code,
+        requestId: phoneOtpState.requestId
+      })
+    });
+    const data = await response.json();
+    if (!response.ok || data.error) {
+      showAuthError(data.error || "Kod noto‘g‘ri yoki eskirgan.");
+      return;
+    }
+    resetPhoneOtp();
+    await handleAuthenticatedUser(data.user, data.token);
+  } catch (_e) {
+    showAuthError("Kod tekshirishda xatolik.");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 async function handleAuthenticatedUser(user, token) {
@@ -210,36 +330,6 @@ async function startTelegramAuth() {
   } catch (_error) {
     showAuthError("Server bilan bog‘lanib bo‘lmadi.");
     if (startBtn) startBtn.disabled = false;
-  }
-}
-
-async function verifyBotCode() {
-  showAuthError("");
-  const code = inputValue("tgLoginCodeInput").replace(/\D/g, "");
-  if (!/^\d{6}$/.test(code)) {
-    showAuthError("Botdan olingan 6 xonali kodni kiriting.");
-    return;
-  }
-  const btn = byId("tgCodeVerifyBtn");
-  if (btn) btn.disabled = true;
-
-  try {
-    const response = await fetch("/api/auth/telegram/verify-code", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify({ shortCode: code })
-    });
-    const data = await response.json();
-    if (!response.ok || data.error) {
-      showAuthError(data.error || "Kod noto‘g‘ri yoki eskirgan.");
-      return;
-    }
-    await handleAuthenticatedUser(data.user, data.token);
-  } catch (_e) {
-    showAuthError("Kod tekshirishda xatolik.");
-  } finally {
-    if (btn) btn.disabled = false;
   }
 }
 

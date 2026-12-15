@@ -2069,6 +2069,65 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
   font-weight: 800;
 }
 
+.phoneAuthField {
+  text-align: left;
+  margin-bottom: 12px;
+}
+
+.phoneAuthField label,
+.phoneOtpPanel label {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  margin-bottom: 6px;
+  text-align: left;
+}
+
+.phoneOtpPanel {
+  margin-top: 14px;
+  padding: 16px 14px;
+  border-radius: 16px;
+  background: var(--bg);
+  border: 1px solid var(--line-gold);
+  text-align: left;
+}
+
+.phoneOtpNotice {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--navy);
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+#phoneOtpBotLinkRow {
+  margin-bottom: 12px;
+}
+
+.phoneOtpActions {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.otpLinkBtn {
+  background: transparent;
+  border: 0;
+  padding: 2px 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--orange);
+  cursor: pointer;
+}
+
+.otpLinkBtn:hover {
+  text-decoration: underline;
+}
+
 .tgCodeBadge {
   margin: 10px auto 14px;
   padding: 12px 18px;
