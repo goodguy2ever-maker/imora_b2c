@@ -310,9 +310,105 @@
       <img class="logoImage" src="logo/imora-logo.jpg" alt="IMORA logo">
     </div>
     <h1>IMORA</h1>
-    <p>Uy qurish jarayonini AI yordamida rejalashtiruvchi premium platforma.</p>
+    <p id="regCardSubtitle">Uy qurish jarayonini AI yordamida rejalashtiruvchi premium platforma.</p>
 
-    <div id="tgStepForm">
+    <div id="entryGate" class="entryGate">
+      <div class="gateLabel">YO‘NALISHINGIZNI TANLANG</div>
+      <div class="gateCards">
+        <button type="button" class="gateOption customerTrack" onclick="chooseVisitorTrack('customer')">
+          <span class="gateBadge">1 MARTA BEPUL SINOV</span>
+          <div class="gateHead">🏠 Uy quryapman / Smeta va 3D kerak</div>
+          <small>Ro‘yxatdan o‘tmasdan 4 ta qisqa savolga javob bering — AI smeta, 3D model va bozordan darhol foydalaning.</small>
+          <span class="gateAction">So‘rovnomani boshlash →</span>
+        </button>
+
+        <button type="button" class="gateOption providerTrack" onclick="chooseVisitorTrack('provider')">
+          <span class="gateBadge dark">HAMKOR KABINETI (B2B)</span>
+          <div class="gateHead">🚜 Usta / Texnika / Material sotuvchisiman</div>
+          <small>E’lon joylash, omborni boshqarish va buyurtmalarni qabul qilish uchun hamkor sifatida kiring.</small>
+          <span class="gateAction">Hamkor sifatida kirish →</span>
+        </button>
+      </div>
+      <button type="button" onclick="openLoginCard('', 'login')" class="gateExistingBtn">Hisobingiz bormi? Telefon raqam bilan kirish →</button>
+    </div>
+
+    <div id="guestSurveyBox" class="guestSurveyBox hidden">
+      <div class="surveyTop">
+        <span class="tgBotTag">QISQA SO‘ROVNOMA</span>
+        <span id="surveyStepBadge" class="surveyStepBadge">1 / 4</span>
+      </div>
+      <div class="surveyProgressTrack"><div id="surveyProgressBar" class="surveyProgressBar" style="width:25%"></div></div>
+
+      <div id="surveyStep1" class="surveyStep">
+        <h3>Qaysi shaharda qurmoqchisiz?</h3>
+        <p>Hudud bo‘yicha real material va usta narxlarini hisoblaymiz.</p>
+        <div class="surveyChips" data-survey-group="city">
+          <button type="button" class="sChip active" onclick="pickSurveyOption('city', 'Toshkent', this)">Toshkent</button>
+          <button type="button" class="sChip" onclick="pickSurveyOption('city', 'Farg‘ona', this)">Farg‘ona</button>
+          <button type="button" class="sChip" onclick="pickSurveyOption('city', 'Samarqand', this)">Samarqand</button>
+          <button type="button" class="sChip" onclick="pickSurveyOption('city', 'Buxoro', this)">Buxoro</button>
+          <button type="button" class="sChip" onclick="pickSurveyOption('city', 'Andijon', this)">Andijon</button>
+          <button type="button" class="sChip" onclick="pickSurveyOption('city', 'Qo‘qon', this)">Qo‘qon</button>
+        </div>
+      </div>
+
+      <div id="surveyStep2" class="surveyStep hidden">
+        <h3>Uy qavati va maydoni qancha?</h3>
+        <p>2D chizma va 3D model shunga qarab avtomatik yaratiladi.</p>
+        <label>Qavatlar soni</label>
+        <div class="surveyChips" data-survey-group="floors">
+          <button type="button" class="sChip" onclick="pickSurveyOption('floors', 1, this)">1 qavat</button>
+          <button type="button" class="sChip active" onclick="pickSurveyOption('floors', 2, this)">2 qavat</button>
+          <button type="button" class="sChip" onclick="pickSurveyOption('floors', 3, this)">3 qavat</button>
+        </div>
+        <label>Taxminiy umumiy maydon (m²)</label>
+        <div class="surveyChips" data-survey-group="area">
+          <button type="button" class="sChip" onclick="pickSurveyOption('area', 110, this)">110 m² (Ixcham)</button>
+          <button type="button" class="sChip active" onclick="pickSurveyOption('area', 160, this)">160 m² (Standart)</button>
+          <button type="button" class="sChip" onclick="pickSurveyOption('area', 240, this)">240 m² (Katta hovli)</button>
+        </div>
+        <input id="surveyAreaCustom" type="number" min="40" max="1500" value="160" oninput="surveyAnswers.area = Number(this.value) || 160">
+      </div>
+
+      <div id="surveyStep3" class="surveyStep hidden">
+        <h3>Uslub va devor materialini tanlang</h3>
+        <p>Smeta narxi va konstruktiv tavsiyalar shunga moslanadi.</p>
+        <label>Arxitektura uslubi</label>
+        <div class="surveyChips" data-survey-group="style">
+          <button type="button" class="sChip active" onclick="pickSurveyOption('style', 'Modern', this)">Modern</button>
+          <button type="button" class="sChip" onclick="pickSurveyOption('style', 'Minimal', this)">Minimal</button>
+          <button type="button" class="sChip" onclick="pickSurveyOption('style', 'Classic', this)">Classic</button>
+          <button type="button" class="sChip" onclick="pickSurveyOption('style', 'Milliy', this)">Milliy</button>
+        </div>
+        <label>Devor materiali</label>
+        <div class="surveyChips" data-survey-group="wallType">
+          <button type="button" class="sChip active" onclick="pickSurveyOption('wallType', 'brick', this)">Pishiq g‘isht</button>
+          <button type="button" class="sChip" onclick="pickSurveyOption('wallType', 'gazoblock', this)">Gazoblok</button>
+          <button type="button" class="sChip" onclick="pickSurveyOption('wallType', 'monolith', this)">Monolit</button>
+        </div>
+      </div>
+
+      <div id="surveyStep4" class="surveyStep hidden">
+        <h3>Taxminiy byudjet va istaklaringiz?</h3>
+        <p>Shundan so‘ng darhol AI smeta va 3D uyingiz ochiladi (1 marta bepul).</p>
+        <label>Mo‘ljallangan byudjet (mln so‘m)</label>
+        <div class="surveyChips" data-survey-group="budget">
+          <button type="button" class="sChip" onclick="pickSurveyOption('budget', 450, this)">450 mln</button>
+          <button type="button" class="sChip active" onclick="pickSurveyOption('budget', 650, this)">650 mln</button>
+          <button type="button" class="sChip" onclick="pickSurveyOption('budget', 950, this)">950+ mln</button>
+        </div>
+        <label for="surveyPromptInput">Qo‘shimcha xohish (ixtiyoriy)</label>
+        <input id="surveyPromptInput" placeholder="Masalan: Katta oshxona, tejamkor material, tez bitish">
+      </div>
+
+      <div class="surveyNav">
+        <button id="surveyPrevBtn" type="button" onclick="prevSurveyStep()" class="btn ghost small">← Ortga</button>
+        <button id="surveyNextBtn" type="button" onclick="nextSurveyStep()" class="btn small">Keyingi →</button>
+      </div>
+    </div>
+
+    <div id="tgStepForm" class="hidden">
+      <div id="authGateBanner" class="authGateBanner hidden"></div>
       <div class="phoneAuthField">
         <label for="authPhoneInput">Telefon raqamingiz</label>
         <input id="authPhoneInput" type="tel" inputmode="tel" autocomplete="tel" placeholder="+998 90 123 45 67" onkeydown="if(event.key==='Enter') requestPhoneOtp()">
@@ -345,6 +441,7 @@
         Raqamsiz 1 bosishda Telegram orqali kirish
       </button>
       <p class="tgHint">Telefon raqamingizni kiriting — 6 xonali tasdiqlash kodi Telegram botga avtomatik boradi. Yangi foydalanuvchilar kirgach ism, shahar va rolini tanlaydi.</p>
+      <button id="backToGateBtn" type="button" onclick="backToEntryGate()" class="otpLinkBtn mtGateBack">← Yo‘nalish tanloviga qaytish</button>
     </div>
 
     <div id="tgStepWait" class="tgWaitBox hidden">
@@ -379,7 +476,7 @@
   <div class="navRight">
     <span id="userMini"></span>
     <button id="adminNavBtn" type="button" onclick="openAdminPanel()" class="miniBtn adminPill hidden">🛡 Logova</button>
-    <button onclick="logout()" class="miniBtn">Chiqish</button>
+    <button id="authActionBtn" onclick="handleTopAuthAction()" class="miniBtn">Chiqish</button>
   </div>
 </nav>
 
@@ -400,6 +497,14 @@
 
 <main>
 <section id="page-customer-home" class="page active">
+  <div id="guestTrialBanner" class="guestTrialBanner hidden">
+    <div>
+      <b>🔓 Mehmon sinov rejimi faol</b>
+      <small>1 marta bepul AI smeta, 3D model va bozor katalogini ko‘rishingiz mumkin. Smetani yuklab olish va sotuvchi raqamlari kirishdan keyin ochiladi.</small>
+    </div>
+    <button type="button" class="btn small" onclick="requireRegisteredUser('Smetani saqlash va barcha imkoniyatlarni ochish uchun ro‘yxatdan o‘ting.', 'customer-home')">Ro‘yxatdan o‘tish</button>
+  </div>
+
   <div class="dashTop">
     <div class="welcome">
       <h1>Uy quruvchi paneli</h1>
@@ -664,7 +769,7 @@
         <button class="btn small" onclick="build3D()">↻ Yangilash</button>
         <button id="cutawayBtn" class="btn ghost small" onclick="toggleCutaway3D()">◫ Ichki reja (tomni yechish)</button>
         <button id="lightingBtn" class="btn ghost small" onclick="toggleLighting3D()">🌙 Kechki yorug‘lik</button>
-        <button class="btn ghost small" onclick="download3DSnapshot()">📸 PNG yuklash</button>
+        <button class="btn ghost small" onclick="handleDownload3DSnapshot()">📸 PNG yuklash</button>
         <select id="arScale" class="miniSelect" title="AR masshtab">
           <option value="0.02">1:50</option>
           <option value="0.05" selected>1:20</option>
@@ -682,7 +787,13 @@
 
 <section id="page-result" class="page">
   <button class="back" onclick="openPage('projects')">← Ortga</button>
-  <div class="pageHead"><span class="badge">Natija</span><h2>AI bashorat va smeta</h2><p>Uyingiz uchun qancha material, qancha vaqt va qancha pul kerakligi.</p></div>
+  <div class="pageHead resultHeadRow">
+    <div><span class="badge">Natija</span><h2>AI bashorat va smeta</h2><p>Uyingiz uchun qancha material, qancha vaqt va qancha pul kerakligi.</p></div>
+    <div class="resultHeadActions">
+      <button type="button" class="btn small" onclick="downloadProjectEstimate()">📥 Smetani yuklab olish</button>
+      <button type="button" class="btn ghost small" onclick="saveCurrentProjectManually()">💾 Loyihani saqlash</button>
+    </div>
+  </div>
 
   <section id="projectOutput" class="project-block hidden"></section>
 

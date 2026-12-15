@@ -930,7 +930,7 @@ body {
 .registerCard {
   position: relative;
   z-index: 1;
-  width: min(470px, 92%);
+  width: min(540px, 94%);
   background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(24px);
   border: 1px solid var(--line);
@@ -2203,4 +2203,284 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
 
 @media (max-width: 900px) {
   .adminTabs { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ===== Role Curtain, Guest Survey & Value Gates ===== */
+.entryGate {
+  margin-top: 16px;
+  text-align: left;
+}
+
+.gateLabel {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--orange);
+  text-align: center;
+  margin-bottom: 12px;
+}
+
+.gateCards {
+  display: grid;
+  gap: 12px;
+}
+
+.gateOption {
+  width: 100%;
+  text-align: left;
+  padding: 16px 18px;
+  border-radius: 18px;
+  border: 1.5px solid var(--line-gold);
+  background: var(--bg);
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  font-family: inherit;
+  display: grid;
+  gap: 6px;
+}
+
+.gateOption:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px rgba(17, 24, 43, 0.09);
+  border-color: var(--orange);
+}
+
+.gateOption.providerTrack {
+  background: #FFFFFF;
+  border-color: var(--line);
+}
+
+.gateOption.providerTrack:hover {
+  border-color: var(--navy);
+}
+
+.gateBadge {
+  display: inline-block;
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 1px solid var(--line-gold);
+  color: var(--orange);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.gateBadge.dark {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: var(--champagne);
+}
+
+.gateHead {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.gateOption small {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.gateAction {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--orange);
+  margin-top: 2px;
+}
+
+.gateOption.providerTrack .gateAction {
+  color: var(--navy);
+}
+
+.gateExistingBtn {
+  margin-top: 14px;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.gateExistingBtn:hover {
+  color: var(--navy);
+}
+
+.guestSurveyBox {
+  margin-top: 14px;
+  padding: 18px 16px;
+  border-radius: 20px;
+  background: var(--bg);
+  border: 1px solid var(--line-gold);
+  text-align: left;
+}
+
+.surveyTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.surveyStepBadge {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.surveyProgressTrack {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(17, 24, 43, 0.10);
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.surveyProgressBar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--navy), var(--orange));
+  transition: width 0.25s ease;
+}
+
+.surveyStep h3 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  color: var(--navy);
+}
+
+.surveyStep p {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.surveyStep label {
+  display: block;
+  margin: 10px 0 6px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.surveyChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.sChip {
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #FFFFFF;
+  color: var(--navy);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+
+.sChip.active {
+  background: var(--navy);
+  color: var(--champagne);
+  border-color: var(--navy);
+}
+
+.surveyNav {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.authGateBanner {
+  margin-bottom: 14px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: var(--cream);
+  border: 1px solid var(--line-gold);
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.mtGateBack {
+  display: inline-block;
+  margin-top: 12px;
+}
+
+.guestTrialBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #11182B, #1B2540);
+  border: 1px solid var(--line-gold);
+  color: #FFFFFF;
+}
+
+.guestTrialBanner b {
+  display: block;
+  color: var(--champagne);
+  font-size: 14px;
+  margin-bottom: 2px;
+}
+
+.guestTrialBanner small {
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 12.5px;
+}
+
+.resultHeadRow {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.resultHeadActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.unlockPhoneBtn {
+  margin-top: 6px;
+  margin-bottom: 8px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-gold);
+  background: var(--cream);
+  color: var(--navy);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.unlockPhoneBtn:hover {
+  background: var(--navy);
+  color: var(--champagne);
+}
+
+@media (max-width: 720px) {
+  .guestTrialBanner { flex-direction: column; align-items: flex-start; }
 }

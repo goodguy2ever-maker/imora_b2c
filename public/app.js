@@ -2,10 +2,12 @@ const STORAGE_USER_KEY = "imora_user";
 const STORAGE_TOKEN_KEY = "imora_token";
 const STORAGE_PROJECTS_KEY = "imora_projects";
 const STORAGE_FAVORITES_KEY = "imora_favorites";
+const STORAGE_GUEST_TRIAL_KEY = "imora_guest_trial_used";
+const STORAGE_GUEST_PLAN_KEY = "imora_guest_last_plan";
 
 let currentUser = JSON.parse(localStorage.getItem(STORAGE_USER_KEY) || "null");
 let authToken = localStorage.getItem(STORAGE_TOKEN_KEY) || "";
-let currentPlan = null;
+let currentPlan = JSON.parse(localStorage.getItem(STORAGE_GUEST_PLAN_KEY) || "null");
 let roleMode = currentUser?.role || "customer";
 let currentListings = [];
 let currentOrders = [];
@@ -14,6 +16,22 @@ let savedProjects = JSON.parse(localStorage.getItem(STORAGE_PROJECTS_KEY) || "[]
 let favoriteListingIds = JSON.parse(localStorage.getItem(STORAGE_FAVORITES_KEY) || "[]");
 let telegramPollTimer = null;
 let phoneOtpState = { phone: "", requestId: "" };
+let guestCity = "Toshkent";
+let guestTrialUsed = localStorage.getItem(STORAGE_GUEST_TRIAL_KEY) === "1";
+let guestSessionActive = false;
+let preferredAuthRole = "customer";
+let pendingAuthReturnPage = "";
+let currentActivePage = "customer-home";
+let currentSurveyStep = 1;
+let surveyAnswers = {
+  city: "Toshkent",
+  floors: 2,
+  area: 160,
+  style: "Modern",
+  wallType: "brick",
+  budget: 650,
+  prompt: ""
+};
 
 function authHeaders(extra = {}) {
   const headers = { ...extra };
@@ -71,17 +89,186 @@ function setText(id, value) {
   if (el) el.textContent = value;
 }
 
-function showLogin(event) {
+function showLogin(event, directLogin = false, reason = "") {
   if (event) event.preventDefault();
-  cancelTelegramAuth();
+  const wantsLogova = window.location.pathname === "/logova";
+  if (wantsLogova || directLogin) {
+    openLoginCard(reason, wantsLogova ? "logova" : "login");
+    return;
+  }
+  backToEntryGate();
   byId("landingPage")?.classList.add("hidden");
+  byId("app")?.classList.add("hidden");
   const registerPage = byId("registerPage");
   registerPage?.classList.remove("hidden");
   registerPage?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+function backToEntryGate() {
+  cancelTelegramAuth();
+  preferredAuthRole = "customer";
+  pendingAuthReturnPage = "";
+  byId("tgStepForm")?.classList.add("hidden");
+  byId("guestSurveyBox")?.classList.add("hidden");
+  byId("tgStepWait")?.classList.add("hidden");
+  byId("tgStepOnboarding")?.classList.add("hidden");
+  byId("authGateBanner")?.classList.add("hidden");
+  byId("entryGate")?.classList.remove("hidden");
+}
+
+function openLoginCard(reason = "", track = "login") {
+  cancelTelegramAuth();
+  byId("entryGate")?.classList.add("hidden");
+  byId("guestSurveyBox")?.classList.add("hidden");
+  byId("tgStepWait")?.classList.add("hidden");
+  byId("tgStepOnboarding")?.classList.add("hidden");
+  byId("tgStepForm")?.classList.remove("hidden");
+
+  const banner = byId("authGateBanner");
+  const isProvider = track === "provider";
+  if (isProvider) preferredAuthRole = "provider";
+
+  const bannerMsg = reason || (isProvider
+    ? "🚜 Xizmat ko‘rsatuvchi (Usta, Texnika, Material do‘koni) sifatida kirish. Kirganingizdan so‘ng e’lon va buyurtmalar kabineti ochiladi."
+    : "");
+  if (banner) {
+    if (bannerMsg) {
+      banner.textContent = bannerMsg;
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+      banner.textContent = "";
+    }
+  }
+
+  const backBtn = byId("backToGateBtn");
+  if (backBtn) {
+    backBtn.classList.toggle("hidden", window.location.pathname === "/logova");
+  }
+
+  byId("landingPage")?.classList.add("hidden");
+  byId("app")?.classList.add("hidden");
+  const registerPage = byId("registerPage");
+  registerPage?.classList.remove("hidden");
+  registerPage?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function chooseVisitorTrack(track) {
+  if (track === "provider") {
+    openLoginCard("", "provider");
+    return;
+  }
+
+  preferredAuthRole = "customer";
+  if (guestTrialUsed && currentPlan?.project) {
+    enterGuestApp("result");
+    showToast("Sizning bepul sinov loyihangiz tiklandi. Yuklab olish yoki yangi hisob uchun ro‘yxatdan o‘ting.");
+    return;
+  }
+
+  byId("entryGate")?.classList.add("hidden");
+  byId("tgStepForm")?.classList.add("hidden");
+  byId("guestSurveyBox")?.classList.remove("hidden");
+  currentSurveyStep = 1;
+  renderSurveyStep();
+}
+
+function pickSurveyOption(key, value, btnEl) {
+  surveyAnswers[key] = value;
+  const group = btnEl?.closest(".surveyChips");
+  if (group) {
+    group.querySelectorAll(".sChip").forEach(btn => btn.classList.remove("active"));
+    btnEl.classList.add("active");
+  }
+  if (key === "area" && byId("surveyAreaCustom")) {
+    byId("surveyAreaCustom").value = String(value);
+  }
+}
+
+function renderSurveyStep() {
+  for (let i = 1; i <= 4; i++) {
+    byId(`surveyStep${i}`)?.classList.toggle("hidden", i !== currentSurveyStep);
+  }
+  setText("surveyStepBadge", `${currentSurveyStep} / 4`);
+  const bar = byId("surveyProgressBar");
+  if (bar) bar.style.width = `${currentSurveyStep * 25}%`;
+
+  const prevBtn = byId("surveyPrevBtn");
+  const nextBtn = byId("surveyNextBtn");
+  if (prevBtn) prevBtn.textContent = currentSurveyStep === 1 ? "← Tanlovga" : "← Ortga";
+  if (nextBtn) nextBtn.textContent = currentSurveyStep === 4 ? "📊 Natija va 3D modelni ko‘rish →" : "Keyingi →";
+}
+
+function prevSurveyStep() {
+  if (currentSurveyStep <= 1) {
+    backToEntryGate();
+    return;
+  }
+  currentSurveyStep -= 1;
+  renderSurveyStep();
+}
+
+function nextSurveyStep() {
+  if (currentSurveyStep < 4) {
+    currentSurveyStep += 1;
+    renderSurveyStep();
+    return;
+  }
+  finishGuestSurvey();
+}
+
+async function finishGuestSurvey() {
+  const customArea = Number(byId("surveyAreaCustom")?.value);
+  if (Number.isFinite(customArea) && customArea >= 40) {
+    surveyAnswers.area = customArea;
+  }
+  const promptText = inputValue("surveyPromptInput").trim();
+  const wallLabelMap = { brick: "Pishiq g‘isht", gazoblock: "Gazoblok", monolith: "Monolit" };
+  surveyAnswers.prompt = promptText ||
+    `${surveyAnswers.city} shahrida ${surveyAnswers.area} m², ${surveyAnswers.floors} qavatli ${surveyAnswers.style} uslubidagi uy (${wallLabelMap[surveyAnswers.wallType] || "g‘isht"}).`;
+
+  guestCity = surveyAnswers.city || "Toshkent";
+  const areaInput = byId("pTotalArea");
+  if (areaInput) areaInput.value = String(surveyAnswers.area);
+  if (byId("area")) byId("area").value = String(surveyAnswers.area);
+  if (byId("pFloors")) byId("pFloors").value = String(surveyAnswers.floors);
+  if (byId("floors")) byId("floors").value = String(surveyAnswers.floors);
+  if (byId("pStyle")) byId("pStyle").value = surveyAnswers.style;
+  if (byId("style")) byId("style").value = surveyAnswers.style;
+  if (byId("pWall")) byId("pWall").value = surveyAnswers.wallType;
+  if (byId("wallType")) byId("wallType").value = surveyAnswers.wallType;
+  if (byId("budget")) byId("budget").value = String(surveyAnswers.budget);
+  if (byId("prompt")) byId("prompt").value = surveyAnswers.prompt;
+
+  if (typeof window.setPlannerTotalArea === "function") window.setPlannerTotalArea(surveyAnswers.area);
+  if (typeof window.setPlannerParam === "function") {
+    window.setPlannerParam("floors", surveyAnswers.floors);
+    window.setPlannerParam("style", surveyAnswers.style);
+    window.setPlannerParam("wallType", surveyAnswers.wallType);
+  }
+
+  await enterGuestApp("result");
+  await createPlan();
+}
+
+function requireRegisteredUser(reason = "Bu imkoniyatdan foydalanish uchun ro‘yxatdan o‘ting.", returnPage = "") {
+  if (currentUser) return true;
+  pendingAuthReturnPage = returnPage || currentActivePage || "result";
+  preferredAuthRole = "customer";
+  openLoginCard(reason, "gate");
+  showToast(reason, false);
+  return false;
+}
+
 function backToLanding() {
   cancelTelegramAuth();
+  if (!currentUser && guestSessionActive && pendingAuthReturnPage) {
+    byId("registerPage")?.classList.add("hidden");
+    byId("app")?.classList.remove("hidden");
+    openPage(pendingAuthReturnPage);
+    pendingAuthReturnPage = "";
+    return;
+  }
   byId("registerPage")?.classList.add("hidden");
   byId("landingPage")?.classList.remove("hidden");
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -109,7 +296,9 @@ function cancelTelegramAuth() {
   byId("phoneOtpBotLinkRow")?.classList.add("hidden");
   byId("tgStepWait")?.classList.add("hidden");
   byId("tgStepOnboarding")?.classList.add("hidden");
-  byId("tgStepForm")?.classList.remove("hidden");
+  if (byId("entryGate")?.classList.contains("hidden") && byId("guestSurveyBox")?.classList.contains("hidden")) {
+    byId("tgStepForm")?.classList.remove("hidden");
+  }
   const startBtn = byId("tgStartBtn");
   if (startBtn) startBtn.disabled = false;
   const reqBtn = byId("requestOtpBtn");
@@ -243,14 +432,18 @@ async function handleAuthenticatedUser(user, token) {
 
   if (!currentUser.profileCompleted && !currentUser.isAdmin) {
     byId("landingPage")?.classList.add("hidden");
+    byId("app")?.classList.add("hidden");
     byId("registerPage")?.classList.remove("hidden");
+    byId("entryGate")?.classList.add("hidden");
+    byId("guestSurveyBox")?.classList.add("hidden");
     byId("tgStepForm")?.classList.add("hidden");
     byId("tgStepWait")?.classList.add("hidden");
     byId("tgStepOnboarding")?.classList.remove("hidden");
     if (byId("onboardName")) byId("onboardName").value = currentUser.name || "";
     if (byId("onboardPhone")) byId("onboardPhone").value = currentUser.phone || "";
-    if (byId("onboardCity")) byId("onboardCity").value = currentUser.city || "Toshkent";
-    if (byId("onboardRole")) byId("onboardRole").value = currentUser.role === "provider" ? "provider" : "customer";
+    if (byId("onboardCity")) byId("onboardCity").value = currentUser.city || guestCity || "Toshkent";
+    const defaultRole = preferredAuthRole === "provider" || currentUser.role === "provider" ? "provider" : "customer";
+    if (byId("onboardRole")) byId("onboardRole").value = defaultRole;
     return;
   }
 
@@ -436,15 +629,47 @@ async function loadUserWorkspaceData() {
   } catch (_e) {}
 }
 
+async function enterGuestApp(initialPage = "customer-home") {
+  guestSessionActive = true;
+  byId("landingPage")?.classList.add("hidden");
+  byId("registerPage")?.classList.add("hidden");
+  byId("app")?.classList.remove("hidden");
+  setText("userMini", `Mehmon (${guestCity}) · 1 bepul sinov`);
+  setText("authActionBtn", "Kirish / Ro‘yxat");
+  byId("adminNavBtn")?.classList.add("hidden");
+  byId("adminSideBtn")?.classList.add("hidden");
+  byId("guestTrialBanner")?.classList.remove("hidden");
+  byId("customerSidebar")?.classList.remove("hidden");
+  document.querySelector(".appLayout")?.classList.remove("providerMode");
+
+  setRoleMode("customer");
+  if (currentPlan?.project) {
+    renderResult(currentPlan);
+  }
+  openPage(initialPage);
+  loadListings();
+}
+
+function handleTopAuthAction() {
+  if (currentUser) {
+    logout();
+    return;
+  }
+  requireRegisteredUser("Barcha imkoniyatlarni ochish va hisobingizni saqlash uchun ro‘yxatdan o‘ting.", currentActivePage);
+}
+
 async function enterApp() {
   if (!currentUser) return;
+  guestSessionActive = false;
 
   byId("landingPage")?.classList.add("hidden");
   byId("registerPage")?.classList.add("hidden");
   byId("app")?.classList.remove("hidden");
   setText("userMini", currentUserLabel());
+  setText("authActionBtn", "Chiqish");
   byId("adminNavBtn")?.classList.toggle("hidden", !currentUser.isAdmin);
   byId("adminSideBtn")?.classList.toggle("hidden", !currentUser.isAdmin);
+  byId("guestTrialBanner")?.classList.add("hidden");
 
   const isProviderOnly = currentUser.role === "provider" && !currentUser.isAdmin;
   byId("customerSidebar")?.classList.toggle("hidden", isProviderOnly);
@@ -453,7 +678,35 @@ async function enterApp() {
 
   setRoleMode(currentUser.role || "customer");
   await loadUserWorkspaceData();
-  openHome();
+
+  // Persist guest trial plan seamlessly into the newly authenticated user's account
+  const guestPlanJson = localStorage.getItem(STORAGE_GUEST_PLAN_KEY);
+  if (guestPlanJson) {
+    try {
+      const parsedGuestPlan = JSON.parse(guestPlanJson);
+      if (parsedGuestPlan?.project && !isProviderOnly) {
+        currentPlan = parsedGuestPlan;
+        await saveProjectSnapshot(parsedGuestPlan);
+        // Re-fetch once if phones were locked so supplier/master numbers unlock immediately
+        if (parsedGuestPlan.suppliers?.some(s => s.phoneLocked) || parsedGuestPlan.masters?.some(m => m.phoneLocked)) {
+          const freshPlan = await fetchPlan().catch(() => null);
+          if (freshPlan && !freshPlan.error) {
+            currentPlan = freshPlan;
+            renderResult(freshPlan);
+          }
+        }
+      }
+    } catch (_e) {}
+    localStorage.removeItem(STORAGE_GUEST_PLAN_KEY);
+  }
+
+  const returnTarget = pendingAuthReturnPage;
+  pendingAuthReturnPage = "";
+  if (returnTarget && canOpenPage(returnTarget) && !isProviderOnly) {
+    openPage(returnTarget);
+  } else {
+    openHome();
+  }
   loadListings();
   loadOrders();
 }
@@ -502,11 +755,16 @@ async function logout() {
 
 function openPage(name) {
   if (!canOpenPage(name)) {
+    if (!currentUser) {
+      requireRegisteredUser("Bu bo‘limdan foydalanish uchun ro‘yxatdan o‘ting.", name);
+      return;
+    }
     openHome();
     showToast("Bu bo‘lim sizning rolingiz uchun yopiq.", false);
     return;
   }
 
+  currentActivePage = name;
   document.querySelectorAll(".page").forEach(page => page.classList.remove("active"));
   byId(`page-${name}`)?.classList.add("active");
   updateSidebarActive(name);
@@ -534,7 +792,21 @@ function openHome() {
 }
 
 function canOpenPage(name) {
-  if (!currentUser) return name === "customer-home";
+  if (!currentUser) {
+    return new Set([
+      "customer-home",
+      "planner",
+      "result",
+      "ai3d",
+      "market",
+      "equipment",
+      "marketplace-all",
+      "ready-projects",
+      "messages",
+      "favorites",
+      "projects"
+    ]).has(name);
+  }
   if (currentUser.isAdmin) return ROLE_PAGES.admin.has(name);
   const role = currentUser.role || "customer";
   return ROLE_PAGES[role]?.has(name);
@@ -573,7 +845,7 @@ function buildPlanPayload() {
     floors: inputNumber("floors"),
     rooms: inputNumber("rooms"),
     budget: inputNumber("budget"),
-    city: currentUser?.city || "Toshkent",
+    city: currentUser?.city || guestCity || "Toshkent",
     style: inputValue("style", "Modern"),
     wallType: inputValue("wallType", "brick"),
     foundationType: inputValue("foundationType", "strip"),
@@ -593,6 +865,14 @@ async function fetchPlan() {
 }
 
 async function createPlan() {
+  if (!currentUser && guestTrialUsed) {
+    requireRegisteredUser(
+      "1 martalik bepul AI smeta sinovingiz ishlatildi. Yangi smeta hisoblash va saqlash uchun ro‘yxatdan o‘ting.",
+      "planner"
+    );
+    return null;
+  }
+
   setText("aiText", "AI hisob-kitob tayyorlayapti...");
   openPage("result");
 
@@ -610,9 +890,68 @@ async function createPlan() {
   }
 
   currentPlan = data;
+  if (!currentUser) {
+    guestTrialUsed = true;
+    localStorage.setItem(STORAGE_GUEST_TRIAL_KEY, "1");
+    localStorage.setItem(STORAGE_GUEST_PLAN_KEY, JSON.stringify(data));
+  }
+
   renderResult(data);
   await saveProjectSnapshot(data);
   return data;
+}
+
+function downloadProjectEstimate() {
+  if (!requireRegisteredUser("Smeta hisobotini yuklab olish uchun ro‘yxatdan o‘ting.", "result")) return;
+  if (!currentPlan?.project) {
+    showToast("Avval loyiha smetasini yarating.", false);
+    return;
+  }
+
+  const { project, materials = [], costs = {}, aiText = "" } = currentPlan;
+  const totalArea = Math.round(Number(project.area || 0) * Number(project.floors || 1));
+  const rowsHtml = materials
+    .map(m => `<tr><td>${escapeHtml(m.name)}</td><td>${Number(m.qty).toLocaleString("uz-UZ")} ${escapeHtml(m.unit)}</td><td>${money(m.total)}</td></tr>`)
+    .join("");
+  const html = `<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>IMORA Smeta — ${totalArea} m²</title>
+<style>body{font-family:Segoe UI,Arial,sans-serif;max-width:860px;margin:32px auto;padding:0 20px;color:#11182B}
+h1{color:#11182B;border-bottom:3px solid #D48024;padding-bottom:8px}table{width:100%;border-collapse:collapse;margin:18px 0}
+th,td{border:1px solid #DCE4EF;padding:9px 12px;text-align:left}th{background:#11182B;color:#fff}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}.box{padding:12px;border:1px solid #E4C399;border-radius:10px;background:#FAF5EE}
+.ai{white-space:pre-line;background:#F4F8FC;padding:14px;border-radius:10px;border:1px solid #DCE4EF}</style></head>
+<body><h1>IMORA — AI Qurilish Smeta Hisoboti</h1>
+<p><b>Buyurtmachi:</b> ${escapeHtml(currentUser?.name || "")} (${escapeHtml(currentUser?.phone || "")}) · <b>Shahar:</b> ${escapeHtml(project.city)}</p>
+<div class="kpi"><div class="box"><b>Maydon:</b><br>${totalArea} m² (${project.floors} qavat)</div>
+<div class="box"><b>Jami smeta:</b><br>${money(costs.totalCost || 0)}</div>
+<div class="box"><b>Materiallar:</b><br>${money(costs.materialTotal || 0)}</div></div>
+<table><thead><tr><th>Material</th><th>Miqdor</th><th>Summasi</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+<h3>AI Xulosa</h3><div class="ai">${escapeHtml(aiText)}</div></body></html>`;
+
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `imora-smeta-${totalArea}m2.html`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast("Smeta hisoboti yuklab olindi!");
+}
+
+function handleDownload3DSnapshot() {
+  if (!requireRegisteredUser("3D model rasmini yuklab olish uchun ro‘yxatdan o‘ting.", "ai3d")) return;
+  if (typeof window.download3DSnapshot === "function") {
+    window.download3DSnapshot();
+  }
+}
+
+async function saveCurrentProjectManually() {
+  if (!requireRegisteredUser("Loyihani profilingizga saqlash uchun ro‘yxatdan o‘ting.", "result")) return;
+  if (!currentPlan?.project) {
+    showToast("Avval loyiha smetasini yarating.", false);
+    return;
+  }
+  await saveProjectSnapshot(currentPlan);
+  showToast("Loyiha profilingizga saqlandi!");
 }
 
 async function saveProjectSnapshot(data) {
@@ -675,23 +1014,41 @@ function newProjectCard() {
   `;
 }
 
+function displayedProjects() {
+  if (savedProjects.length) return savedProjects;
+  if (!currentUser && currentPlan?.project) {
+    const p = currentPlan.project;
+    const totalArea = Math.round(Number(p.area || 0) * Number(p.floors || 1));
+    return [{
+      id: "GUEST-TRIAL",
+      title: `${totalArea} m² ${p.style || "uy"} (Sinov)`,
+      city: p.city || guestCity || "Toshkent",
+      plan: currentPlan
+    }];
+  }
+  return [];
+}
+
 function renderHomeProjects() {
   const box = byId("homeProjects");
   if (!box) return;
-  const cards = savedProjects.slice(0, 3).map((project, index) => projectCard(project, index, true));
+  const list = displayedProjects();
+  const cards = list.slice(0, 3).map((project, index) => projectCard(project, index, true));
   box.innerHTML = cards.join("") + newProjectCard();
 }
 
 function renderSavedProjects() {
   const box = byId("savedProjects");
   if (!box) return;
-  box.innerHTML = savedProjects.length
-    ? savedProjects.map((project, index) => projectCard(project, index)).join("") + newProjectCard()
+  const list = displayedProjects();
+  box.innerHTML = list.length
+    ? list.map((project, index) => projectCard(project, index)).join("") + newProjectCard()
     : `<div class="emptyState"><h3>Hali saqlangan prayekt yo‘q.</h3><p>Planner orqali AI hisob-kitob qilsangiz, natija avtomatik shu yerga tushadi.</p></div>${newProjectCard()}`;
 }
 
 function restoreProject(index, target = "result") {
-  const item = savedProjects[index];
+  const list = displayedProjects();
+  const item = list[index];
   if (!item?.plan) return;
   currentPlan = item.plan;
   renderResult(currentPlan);
@@ -797,6 +1154,7 @@ function renderResult(data) {
 }
 
 async function askAiFollowup() {
+  if (!requireRegisteredUser("AI maslahatchi bilan davomiy savol-javob uchun ro‘yxatdan o‘ting.", "result")) return;
   const input = byId("aiFollowupInput");
   const btn = byId("aiFollowupBtn");
   const ansBox = byId("aiFollowupAnswer");
@@ -1038,17 +1396,21 @@ function renderSuppliers(suppliers) {
   const box = byId("supplierCards");
   if (!box) return;
 
-  box.innerHTML = suppliers.slice(0, 3).map((supplier, index) => `
+  box.innerHTML = suppliers.slice(0, 3).map((supplier, index) => {
+    const locked = !currentUser || supplier.phoneLocked;
+    return `
     <div class="itemCard">
       <h3>${escapeHtml(supplier.name)}</h3>
       <p>${escapeHtml(supplier.city)} · ${supplier.rating} reyting · ${escapeHtml(supplier.delivery)}</p>
       <p><b>Status:</b> ${escapeHtml(supplier.status)}</p>
       <p><b>Ombor mosligi:</b> ${supplier.inventoryFit}%</p>
       <span class="status ${statusClass(supplier.score)}">${statusText(supplier.score)} · ${supplier.score}%</span>
-      <p>${escapeHtml(supplier.phone)}</p>
+      <p><b>Telefon:</b> ${locked ? "+998 •• ••• •• ••" : escapeHtml(supplier.phone)}</p>
+      ${locked ? `<button type="button" class="unlockPhoneBtn" onclick="requireRegisteredUser('Sotuvchi raqamini ko‘rish uchun ro‘yxatdan o‘ting.', 'market')">🔓 Raqamni ko‘rish</button>` : ""}
       <button class="ord wide" id="sup${index}" onclick="orderSupplier(${index})">Shu sotuvchidan buyurtma</button>
     </div>
-  `).join("");
+  `;
+  }).join("");
 }
 
 function renderTools(tools) {
@@ -1073,7 +1435,9 @@ function renderMasters(masters) {
   const box = byId("mastersCards");
   if (!box) return;
 
-  box.innerHTML = masters.map((master, index) => `
+  box.innerHTML = masters.map((master, index) => {
+    const locked = !currentUser || master.phoneLocked;
+    return `
     <div class="itemCard">
       <h3>${escapeHtml(master.role)}</h3>
       <p>${escapeHtml(master.city)} · ${master.rating} reyting</p>
@@ -1081,12 +1445,14 @@ function renderMasters(masters) {
       <p><b>Narx:</b> ${money(master.rate)} / ${escapeHtml(master.unit)}</p>
       <p class="big">Jami: <b>${money(master.total)}</b></p>
       <span class="status ${master.available ? "ok" : "warn"}">${master.available ? "Band qilish mumkin" : "Hozir band"}</span>
-      <p>${escapeHtml(master.phone)}</p>
+      <p><b>Telefon:</b> ${locked ? "+998 •• ••• •• ••" : escapeHtml(master.phone)}</p>
+      ${locked ? `<button type="button" class="unlockPhoneBtn" onclick="requireRegisteredUser('Usta telefon raqamini ko‘rish uchun ro‘yxatdan o‘ting.', 'equipment')">🔓 Raqamni ko‘rish</button>` : ""}
       <button class="ord wide" id="ms${index}" ${master.available ? "" : "disabled"} onclick="bookMaster(${index})">
         ${master.available ? "Ustani band qilish" : "Navbatga yozilish"}
       </button>
     </div>
-  `).join("");
+  `;
+  }).join("");
 }
 
 function renderStages(stages) {
@@ -1147,6 +1513,7 @@ function markButtonDone(button, label) {
 }
 
 async function orderMaterial(index) {
+  if (!requireRegisteredUser("Material buyurtma berish uchun ro‘yxatdan o‘ting.", "market")) return;
   const material = currentPlan?.materials?.[index];
   if (!material) return;
 
@@ -1175,6 +1542,7 @@ async function orderMaterial(index) {
 }
 
 async function orderSupplier(index) {
+  if (!requireRegisteredUser("Sotuvchidan buyurtma berish uchun ro‘yxatdan o‘ting.", "market")) return;
   const supplier = currentPlan?.suppliers?.[index];
   if (!supplier) return;
 
@@ -1202,6 +1570,7 @@ async function orderSupplier(index) {
 }
 
 async function bookEquipment(index) {
+  if (!requireRegisteredUser("Texnikani band qilish uchun ro‘yxatdan o‘ting.", "equipment")) return;
   const tool = currentPlan?.tools?.[index];
   if (!tool) return;
 
@@ -1229,6 +1598,7 @@ async function bookEquipment(index) {
 }
 
 async function bookMaster(index) {
+  if (!requireRegisteredUser("Ustani band qilish uchun ro‘yxatdan o‘ting.", "equipment")) return;
   const master = currentPlan?.masters?.[index];
   if (!master) return;
 
@@ -1256,7 +1626,7 @@ async function bookMaster(index) {
 }
 
 function isOwnListing(item) {
-  if (!currentUser) return true;
+  if (!currentUser) return false;
   if (item.userId && currentUser.id) return item.userId === currentUser.id;
   return Boolean(currentUser.phone) && (item.ownerPhone === currentUser.phone || item.phone === currentUser.phone);
 }
@@ -1266,6 +1636,7 @@ function isFavoriteListing(id) {
 }
 
 async function toggleFavoriteListing(id) {
+  if (!requireRegisteredUser("Yoqtirgan e’lonlarni saqlash uchun ro‘yxatdan o‘ting.", "marketplace-all")) return;
   const strId = String(id);
   if (isFavoriteListing(strId)) {
     favoriteListingIds = favoriteListingIds.filter(itemId => itemId !== strId);
@@ -1292,6 +1663,7 @@ function listingCard(item, editable = false) {
   const status = item.status || "Published";
   const statusTextLabel = status === "Published" ? "Tasdiqlangan ✓" : (status === "Moderation" ? "Moderatsiyada" : status);
   const liked = isFavoriteListing(item.id);
+  const phoneLocked = !currentUser || item.phoneLocked;
   return `
     <div class="itemCard">
       ${canOrder ? `<button class="favBtn ${liked ? "active" : ""}" onclick="toggleFavoriteListing('${safeId}')" title="Yoqtirganlarga saqlash">☆</button>` : ""}
@@ -1300,7 +1672,8 @@ function listingCard(item, editable = false) {
       <p><b>Tur:</b> ${escapeHtml(item.typeLabel)}</p>
       <p><b>Narx:</b> ${Number(item.price).toLocaleString("uz-UZ")} so‘m / ${escapeHtml(item.unit)}</p>
       <p><b>Ombor:</b> ${Number(item.stock).toLocaleString("uz-UZ")}</p>
-      <p><b>Telefon:</b> ${escapeHtml(item.phone)}</p>
+      <p><b>Telefon:</b> ${phoneLocked ? "+998 •• ••• •• ••" : escapeHtml(item.phone)}</p>
+      ${!editable && phoneLocked ? `<button type="button" class="unlockPhoneBtn" onclick="requireRegisteredUser('Sotuvchi / usta telefon raqamini olish uchun ro‘yxatdan o‘ting.', 'marketplace-all')">🔓 Raqamni olish</button>` : ""}
       <span class="status ${status === "Moderation" ? "warn" : "ok"}">${escapeHtml(statusTextLabel)}</span>
       ${editable ? `
         <div class="listingActions">
@@ -1376,7 +1749,10 @@ function renderFavorites() {
 
 async function loadListings() {
   try {
-    const response = await fetch("/api/listings");
+    const response = await fetch("/api/listings", {
+      headers: authHeaders(),
+      credentials: "same-origin"
+    });
     const data = await response.json();
     currentListings = data.listings || [];
     renderListings();
@@ -1532,6 +1908,7 @@ async function deleteListing(id) {
 }
 
 async function orderListing(id) {
+  if (!requireRegisteredUser("Buyurtma berish va sotuvchi bilan bog‘lanish uchun ro‘yxatdan o‘ting.", "marketplace-all")) return;
   const item = currentListings.find(listing => listing.id === id);
   if (!item) return;
 

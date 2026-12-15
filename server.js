@@ -94,7 +94,13 @@ function serializeUser(row) {
   };
 }
 
-function serializeListing(row) {
+function maskPhoneForGuest(phone) {
+  return phone ? "+998 •• ••• •• ••" : "";
+}
+
+function serializeListing(row, includeContact = true) {
+  const realPhone = row.phone || "";
+  const realOwnerPhone = row.owner_phone || row.phone || "";
   return {
     id: String(row.id),
     userId: row.user_id || null,
@@ -105,10 +111,11 @@ function serializeListing(row) {
     price: Number(row.price) || 0,
     unit: row.unit || "dona",
     stock: Number(row.stock) || 0,
-    phone: row.phone,
+    phone: includeContact ? realPhone : maskPhoneForGuest(realPhone),
     city: row.city || "Toshkent",
     note: row.note || "",
-    ownerPhone: row.owner_phone || row.phone || "",
+    ownerPhone: includeContact ? realOwnerPhone : "",
+    phoneLocked: !includeContact,
     status: row.status || "Moderation",
     createdAt: row.created_at,
     updatedAt: row.updated_at || null
@@ -1168,8 +1175,16 @@ app.post("/api/plan", async (req,res)=>{
       {project,materials,tools,costs:{materialTotal,workCost,rentCost,transportCost,totalCost},stageCosts,assessment,promptAnalysis},
       fallbackText
     );
+    const includeContact = Boolean(req.user);
+    const safeSuppliers = includeContact
+      ? suppliersMatched
+      : suppliersMatched.map(s => ({ ...s, phone: maskPhoneForGuest(s.phone), phoneLocked: true }));
+    const safeMasters = includeContact
+      ? masters
+      : masters.map(m => ({ ...m, phone: maskPhoneForGuest(m.phone), phoneLocked: true }));
+
     res.json({
-      project,materials,tools,masters,prediction:pred,suppliers:suppliersMatched,assessment,
+      project,materials,tools,masters:safeMasters,prediction:pred,suppliers:safeSuppliers,assessment,
       knowledgeRules:assessment.knowledgeRules,stageCosts,tiers,promptAnalysis,
       costs:{materialTotal,workCost,rentCost,transportCost,totalCost},
       aiText: aiResult.text,
@@ -1188,7 +1203,7 @@ app.post("/api/ai/ask", async (req,res)=>{
   }
 });
 
-app.post("/api/order", async (req,res)=>{
+app.post("/api/order", requireAuth, async (req,res)=>{
   try{
     const item = cleanText(req.body.item);
     if(!item){ const e=new Error("Mahsulot nomi kerak"); e.status=400; throw e; }
@@ -1278,7 +1293,7 @@ app.get("/api/orders", async (req,res)=>{
   }catch(e){res.status(500).json({error:"Buyurtmalarni yuklashda xatolik"})}
 });
 
-app.post("/api/book", async (req,res)=>{
+app.post("/api/book", requireAuth, async (req,res)=>{
   try{
     const target = cleanText(req.body.target);
     const kind = cleanText(req.body.kind, "master"); // master | equipment
@@ -1329,8 +1344,9 @@ app.post("/api/book", async (req,res)=>{
   }catch(e){res.status(e.status||500).json({error:e.status?e.message:"Band qilishda xatolik"})}
 });
 
-app.get("/api/listings", async (_req,res)=>{
+app.get("/api/listings", async (req,res)=>{
   try{
+    const includeContact = Boolean(req.user);
     if (hasSupabase()) {
       const { data, error } = await supabase
         .from("listings")
@@ -1338,9 +1354,12 @@ app.get("/api/listings", async (_req,res)=>{
         .neq("status", "Rejected")
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return res.json({ listings: (data || []).map(serializeListing) });
+      return res.json({ listings: (data || []).map(row => serializeListing(row, includeContact)) });
     }
-    res.json({listings:listings.slice().reverse()});
+    const list = listings.slice().reverse().map(item =>
+      includeContact ? item : { ...item, phone: maskPhoneForGuest(item.phone), ownerPhone: "", phoneLocked: true }
+    );
+    res.json({listings:list});
   }catch(e){res.status(500).json({error:"E’lonlarni yuklashda xatolik"})}
 });
 
