@@ -496,6 +496,18 @@
   </div>
 </aside>
 
+<aside id="providerSidebar" class="customerSidebar hidden">
+  <div class="sideLogo">IMO<span>RA</span> <small class="sideRoleBadge">B2B</small></div>
+  <div class="sideMenu">
+    <button data-pvnav="listings" onclick="openProviderTab('listings')" class="sideLink active">📦 E’lonlar &amp; Qo‘shish</button>
+    <button data-pvnav="orders" onclick="openProviderTab('orders')" class="sideLink">🔔 Buyurtmalar <span id="provSideOrderCount" class="sidePill">0</span></button>
+    <button data-pvnav="builder" onclick="openProviderTab('builder')" class="sideLink">👷 Brigada Profili</button>
+    <button data-pvnav="tenders" onclick="openProviderTab('tenders')" class="sideLink">🏗 Ochiq Zakazlar</button>
+    <button data-page="marketplace-all" onclick="openPage('marketplace-all')" class="sideLink">🛒 Marketplace ko‘rish</button>
+    <button data-page="settings" onclick="openPage('settings')" class="sideLink">⚙️ Sozlanmalar</button>
+  </div>
+</aside>
+
 <main>
 <section id="page-customer-home" class="page active">
   <div id="guestTrialBanner" class="guestTrialBanner hidden">
@@ -554,20 +566,50 @@
 </section>
 
 <section id="page-marketplace-all" class="page">
-  <div class="pageHead"><span class="badge">Marketplace</span><h2>Material, texnika va tasdiqlangan quruvchilar</h2><p>Sotuvchi va operator tasdiqlagan brigadalarni tur, shahar va qidiruv bo‘yicha filterlang.</p></div>
-  <div class="marketFilters">
-    <input id="listingSearch" placeholder="Qidirish: sement, ekskavator, suvoqchi..." oninput="renderListings(); renderVerifiedBuilders();">
-    <select id="listingTypeFilter" onchange="renderListings()">
-      <option value="all">Hammasi</option>
-      <option value="material">Materiallar</option>
-      <option value="equipment">Texnika</option>
-      <option value="service">Quruvchi / usta</option>
-    </select>
-    <select id="listingCityFilter" onchange="renderListings(); renderVerifiedBuilders();">
-      <option value="all">Barcha shaharlar</option>
-      <option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Qo‘qon</option>
-    </select>
+  <div class="pageHead"><span class="badge">Marketplace</span><h2>Material, texnika va tasdiqlangan quruvchilar</h2><p>Sotuvchi va operator tasdiqlagan brigadalarni kategoriya, shahar, narx va reyting bo‘yicha filterlang.</p></div>
+
+  <div class="marketQuickChips" role="group" aria-label="Tezkor filterlar">
+    <button type="button" class="mChip active" data-mchip="all" onclick="applyMarketQuickChip('all')">Hammasi</button>
+    <button type="button" class="mChip" data-mchip="material" onclick="applyMarketQuickChip('material')">🧱 Materiallar</button>
+    <button type="button" class="mChip" data-mchip="equipment" onclick="applyMarketQuickChip('equipment')">🚜 Texnika</button>
+    <button type="button" class="mChip" data-mchip="service" onclick="applyMarketQuickChip('service')">👷 Usta / Brigada</button>
+    <button type="button" class="mChip" data-mchip="verified" onclick="applyMarketQuickChip('verified')">✅ Tasdiqlanganlar</button>
+    <button type="button" class="mChip" data-mchip="favorites" onclick="applyMarketQuickChip('favorites')">☆ Yoqtirganlar</button>
   </div>
+
+  <div class="glass marketFilterCard">
+    <div class="marketFiltersPro">
+      <input id="listingSearch" placeholder="Qidirish: sement, ekskavator, suvoqchi..." oninput="renderListings(); renderVerifiedBuilders();">
+      <select id="listingTypeFilter" onchange="syncMarketChipsFromSelect(); renderListings();">
+        <option value="all">Barcha turlar</option>
+        <option value="material">Materiallar</option>
+        <option value="equipment">Texnika ijara</option>
+        <option value="service">Quruvchi / usta</option>
+      </select>
+      <select id="listingCityFilter" onchange="renderListings(); renderVerifiedBuilders();">
+        <option value="all">Barcha shaharlar</option>
+        <option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Namangan</option><option>Qo‘qon</option><option>Nukus</option><option>Urganch</option><option>Qarshi</option><option>Navoiy</option>
+      </select>
+      <select id="listingStatusFilter" onchange="syncMarketChipsFromSelect(); renderListings();">
+        <option value="all">Barcha holatlar</option>
+        <option value="published">Faqat tasdiqlangan ✓</option>
+        <option value="favorites">Faqat yoqtirganlar ☆</option>
+      </select>
+      <input id="listingPriceMin" type="number" min="0" placeholder="Narx dan (so‘m)" oninput="renderListings()">
+      <input id="listingPriceMax" type="number" min="0" placeholder="Narx gacha (so‘m)" oninput="renderListings()">
+      <select id="listingSortFilter" onchange="renderListings()">
+        <option value="newest">Saralash: Yangilari</option>
+        <option value="price_asc">Narx: Arzon → Qimmat</option>
+        <option value="price_desc">Narx: Qimmat → Arzon</option>
+        <option value="stock_desc">Ombor: Ko‘pdan kamga</option>
+      </select>
+      <button type="button" class="btn ghost small" onclick="resetMarketplaceFilters()">↺ Tozalash</button>
+    </div>
+    <div class="marketMetaRow">
+      <span id="marketResultCount" class="badge">Yuklanmoqda...</span>
+    </div>
+  </div>
+
   <div class="cards" id="allListings"></div>
 
   <div class="glass mt">
@@ -680,10 +722,10 @@
     <p>E’lonlar, buyurtmalar va bozor ko‘rinishini boshqaring.</p>
   </div>
   <div class="modules" id="providerModules">
-    <button onclick="openPage('provider')" class="module animUp"><span>01</span><b>Quruvchi Profili &amp; Rasmlar</b><small>Portfolio joylang va operator tasdiqlashidan o‘ting</small></button>
-    <button onclick="openPage('provider')" class="module animUp delay1"><span>02</span><b>Ochiq Uy Zakazlari</b><small>Mijozlar loyihalariga narx va muddat taklif qiling</small></button>
-    <button onclick="openPage('provider')" class="module animUp delay2"><span>03</span><b>E’lonlar va Buyurtmalar</b><small>Material/texnika e’lonlari va kelgan xabarnomalar</small></button>
-    <button onclick="openPage('market')" class="module animUp delay3"><span>04</span><b>Market ko‘rinishi</b><small>Mijozlar e’lonlaringizni qanday ko‘rishini tekshirish</small></button>
+    <button onclick="openProviderTab('builder')" class="module animUp"><span>01</span><b>Quruvchi Profili &amp; Rasmlar</b><small>Portfolio joylang va operator tasdiqlashidan o‘ting</small></button>
+    <button onclick="openProviderTab('tenders')" class="module animUp delay1"><span>02</span><b>Ochiq Uy Zakazlari</b><small>Mijozlar loyihalariga narx va muddat taklif qiling</small></button>
+    <button onclick="openProviderTab('listings')" class="module animUp delay2"><span>03</span><b>E’lonlar va Buyurtmalar</b><small>Material/texnika e’lonlari va kelgan xabarnomalar</small></button>
+    <button onclick="openPage('marketplace-all')" class="module animUp delay3"><span>04</span><b>Market ko‘rinishi</b><small>Mijozlar e’lonlaringizni qanday ko‘rishini tekshirish</small></button>
   </div>
 </section>
 
@@ -772,7 +814,24 @@
   <div class="kpis"><div><b id="totalCost">0</b><small>Umumiy budjet</small></div><div><b id="materialCost">0</b><small>Material</small></div><div><b id="workersCount">0</b><small>Ishchilar</small></div><div><b id="duration">0</b><small>Muddat</small></div></div>
   <div class="tableBox"><table><thead><tr><th>Material</th><th>Turi</th><th>Miqdor</th><th>Jami</th><th>Sotuvchi</th><th>Status</th><th>Amal</th></tr></thead><tbody id="materialsBody"></tbody></table></div>
   <div class="cards" id="supplierCards"></div>
-  <div class="glass mt"><h3>E’lon beruvchilardan material takliflari</h3><div class="cards oneCol" id="marketListings"></div></div>
+  <div class="glass mt">
+    <div class="canvasHead">
+      <h3>E’lon beruvchilardan material takliflari</h3>
+      <div class="marketInlineFilters">
+        <input id="marketOfferSearch" placeholder="Material qidirish..." oninput="renderListings()">
+        <select id="marketOfferCity" onchange="renderListings()">
+          <option value="all">Barcha shaharlar</option>
+          <option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Qo‘qon</option>
+        </select>
+        <select id="marketOfferSort" onchange="renderListings()">
+          <option value="newest">Yangilari</option>
+          <option value="price_asc">Arzon → Qimmat</option>
+          <option value="price_desc">Qimmat → Arzon</option>
+        </select>
+      </div>
+    </div>
+    <div class="cards oneCol" id="marketListings"></div>
+  </div>
 </section>
 
 <section id="page-equipment" class="page">
@@ -785,81 +844,145 @@
 </section>
 
 <section id="page-provider" class="page">
-  <div class="pageHead"><span class="badge">E’lon beruvchi</span><h2>Material, usta yoki texnika e’loni</h2><p>Bu bo‘lim sotuvchi, ishlab chiqaruvchi, usta va ijara beruvchilar uchun. E’lonlar backend orqali qabul qilinadi.</p></div>
-  <div class="layout">
-    <div class="glass">
-      <label>Biznes nomi</label><input id="listingBusiness" placeholder="Masalan: Toshkent Beton Servis">
-      <div class="grid2"><div><label>Tur</label><select id="listingType"><option value="material">Material sotuvchi</option><option value="equipment">Texnika ijara</option><option value="service">Usta / brigada</option></select></div><div><label>Mahsulot yoki xizmat</label><input id="listingTitle" placeholder="M400 sement, ekskavator, suvoqchi"></div></div>
-      <div class="grid2"><div><label>Narx</label><input id="listingPrice" type="number" value="68000"></div><div><label>Birlik</label><input id="listingUnit" placeholder="qop / kun / m²" value="qop"></div></div>
-      <div class="grid2"><div><label>Ombor / quvvat</label><input id="listingStock" type="number" value="1000"></div><div><label>Telefon</label><input id="listingPhone" placeholder="+998 90 123 45 67"></div></div>
-      <label>Izoh</label><textarea id="listingNote" placeholder="Yetkazib berish, kafolat, hudud yoki ish tajribasi"></textarea>
-      <button id="listingSubmit" onclick="createListing()" class="btn full">E’lonni joylash</button>
+  <div class="providerDashHead">
+    <div class="pageHead" style="margin-bottom:0">
+      <span class="badge">Tadbirkor Kabineti · 1-qadamda kirish</span>
+      <h2>E’lonlar, Buyurtmalar va Tender Birjasi</h2>
+      <p>Mahsulot yoki xizmat joylang, buyurtmalarni kuzating va tasdiqlangan quruvchi sifatida uy zakazlarida qatnashing.</p>
     </div>
-    <div class="glass">
-      <h3>E’lonlarim</h3>
-      <div id="listingStatus" class="aiText">Hali e’lon qo‘shilmagan.</div>
-      <div class="cards oneCol" id="listingCards"></div>
+    <div class="providerHeadActions">
+      <span id="providerTopVerifyPill" class="status warn">Profil tekshirilmoqda...</span>
+      <button type="button" class="btn ghost small" onclick="refreshProviderDashboard()">↻ Yangilash</button>
+      <button type="button" class="btn small" onclick="openProviderTab('listings'); byId('listingTitle')?.focus();">＋ Yangi e’lon</button>
     </div>
-  </div>
-  <div class="glass mt">
-    <h3>Buyurtma xabarnomalari <span id="orderCount" class="status warn">0</span></h3>
-    <div id="providerOrders" class="cards oneCol"><p>Hali buyurtma yo‘q.</p></div>
   </div>
 
-  <div class="glass mt" id="builderProfileCard">
-    <div class="builderSectionHead">
-      <div>
-        <span class="badge">Quruvchi Verifikatsiyasi</span>
-        <h3>Brigada / Prorab Profili va Bajargan Ishlar</h3>
-        <p>Rasmlaringizni yuklang — operator qo‘ng‘iroq qilib aniqlagach profilingiz Marketda ko‘rinadi va Tenderlarga taklif yubora olasiz.</p>
-      </div>
-      <span id="builderVerifyBadge" class="status warn">To‘ldirilmagan</span>
-    </div>
-    <div id="builderOperatorNoteBox" class="authGateBanner hidden"></div>
+  <div class="providerKpiGrid">
+    <div class="providerKpiCard"><span>Jami e’lonlarim</span><b id="provKpiListings">0</b></div>
+    <div class="providerKpiCard"><span>Tasdiqlangan</span><b id="provKpiApproved">0</b></div>
+    <div class="providerKpiCard"><span>Kelgan buyurtmalar</span><b id="provKpiOrders">0</b></div>
+    <div class="providerKpiCard"><span>Ochiq uy zakazlari</span><b id="provKpiTenders">0</b></div>
+  </div>
+
+  <div class="providerTabs" role="tablist">
+    <button type="button" class="pvTab active" data-pvtab="listings" onclick="openProviderTab('listings')">📦 E’lonlarim &amp; Qo‘shish</button>
+    <button type="button" class="pvTab" data-pvtab="orders" onclick="openProviderTab('orders')">🔔 Buyurtmalar <span id="orderCountTab" class="status ok">0</span></button>
+    <button type="button" class="pvTab" data-pvtab="builder" onclick="openProviderTab('builder')">👷 Brigada Profili</button>
+    <button type="button" class="pvTab" data-pvtab="tenders" onclick="openProviderTab('tenders')">🏗 Ochiq Zakazlar <span id="tenderCountTab" class="status ok">0</span></button>
+  </div>
+
+  <div id="pvtab-listings" class="pvTabPanel active">
     <div class="layout">
-      <div>
-        <label>Brigada / Prorab nomi</label><input id="builderCompany" placeholder="Masalan: Bunyodkor Prorab Jamoasi">
+      <div class="glass">
+        <div class="canvasHead">
+          <h3 id="listingFormHeading">Yangi e’lon joylash</h3>
+          <button id="listingCancelEdit" type="button" class="btn ghost small hidden" onclick="resetListingForm()">Bekor qilish</button>
+        </div>
         <div class="grid2">
-          <div>
-            <label>Asosiy yo‘nalish</label>
-            <select id="builderSpecialty">
-              <option value="pod_klyuch">Pod klyuch (Kalitgacha)</option>
-              <option value="karobka">Karobka (Poydevor, devor, tom)</option>
-              <option value="pardoz">Ichki pardoz / Remont</option>
-              <option value="engineering">Muhandislik (Elektr, santexnika)</option>
-            </select>
-          </div>
+          <div><label>Biznes / Kompaniya nomi</label><input id="listingBusiness" placeholder="Masalan: Toshkent Beton Servis"></div>
           <div>
             <label>Shahar</label>
-            <select id="builderCity"><option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Qo‘qon</option></select>
+            <select id="listingCity">
+              <option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Namangan</option><option>Qo‘qon</option><option>Nukus</option><option>Urganch</option><option>Qarshi</option><option>Navoiy</option>
+            </select>
           </div>
         </div>
         <div class="grid2">
-          <div><label>Tajriba (yil)</label><input id="builderExp" type="number" min="0" max="60" value="4"></div>
-          <div><label>Brigada soni (kishi)</label><input id="builderTeamSize" type="number" min="1" max="200" value="6"></div>
+          <div><label>Tur</label><select id="listingType"><option value="material">Material sotuvchi</option><option value="equipment">Texnika ijara</option><option value="service">Usta / brigada</option></select></div>
+          <div><label>Mahsulot yoki xizmat</label><input id="listingTitle" placeholder="M400 sement, ekskavator, suvoqchi"></div>
         </div>
-        <label>Tajriba va kafolatlar haqida</label>
-        <textarea id="builderBio" placeholder="Necha yildan beri ishlaysiz, qanday uylar qurgansiz, kafolatingiz..."></textarea>
+        <div class="grid2"><div><label>Narx (so‘m)</label><input id="listingPrice" type="number" value="68000"></div><div><label>Birlik</label><input id="listingUnit" placeholder="qop / kun / m²" value="qop"></div></div>
+        <div class="grid2"><div><label>Ombor / quvvat</label><input id="listingStock" type="number" value="1000"></div><div><label>Telefon</label><input id="listingPhone" placeholder="+998 90 123 45 67"></div></div>
+        <label>Izoh</label><textarea id="listingNote" placeholder="Yetkazib berish, kafolat, hudud yoki ish tajribasi"></textarea>
+        <button id="listingSubmit" onclick="createListing()" class="btn full">E’lonni joylash</button>
       </div>
-      <div>
-        <label>Bajargan ishlar rasmlari (1–4 ta foto)</label>
-        <input id="builderPhotoInput" type="file" accept="image/*" multiple onchange="handleBuilderPhotos(this)">
-        <div id="builderPhotoGrid" class="portfolioGrid"></div>
-        <button id="saveBuilderBtn" type="button" onclick="saveBuilderProfile()" class="btn full mt">✅ Profil va rasmlarni yuborish (Operator tekshiruvi)</button>
+
+      <div class="glass">
+        <div class="canvasHead">
+          <h3>Mening e’lonlarim</h3>
+          <div class="ownListingFilterRow">
+            <input id="ownListingSearch" placeholder="E’lonlarimdan izlash..." oninput="renderListings()">
+            <select id="ownListingStatusFilter" onchange="renderListings()">
+              <option value="all">Hammasi</option>
+              <option value="Published">Tasdiqlangan</option>
+              <option value="Moderation">Moderatsiyada</option>
+            </select>
+          </div>
+        </div>
+        <div id="listingStatus" class="aiText">E’lonlar yuklanmoqda...</div>
+        <div class="cards oneCol" id="listingCards"></div>
       </div>
     </div>
   </div>
 
-  <div class="glass mt">
-    <div class="builderSectionHead">
-      <div>
-        <span class="badge">Tender Birjasi</span>
-        <h3>Ochiq uy qurish zakazlari</h3>
-        <p>Tasdiqlangan brigadalar mijoz loyihasiga narx va muddat taklifi yuboradi. Mijoz telefoni tanlangandan so‘ng ochiladi.</p>
+  <div id="pvtab-orders" class="pvTabPanel hidden">
+    <div class="glass">
+      <div class="canvasHead">
+        <h3>Buyurtma xabarnomalari <span id="orderCount" class="status warn">0</span></h3>
+        <button type="button" class="btn ghost small" onclick="loadOrders()">↻ Yangilash</button>
       </div>
-      <button type="button" class="btn ghost small" onclick="loadTendersData()">↻ Yangilash</button>
+      <div id="providerOrders" class="cards oneCol"><p>Yuklanmoqda...</p></div>
     </div>
-    <div id="openTendersForBuilder" class="cards oneCol"><p>Zakazlar yuklanmoqda...</p></div>
+  </div>
+
+  <div id="pvtab-builder" class="pvTabPanel hidden">
+    <div class="glass" id="builderProfileCard">
+      <div class="builderSectionHead">
+        <div>
+          <span class="badge">Quruvchi Verifikatsiyasi</span>
+          <h3>Brigada / Prorab Profili va Bajargan Ishlar</h3>
+          <p>Rasmlaringizni yuklang — operator qo‘ng‘iroq qilib aniqlagach profilingiz Marketda ko‘rinadi va Tenderlarga taklif yubora olasiz.</p>
+        </div>
+        <span id="builderVerifyBadge" class="status warn">Yuklanmoqda...</span>
+      </div>
+      <div id="builderOperatorNoteBox" class="authGateBanner hidden"></div>
+      <div class="layout">
+        <div>
+          <label>Brigada / Prorab nomi</label><input id="builderCompany" placeholder="Masalan: Bunyodkor Prorab Jamoasi">
+          <div class="grid2">
+            <div>
+              <label>Asosiy yo‘nalish</label>
+              <select id="builderSpecialty">
+                <option value="pod_klyuch">Pod klyuch (Kalitgacha)</option>
+                <option value="karobka">Karobka (Poydevor, devor, tom)</option>
+                <option value="pardoz">Ichki pardoz / Remont</option>
+                <option value="engineering">Muhandislik (Elektr, santexnika)</option>
+              </select>
+            </div>
+            <div>
+              <label>Shahar</label>
+              <select id="builderCity"><option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Namangan</option><option>Qo‘qon</option></select>
+            </div>
+          </div>
+          <div class="grid2">
+            <div><label>Tajriba (yil)</label><input id="builderExp" type="number" min="0" max="60" value="4"></div>
+            <div><label>Brigada soni (kishi)</label><input id="builderTeamSize" type="number" min="1" max="200" value="6"></div>
+          </div>
+          <label>Tajriba va kafolatlar haqida</label>
+          <textarea id="builderBio" placeholder="Necha yildan beri ishlaysiz, qanday uylar qurgansiz, kafolatingiz..."></textarea>
+        </div>
+        <div>
+          <label>Bajargan ishlar rasmlari (1–4 ta foto)</label>
+          <input id="builderPhotoInput" type="file" accept="image/*" multiple onchange="handleBuilderPhotos(this)">
+          <div id="builderPhotoGrid" class="portfolioGrid"></div>
+          <button id="saveBuilderBtn" type="button" onclick="saveBuilderProfile()" class="btn full mt">✅ Profil va rasmlarni yuborish (Operator tekshiruvi)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="pvtab-tenders" class="pvTabPanel hidden">
+    <div class="glass">
+      <div class="builderSectionHead">
+        <div>
+          <span class="badge">Tender Birjasi</span>
+          <h3>Ochiq uy qurish zakazlari</h3>
+          <p>Tasdiqlangan brigadalar mijoz loyihasiga narx va muddat taklifi yuboradi. Mijoz telefoni tanlangandan so‘ng ochiladi.</p>
+        </div>
+        <button type="button" class="btn ghost small" onclick="loadTendersData()">↻ Yangilash</button>
+      </div>
+      <div id="openTendersForBuilder" class="cards oneCol"><p>Zakazlar yuklanmoqda...</p></div>
+    </div>
   </div>
 </section>
 

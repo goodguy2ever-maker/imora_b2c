@@ -2753,3 +2753,213 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
     min-height: 620px;
   }
 }
+
+/* ===== Provider Dashboard v2 & Marketplace Filters ===== */
+.sideRoleBadge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(212, 128, 36, 0.16);
+  color: var(--orange);
+  vertical-align: middle;
+}
+
+.sidePill {
+  margin-left: auto;
+  min-width: 22px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(212, 128, 36, 0.16);
+  color: var(--orange);
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.providerDashHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.providerHeadActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.providerKpiGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.providerKpiCard {
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px 18px;
+  box-shadow: 0 8px 20px rgba(17, 24, 43, 0.04);
+}
+
+.providerKpiCard span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.providerKpiCard b {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.providerTabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.pvTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #FFFFFF;
+  color: var(--navy);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.pvTab:hover {
+  border-color: var(--orange);
+}
+
+.pvTab.active {
+  background: var(--navy);
+  color: #FFFFFF;
+  border-color: var(--navy);
+}
+
+.pvTab.active .status {
+  background: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+}
+
+.pvTabPanel.hidden {
+  display: none;
+}
+
+.ownListingFilterRow {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ownListingFilterRow input,
+.ownListingFilterRow select {
+  width: auto;
+  min-width: 145px;
+  margin: 0;
+  padding: 8px 10px;
+}
+
+.marketQuickChips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.mChip {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #FFFFFF;
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mChip:hover {
+  border-color: var(--orange);
+}
+
+.mChip.active {
+  background: var(--navy);
+  color: #FFFFFF;
+  border-color: var(--navy);
+}
+
+.marketFilterCard {
+  padding: 14px 16px;
+  margin-bottom: 18px;
+}
+
+.marketFiltersPro {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr 1fr 0.85fr 0.85fr 1.1fr auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.marketFiltersPro input,
+.marketFiltersPro select {
+  margin: 0;
+}
+
+.marketMetaRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+
+.marketInlineFilters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.marketInlineFilters input,
+.marketInlineFilters select {
+  width: auto;
+  min-width: 150px;
+  margin: 0;
+  padding: 8px 10px;
+}
+
+@media (max-width: 1120px) {
+  .marketFiltersPro {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 780px) {
+  .providerKpiGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .marketFiltersPro {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .marketFiltersPro {
+    grid-template-columns: 1fr;
+  }
+}

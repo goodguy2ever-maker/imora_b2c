@@ -158,7 +158,7 @@ function authHeaders(extra = {}) {
 
 const ROLE_HOME = {
   customer: "customer-home",
-  provider: "provider-home",
+  provider: "provider",
   admin: "admin"
 };
 
@@ -178,7 +178,7 @@ const ROLE_PAGES = {
     "ai3d",
     "result"
   ]),
-  provider: new Set(["provider-home", "provider", "market"]),
+  provider: new Set(["provider", "provider-home", "marketplace-all", "market", "settings"]),
   admin: new Set([
     "admin",
     "customer-home",
@@ -734,6 +734,16 @@ function escapeHtml(value) {
   })[char]);
 }
 
+function sanitizeSvgMarkup(svg) {
+  const raw = String(svg || "");
+  if (!raw || !raw.includes("<svg")) return "";
+  return raw
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/javascript:/gi, "");
+}
+
 function statusClass(score) {
   if (score >= 90) return "ok";
   if (score >= 75) return "warn";
@@ -770,6 +780,92 @@ async function loadUserWorkspaceData() {
   } catch (_e) {}
 }
 
+let activeProviderTab = "listings";
+let providerDataFetchedAt = 0;
+
+function prefillProviderFormDefaults() {
+  if (!currentUser) return;
+  if (byId("listingBusiness") && !byId("listingBusiness").value.trim()) {
+    byId("listingBusiness").value = currentUser.name || "";
+  }
+  if (byId("listingPhone") && !byId("listingPhone").value.trim()) {
+    byId("listingPhone").value = currentUser.phone || "";
+  }
+  if (byId("listingCity") && currentUser.city) {
+    const cityOpt = Array.from(byId("listingCity").options || []).find(o => o.value === currentUser.city || o.text === currentUser.city);
+    if (cityOpt) byId("listingCity").value = cityOpt.value;
+  }
+}
+
+function openProviderTab(tabName = "listings") {
+  activeProviderTab = ["listings", "orders", "builder", "tenders"].includes(tabName) ? tabName : "listings";
+  if (currentActivePage !== "provider" && canOpenPage("provider")) {
+    openPage("provider");
+  }
+  document.querySelectorAll(".pvTab").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.pvtab === activeProviderTab);
+  });
+  document.querySelectorAll(".pvTabPanel").forEach(panel => {
+    panel.classList.toggle("hidden", panel.id !== `pvtab-${activeProviderTab}`);
+  });
+  document.querySelectorAll("#providerSidebar [data-pvnav]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.pvnav === activeProviderTab);
+  });
+  if (activeProviderTab === "tenders" && currentUser) {
+    loadTendersData();
+  }
+}
+
+function updateProviderKpis() {
+  const own = currentListings.filter(isOwnListing);
+  const approved = own.filter(item => (item.status || "Published") === "Published");
+  const ownIds = new Set(own.map(item => item.id));
+  const ownOrders = currentOrders.filter(order =>
+    order.providerPhone === currentUser?.phone ||
+    order.phone === currentUser?.phone ||
+    ownIds.has(order.listingId)
+  );
+  const openTendersCount = (tendersState?.openTenders || []).length;
+
+  setText("provKpiListings", String(own.length));
+  setText("provKpiApproved", String(approved.length));
+  setText("provKpiOrders", String(ownOrders.length));
+  setText("provKpiTenders", String(openTendersCount));
+  setText("orderCountTab", String(ownOrders.length));
+  setText("provSideOrderCount", String(ownOrders.length));
+  setText("tenderCountTab", String(openTendersCount));
+}
+
+async function loadProviderDashboard() {
+  if (!currentUser) return;
+  providerDataFetchedAt = Date.now();
+  try {
+    const data = await requestJson("/api/provider/dashboard");
+    if (data && !data.error) {
+      if (Array.isArray(data.listings)) currentListings = data.listings;
+      if (Array.isArray(data.orders)) currentOrders = data.orders;
+      if (data.builder) applyBuilderProfileToDom(data.builder);
+      renderListings();
+      renderProviderOrders();
+      updateProviderKpis();
+      try {
+        localStorage.setItem(`imora_provider_cache_${currentUser.id}`, JSON.stringify({
+          listings: currentListings.filter(isOwnListing),
+          orders: currentOrders,
+          builder: data.builder || null
+        }));
+      } catch (_e) {}
+      return;
+    }
+  } catch (_e) {}
+  await Promise.allSettled([loadListings(), loadOrders(), loadMyBuilderProfile()]);
+}
+
+async function refreshProviderDashboard() {
+  await Promise.allSettled([loadProviderDashboard(), loadTendersData()]);
+  showToast("Kabinet ma’lumotlari yangilandi.");
+}
+
 async function enterGuestApp(initialPage = "customer-home") {
   guestSessionActive = true;
   byId("landingPage")?.classList.add("hidden");
@@ -781,6 +877,7 @@ async function enterGuestApp(initialPage = "customer-home") {
   byId("adminSideBtn")?.classList.add("hidden");
   byId("guestTrialBanner")?.classList.remove("hidden");
   byId("customerSidebar")?.classList.remove("hidden");
+  byId("providerSidebar")?.classList.add("hidden");
   document.querySelector(".appLayout")?.classList.remove("providerMode");
 
   setRoleMode("customer");
@@ -815,21 +912,63 @@ async function enterApp() {
 
   const isProviderOnly = currentUser.role === "provider" && !currentUser.isAdmin;
   byId("customerSidebar")?.classList.toggle("hidden", isProviderOnly);
-  document.querySelector(".appLayout")?.classList.toggle("providerMode", isProviderOnly);
+  byId("providerSidebar")?.classList.toggle("hidden", !isProviderOnly);
+  document.querySelector(".appLayout")?.classList.remove("providerMode");
   fillSettingsForm();
 
   setRoleMode(currentUser.role || "customer");
-  await loadUserWorkspaceData();
+
+  if (isProviderOnly) {
+    prefillProviderFormDefaults();
+    try {
+      const cached = JSON.parse(localStorage.getItem(`imora_provider_cache_${currentUser.id}`) || "null");
+      if (cached) {
+        if (Array.isArray(cached.listings) && !currentListings.length) currentListings = cached.listings;
+        if (Array.isArray(cached.orders) && !currentOrders.length) currentOrders = cached.orders;
+        if (cached.builder) applyBuilderProfileToDom(cached.builder);
+        renderListings();
+        renderProviderOrders();
+      }
+    } catch (_e) {}
+
+    openHome();
+    openProviderTab(activeProviderTab || "listings");
+    localStorage.removeItem(STORAGE_GUEST_PLAN_KEY);
+    Promise.allSettled([loadProviderDashboard(), loadTendersData(), loadVerifiedBuilders()]);
+    return;
+  }
+
+  // Open home/target immediately, load customer data in parallel
+  const returnTarget = pendingAuthReturnPage;
+  pendingAuthReturnPage = "";
+  if (returnTarget && canOpenPage(returnTarget)) {
+    openPage(returnTarget);
+  } else {
+    openHome();
+  }
+
+  const workspaceTask = loadUserWorkspaceData();
+  loadListings();
+  loadVerifiedBuilders();
+  loadOrders();
+  if (currentUser.isAdmin) {
+    loadMyBuilderProfile();
+    loadTendersData();
+  }
+
+  await workspaceTask;
+  if (currentActivePage === "customer-home") renderHomeProjects();
+  if (currentActivePage === "projects") renderSavedProjects();
+  if (currentActivePage === "favorites") renderFavorites();
 
   // Persist guest trial plan seamlessly into the newly authenticated user's account
   const guestPlanJson = localStorage.getItem(STORAGE_GUEST_PLAN_KEY);
   if (guestPlanJson) {
     try {
       const parsedGuestPlan = JSON.parse(guestPlanJson);
-      if (parsedGuestPlan?.project && !isProviderOnly) {
+      if (parsedGuestPlan?.project) {
         currentPlan = parsedGuestPlan;
         await saveProjectSnapshot(parsedGuestPlan);
-        // Re-fetch once if phones were locked so supplier/master numbers unlock immediately
         if (parsedGuestPlan.suppliers?.some(s => s.phoneLocked) || parsedGuestPlan.masters?.some(m => m.phoneLocked)) {
           const freshPlan = await fetchPlan().catch(() => null);
           if (freshPlan && !freshPlan.error) {
@@ -840,21 +979,6 @@ async function enterApp() {
       }
     } catch (_e) {}
     localStorage.removeItem(STORAGE_GUEST_PLAN_KEY);
-  }
-
-  const returnTarget = pendingAuthReturnPage;
-  pendingAuthReturnPage = "";
-  if (returnTarget && canOpenPage(returnTarget) && !isProviderOnly) {
-    openPage(returnTarget);
-  } else {
-    openHome();
-  }
-  loadListings();
-  loadVerifiedBuilders();
-  loadOrders();
-  if (currentUser.role === "provider" || currentUser.isAdmin) {
-    loadMyBuilderProfile();
-    loadTendersData();
   }
 }
 
@@ -920,8 +1044,19 @@ function openPage(name) {
   if (name === "customer-home") renderHomeProjects();
   if (name === "projects") renderSavedProjects();
   if (name === "tenders") loadTendersData();
-  if (name === "marketplace-all") { renderListings(); loadVerifiedBuilders(); }
-  if (name === "provider") { loadMyBuilderProfile(); loadTendersData(); }
+  if (name === "marketplace-all") {
+    renderListings();
+    if (!verifiedBuilders.length) loadVerifiedBuilders();
+    else renderVerifiedBuilders();
+  }
+  if (name === "provider") {
+    prefillProviderFormDefaults();
+    updateProviderKpis();
+    if (Date.now() - providerDataFetchedAt > 4000) {
+      loadProviderDashboard();
+      loadTendersData();
+    }
+  }
   if (name === "favorites") renderFavorites();
   if (name === "settings") fillSettingsForm();
   if (name === "admin") loadAdminAll();
@@ -976,7 +1111,11 @@ function updateSidebarActive(name) {
   }[name] || name;
 
   document.querySelectorAll(".sideLink").forEach(link => {
-    link.classList.toggle("active", link.dataset.page === activePage);
+    if (link.dataset.pvnav) {
+      link.classList.toggle("active", activePage === "provider" && link.dataset.pvnav === activeProviderTab);
+    } else {
+      link.classList.toggle("active", link.dataset.page === activePage);
+    }
   });
 }
 
@@ -1482,7 +1621,7 @@ function renderProjectOutput(data) {
           <h3>2D Arxitektura chizmasi</h3>
           <button type="button" class="btn ghost small" onclick="openPage('planner')">2D studiyada tahrirlash</button>
         </div>
-        <div class="blueprintPreviewSvg">${data.plan2dSvg || window.__imoraPlan2DSvg}</div>
+        <div class="blueprintPreviewSvg">${sanitizeSvgMarkup(data.plan2dSvg || window.__imoraPlan2DSvg)}</div>
       </div>
     ` : ""}
 
@@ -1865,32 +2004,131 @@ function listingCard(item, editable = false) {
   `;
 }
 
+function applyMarketQuickChip(chip) {
+  document.querySelectorAll(".mChip").forEach(el => {
+    el.classList.toggle("active", el.dataset.mchip === chip);
+  });
+  if (chip === "all") {
+    if (byId("listingTypeFilter")) byId("listingTypeFilter").value = "all";
+    if (byId("listingStatusFilter")) byId("listingStatusFilter").value = "all";
+  } else if (["material", "equipment", "service"].includes(chip)) {
+    if (byId("listingTypeFilter")) byId("listingTypeFilter").value = chip;
+    if (byId("listingStatusFilter")) byId("listingStatusFilter").value = "all";
+  } else if (chip === "verified") {
+    if (byId("listingStatusFilter")) byId("listingStatusFilter").value = "published";
+  } else if (chip === "favorites") {
+    if (byId("listingStatusFilter")) byId("listingStatusFilter").value = "favorites";
+  }
+  renderListings();
+  renderVerifiedBuilders();
+}
+
+function syncMarketChipsFromSelect() {
+  const typeVal = inputValue("listingTypeFilter", "all");
+  const statusVal = inputValue("listingStatusFilter", "all");
+  let active = "all";
+  if (statusVal === "favorites") active = "favorites";
+  else if (statusVal === "published") active = "verified";
+  else if (typeVal !== "all") active = typeVal;
+  document.querySelectorAll(".mChip").forEach(el => {
+    el.classList.toggle("active", el.dataset.mchip === active);
+  });
+}
+
+function resetMarketplaceFilters() {
+  if (byId("listingSearch")) byId("listingSearch").value = "";
+  if (byId("listingTypeFilter")) byId("listingTypeFilter").value = "all";
+  if (byId("listingCityFilter")) byId("listingCityFilter").value = "all";
+  if (byId("listingStatusFilter")) byId("listingStatusFilter").value = "all";
+  if (byId("listingPriceMin")) byId("listingPriceMin").value = "";
+  if (byId("listingPriceMax")) byId("listingPriceMax").value = "";
+  if (byId("listingSortFilter")) byId("listingSortFilter").value = "newest";
+  if (byId("builderSpecFilter")) byId("builderSpecFilter").value = "all";
+  syncMarketChipsFromSelect();
+  renderListings();
+  renderVerifiedBuilders();
+}
+
 function renderListings() {
   const ownListings = currentListings.filter(isOwnListing);
-  const materialListings = currentListings.filter(item => item.type === "material");
+  const ownSearch = inputValue("ownListingSearch").trim().toLowerCase();
+  const ownStatus = inputValue("ownListingStatusFilter", "all");
+  const filteredOwnListings = ownListings.filter(item => {
+    const hay = `${item.title} ${item.business} ${item.city} ${item.note}`.toLowerCase();
+    return (!ownSearch || hay.includes(ownSearch)) &&
+      (ownStatus === "all" || (item.status || "Published") === ownStatus);
+  });
+
+  const marketSearch = inputValue("marketOfferSearch").trim().toLowerCase();
+  const marketCity = inputValue("marketOfferCity", "all");
+  const marketSort = inputValue("marketOfferSort", "newest");
+  const materialListings = currentListings
+    .filter(item => {
+      if (item.type !== "material") return false;
+      const hay = `${item.title} ${item.business} ${item.city} ${item.note}`.toLowerCase();
+      return (!marketSearch || hay.includes(marketSearch)) &&
+        (marketCity === "all" || item.city === marketCity);
+    })
+    .slice()
+    .sort((a, b) => {
+      if (marketSort === "price_asc") return Number(a.price || 0) - Number(b.price || 0);
+      if (marketSort === "price_desc") return Number(b.price || 0) - Number(a.price || 0);
+      return 0;
+    });
+
   const equipmentListings = currentListings.filter(item => item.type === "equipment" || item.type === "service");
+
   const search = inputValue("listingSearch").trim().toLowerCase();
   const typeFilter = inputValue("listingTypeFilter", "all");
   const cityFilter = inputValue("listingCityFilter", "all");
-  const filteredListings = currentListings.filter(item => {
-    const text = `${item.title} ${item.business} ${item.typeLabel} ${item.city} ${item.note}`.toLowerCase();
-    return (!search || text.includes(search)) &&
-      (typeFilter === "all" || item.type === typeFilter) &&
-      (cityFilter === "all" || item.city === cityFilter);
-  });
+  const statusFilter = inputValue("listingStatusFilter", "all");
+  const priceMinRaw = inputValue("listingPriceMin", "").trim();
+  const priceMaxRaw = inputValue("listingPriceMax", "").trim();
+  const priceMin = priceMinRaw ? Number(priceMinRaw) : null;
+  const priceMax = priceMaxRaw ? Number(priceMaxRaw) : null;
+  const sortMode = inputValue("listingSortFilter", "newest");
+
+  const filteredListings = currentListings
+    .filter(item => {
+      const text = `${item.title} ${item.business} ${item.typeLabel} ${item.city} ${item.note}`.toLowerCase();
+      const price = Number(item.price || 0);
+      const status = item.status || "Published";
+      return (!search || text.includes(search)) &&
+        (typeFilter === "all" || item.type === typeFilter) &&
+        (cityFilter === "all" || item.city === cityFilter) &&
+        (statusFilter === "all" ||
+          (statusFilter === "published" && status === "Published") ||
+          (statusFilter === "favorites" && isFavoriteListing(item.id))) &&
+        (priceMin === null || !Number.isFinite(priceMin) || price >= priceMin) &&
+        (priceMax === null || !Number.isFinite(priceMax) || price <= priceMax);
+    })
+    .slice()
+    .sort((a, b) => {
+      if (sortMode === "price_asc") return Number(a.price || 0) - Number(b.price || 0);
+      if (sortMode === "price_desc") return Number(b.price || 0) - Number(a.price || 0);
+      if (sortMode === "stock_desc") return Number(b.stock || 0) - Number(a.stock || 0);
+      return 0;
+    });
+
+  const resultBadge = byId("marketResultCount");
+  if (resultBadge) {
+    resultBadge.textContent = `Topildi: ${filteredListings.length} ta e’lon`;
+  }
 
   const providerBox = byId("listingCards");
   if (providerBox) {
-    providerBox.innerHTML = ownListings.length
-      ? ownListings.map(item => listingCard(item, true)).join("")
-      : "<p>Sizda hali e’lon yo‘q.</p>";
+    providerBox.innerHTML = filteredOwnListings.length
+      ? filteredOwnListings.map(item => listingCard(item, true)).join("")
+      : (ownListings.length
+        ? "<p>Filter bo‘yicha o‘zingizning e’lonlaringiz topilmadi.</p>"
+        : "<p>Sizda hali e’lon yo‘q. Chapdagi forma orqali birinchi e’loningizni joylang.</p>");
   }
 
   const marketBox = byId("marketListings");
   if (marketBox) {
     marketBox.innerHTML = materialListings.length
       ? materialListings.map(item => listingCard(item)).join("")
-      : "<p>Hali material e’loni yo‘q.</p>";
+      : "<p>Bu filter bo‘yicha material e’loni topilmadi.</p>";
   }
 
   const equipmentBox = byId("equipmentListings");
@@ -1904,15 +2142,16 @@ function renderListings() {
   if (allBox) {
     allBox.innerHTML = filteredListings.length
       ? filteredListings.map(item => listingCard(item)).join("")
-      : "<p>Filter bo‘yicha e’lon topilmadi.</p>";
+      : `<div class="emptyState" style="grid-column:1/-1"><h3>Filter bo‘yicha e’lon topilmadi.</h3><p>Qidiruv so‘zini o‘zgartiring yoki filterlarni tozalang.</p><button type="button" class="btn small" onclick="resetMarketplaceFilters()">↺ Filterlarni tozalash</button></div>`;
   }
 
   setText(
     "listingStatus",
     ownListings.length
-      ? "E’lonlaringiz yuklandi. Tahrirlash uchun karta ichidagi tugmani bosing."
+      ? `${ownListings.length} ta e’loningiz faol. Tahrirlash uchun karta ichidagi «Edit» tugmasini bosing.`
       : "Hali e’lon qo‘shilmagan."
   );
+  updateProviderKpis();
   renderFavorites();
 }
 
@@ -1973,6 +2212,7 @@ function renderProviderOrders() {
 
   count.textContent = providerOrders.length;
   count.className = `status ${providerOrders.length ? "warn" : "ok"}`;
+  updateProviderKpis();
 
   if (!providerOrders.length) {
     box.innerHTML = "<p>Hali buyurtma yo‘q.</p>";
@@ -2000,7 +2240,7 @@ function listingPayloadFromForm() {
     unit: inputValue("listingUnit").trim(),
     stock: inputNumber("listingStock"),
     phone: inputValue("listingPhone").trim() || currentUser?.phone,
-    city: currentUser?.city || "Toshkent",
+    city: inputValue("listingCity", currentUser?.city || "Toshkent"),
     note: inputValue("listingNote").trim(),
     owner: currentUser
   };
@@ -2009,6 +2249,7 @@ function listingPayloadFromForm() {
 function fillListingForm(item) {
   byId("listingBusiness").value = item.business || "";
   byId("listingType").value = item.type || "material";
+  if (byId("listingCity") && item.city) byId("listingCity").value = item.city;
   byId("listingTitle").value = item.title || "";
   byId("listingPrice").value = item.price || 0;
   byId("listingUnit").value = item.unit || "";
@@ -2022,11 +2263,14 @@ function resetListingForm() {
 
   const submit = byId("listingSubmit");
   if (submit) submit.textContent = "E’lonni joylash";
+  setText("listingFormHeading", "Yangi e’lon joylash");
+  byId("listingCancelEdit")?.classList.add("hidden");
 
   ["listingTitle", "listingNote"].forEach(id => {
     const input = byId(id);
     if (input) input.value = "";
   });
+  prefillProviderFormDefaults();
 }
 
 function editListing(id) {
@@ -2035,9 +2279,12 @@ function editListing(id) {
 
   editingListingId = id;
   fillListingForm(item);
+  openProviderTab("listings");
 
   const submit = byId("listingSubmit");
   if (submit) submit.textContent = "E’lonni saqlash";
+  setText("listingFormHeading", `Tahrirlash: ${item.title}`);
+  byId("listingCancelEdit")?.classList.remove("hidden");
 
   setText("listingStatus", "E’lon tahrirlash rejimida.");
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -2491,36 +2738,44 @@ function renderBuilderPhotoGrid() {
   `).join("");
 }
 
+function applyBuilderProfileToDom(builder) {
+  if (!builder) return;
+  myBuilderProfile = builder;
+  if (byId("builderCompany")) byId("builderCompany").value = myBuilderProfile.companyName || currentUser?.name || "";
+  if (byId("builderSpecialty")) byId("builderSpecialty").value = myBuilderProfile.specialty || "karobka";
+  if (byId("builderCity")) byId("builderCity").value = myBuilderProfile.city || currentUser?.city || "Toshkent";
+  if (byId("builderExp")) byId("builderExp").value = myBuilderProfile.experienceYears || 2;
+  if (byId("builderTeamSize")) byId("builderTeamSize").value = myBuilderProfile.teamSize || 5;
+  if (byId("builderBio")) byId("builderBio").value = myBuilderProfile.bio || "";
+  builderDraftPhotos = Array.isArray(myBuilderProfile.portfolioPhotos) ? myBuilderProfile.portfolioPhotos.slice(0, 4) : [];
+  renderBuilderPhotoGrid();
+
+  const info = builderStatusLabel(myBuilderProfile.verificationStatus);
+  ["builderVerifyBadge", "providerTopVerifyPill"].forEach(id => {
+    const badge = byId(id);
+    if (badge) {
+      badge.className = `status ${info.cls}`;
+      badge.textContent = info.text;
+    }
+  });
+
+  const noteBox = byId("builderOperatorNoteBox");
+  if (noteBox) {
+    if (myBuilderProfile.operatorNotes) {
+      noteBox.textContent = `Operator izohi: ${myBuilderProfile.operatorNotes}`;
+      noteBox.classList.remove("hidden");
+    } else {
+      noteBox.classList.add("hidden");
+    }
+  }
+}
+
 async function loadMyBuilderProfile() {
   if (!currentUser) return;
   try {
     const data = await requestJson("/api/builders/me");
     if (!data?.builder) return;
-    myBuilderProfile = data.builder;
-    if (byId("builderCompany")) byId("builderCompany").value = myBuilderProfile.companyName || currentUser.name || "";
-    if (byId("builderSpecialty")) byId("builderSpecialty").value = myBuilderProfile.specialty || "karobka";
-    if (byId("builderCity")) byId("builderCity").value = myBuilderProfile.city || currentUser.city || "Toshkent";
-    if (byId("builderExp")) byId("builderExp").value = myBuilderProfile.experienceYears || 2;
-    if (byId("builderTeamSize")) byId("builderTeamSize").value = myBuilderProfile.teamSize || 5;
-    if (byId("builderBio")) byId("builderBio").value = myBuilderProfile.bio || "";
-    builderDraftPhotos = Array.isArray(myBuilderProfile.portfolioPhotos) ? myBuilderProfile.portfolioPhotos.slice(0, 4) : [];
-    renderBuilderPhotoGrid();
-
-    const badge = byId("builderVerifyBadge");
-    const info = builderStatusLabel(myBuilderProfile.verificationStatus);
-    if (badge) {
-      badge.className = `status ${info.cls}`;
-      badge.textContent = info.text;
-    }
-    const noteBox = byId("builderOperatorNoteBox");
-    if (noteBox) {
-      if (myBuilderProfile.operatorNotes) {
-        noteBox.textContent = `Operator izohi: ${myBuilderProfile.operatorNotes}`;
-        noteBox.classList.remove("hidden");
-      } else {
-        noteBox.classList.add("hidden");
-      }
-    }
+    applyBuilderProfileToDom(data.builder);
   } catch (_e) {}
 }
 
@@ -2687,6 +2942,7 @@ async function loadTendersData() {
     tendersState = data;
     renderMyTenders();
     renderOpenTendersForBuilder();
+    updateProviderKpis();
   } catch (_e) {}
 }
 

@@ -28,11 +28,80 @@ import {
 import { answerFollowupQuestion, generateAiAdvice, getAiConfig } from "./lib/aiAdvisor.js";
 
 const app = express();
-app.use(cors());
-app.use(express.json({limit:"20mb"}));
+const ALLOWED_ORIGINS = new Set([
+  "https://imoraspace.vercel.app",
+  "http://localhost:5002",
+  "http://127.0.0.1:5002",
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173"
+]);
+
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(self), microphone=(), geolocation=()");
+  next();
+});
+
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || ALLOWED_ORIGINS.has(origin)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
+  credentials: true
+}));
+app.use(express.json({ limit: "6mb" }));
 if (!process.env.VERCEL) {
   app.use(express.static("public"));
 }
+
+const rateLimitBuckets = new Map();
+function createRateLimiter({ windowMs, maxRequests, keyPrefix, message }) {
+  return (req, res, next) => {
+    const ip = String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "unknown").split(",")[0].trim();
+    const key = `${keyPrefix}:${ip}`;
+    const now = Date.now();
+    let bucket = rateLimitBuckets.get(key);
+    if (!bucket || bucket.resetAt <= now) {
+      bucket = { count: 0, resetAt: now + windowMs };
+    }
+    bucket.count += 1;
+    rateLimitBuckets.set(key, bucket);
+    if (rateLimitBuckets.size > 4000) {
+      for (const [k, v] of rateLimitBuckets.entries()) {
+        if (v.resetAt <= now) rateLimitBuckets.delete(k);
+      }
+    }
+    if (bucket.count > maxRequests) {
+      return res.status(429).json({ error: message || "Juda ko‘p so‘rov yuborildi. Biroz kutib qayta urinib ko‘ring." });
+    }
+    next();
+  };
+}
+
+const authInitLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxRequests: 15,
+  keyPrefix: "auth_init",
+  message: "Kirish so‘rovlari juda ko‘payib ketdi. 10 daqiqadan keyin urinib ko‘ring."
+});
+const authVerifyLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxRequests: 10,
+  keyPrefix: "auth_verify",
+  message: "Kod kiritish urinishlari limiti tugadi. Yangi kod oling yoki biroz kuting."
+});
+const aiLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxRequests: 25,
+  keyPrefix: "ai_req",
+  message: "AI so‘rovlari limiti vaqtincha tugadi. Birozdan so‘ng qayta urinib ko‘ring."
+});
 
 app.get(["/", "/logova"], (_req, res) => {
   const htmlPath = new URL("./public/index.html", import.meta.url);
@@ -637,7 +706,7 @@ app.post("/api/telegram/webhook", async (req, res) => {
   }
 });
 
-app.post("/api/auth/telegram/init", async (_req, res) => {
+app.post("/api/auth/telegram/init", authInitLimiter, async (_req, res) => {
   try {
     const db = requireSupabase();
     if (!isTelegramConfigured()) {
@@ -696,7 +765,7 @@ async function issueUserSession(req, res, db, userRow) {
   };
 }
 
-app.post("/api/auth/phone/request-code", async (req, res) => {
+app.post("/api/auth/phone/request-code", authInitLimiter, async (req, res) => {
   try {
     const db = requireSupabase();
     if (!isTelegramConfigured()) {
@@ -797,7 +866,7 @@ app.post("/api/auth/phone/request-code", async (req, res) => {
   }
 });
 
-app.post("/api/auth/phone/verify-code", async (req, res) => {
+app.post("/api/auth/phone/verify-code", authVerifyLimiter, async (req, res) => {
   try {
     const db = requireSupabase();
     const shortCode = cleanText(req.body?.code || req.body?.shortCode, "").replace(/\D/g, "");
@@ -877,7 +946,7 @@ app.post("/api/auth/phone/verify-code", async (req, res) => {
   }
 });
 
-app.post("/api/auth/telegram/verify-code", async (req, res) => {
+app.post("/api/auth/telegram/verify-code", authVerifyLimiter, async (req, res) => {
   try {
     const db = requireSupabase();
     const shortCode = cleanText(req.body?.shortCode, "").replace(/\D/g, "");
@@ -1171,7 +1240,7 @@ app.get("/api/knowledge", (req,res)=>{
   res.json(constructionKnowledge);
 });
 
-app.post("/api/plan", async (req,res)=>{
+app.post("/api/plan", aiLimiter, async (req,res)=>{
   try{
     const project = normalizeProject(req.body);
     const {prompt,area,floors,rooms,budget,city,style,user,wallType,foundationType,roofType,seismicZone}=project;
@@ -1217,7 +1286,7 @@ app.post("/api/plan", async (req,res)=>{
   }catch(e){console.error(e);res.status(e.status || 500).json({error:e.status ? e.message : "Plan yaratishda xatolik"})}
 });
 
-app.post("/api/ai/ask", async (req,res)=>{
+app.post("/api/ai/ask", aiLimiter, async (req,res)=>{
   try{
     const result = await answerFollowupQuestion(req.body?.question, req.body?.planContext);
     res.json(result);
@@ -1283,18 +1352,16 @@ app.post("/api/order", requireAuth, async (req,res)=>{
   }catch(e){res.status(e.status||500).json({error:e.status?e.message:"Buyurtmada xatolik"})}
 });
 
-app.get("/api/orders", async (req,res)=>{
+app.get("/api/orders", requireAuth, async (req,res)=>{
   try{
     const phone = cleanText(req.query.phone, req.user?.phone || "");
     if (hasSupabase()) {
       let ownListingIds = new Set();
-      if (req.user) {
-        const { data: ownRows } = await supabase
-          .from("listings")
-          .select("id")
-          .eq("user_id", req.user.id);
-        ownListingIds = new Set((ownRows || []).map(r => String(r.id)));
-      }
+      const { data: ownRows } = await supabase
+        .from("listings")
+        .select("id")
+        .eq("user_id", req.user.id);
+      ownListingIds = new Set((ownRows || []).map(r => String(r.id)));
       const { data, error } = await supabase
         .from("orders")
         .select("*")
@@ -1303,15 +1370,19 @@ app.get("/api/orders", async (req,res)=>{
       if (error) throw error;
       const serialized = (data || []).map(serializeOrder);
       const filtered = serialized.filter(order => {
-        if (req.user && (order.user?.id === req.user.id || ownListingIds.has(order.listingId))) return true;
-        if (phone && (order.providerPhone === phone || order.phone === phone || order.user?.phone === phone)) return true;
-        return !phone && !req.user;
+        if (req.user.isAdmin) return true;
+        if (order.user?.id === req.user.id || ownListingIds.has(order.listingId)) return true;
+        if (req.user.phone && (order.providerPhone === req.user.phone || order.phone === req.user.phone)) return true;
+        return false;
       });
       return res.json({ orders: filtered });
     }
-    const filtered = phone
-      ? orders.filter(order => order.providerPhone === phone || order.phone === phone || order.user?.phone === phone)
-      : orders;
+    const filtered = orders.filter(order => {
+      if (req.user.isAdmin) return true;
+      if (order.user?.id === req.user.id) return true;
+      if (phone && (order.providerPhone === phone || order.phone === phone || order.user?.phone === phone)) return true;
+      return false;
+    });
     res.json({orders:filtered.slice().reverse()});
   }catch(e){res.status(500).json({error:"Buyurtmalarni yuklashda xatolik"})}
 });
@@ -1386,7 +1457,7 @@ app.get("/api/listings", async (req,res)=>{
   }catch(e){res.status(500).json({error:"E’lonlarni yuklashda xatolik"})}
 });
 
-app.post("/api/listings", async (req,res)=>{
+app.post("/api/listings", requireAuth, async (req,res)=>{
   try{
     const type = cleanText(req.body.type, "material");
     if(!listingTypeLabels[type]){
@@ -1456,7 +1527,7 @@ app.post("/api/listings", async (req,res)=>{
   }catch(e){console.error(e);res.status(e.status || 500).json({error:e.status ? e.message : "E’lon yaratishda xatolik"})}
 });
 
-app.put("/api/listings/:id", async (req,res)=>{
+app.put("/api/listings/:id", requireAuth, async (req,res)=>{
   try{
     const type = cleanText(req.body.type, "material");
     if(!listingTypeLabels[type]){
@@ -1491,7 +1562,9 @@ app.put("/api/listings/:id", async (req,res)=>{
         err.status = 404;
         throw err;
       }
-      if (existing.user_id && req.user && existing.user_id !== req.user.id) {
+      const isOwner = (existing.user_id && existing.user_id === req.user.id)
+        || (!existing.user_id && req.user.phone && existing.owner_phone === req.user.phone);
+      if (!isOwner && !req.user.isAdmin) {
         const err = new Error("Faqat o‘zingiz qo‘ygan e’lonni tahrirlashingiz mumkin");
         err.status = 403;
         throw err;
@@ -1552,7 +1625,7 @@ app.put("/api/listings/:id", async (req,res)=>{
   }catch(e){console.error(e);res.status(e.status || 500).json({error:e.status ? e.message : "E’lon tahrirlashda xatolik"})}
 });
 
-app.delete("/api/listings/:id", async (req,res)=>{
+app.delete("/api/listings/:id", requireAuth, async (req,res)=>{
   try{
     if (hasSupabase()) {
       const listingId = Number(req.params.id);
@@ -1567,7 +1640,9 @@ app.delete("/api/listings/:id", async (req,res)=>{
         err.status = 404;
         throw err;
       }
-      if (existing.user_id && req.user && existing.user_id !== req.user.id) {
+      const isOwner = (existing.user_id && existing.user_id === req.user.id)
+        || (!existing.user_id && req.user.phone && existing.owner_phone === req.user.phone);
+      if (!isOwner && !req.user.isAdmin) {
         const err = new Error("Faqat o‘zingiz qo‘ygan e’lonni o‘chirishingiz mumkin");
         err.status = 403;
         throw err;
@@ -1879,6 +1954,62 @@ app.get("/api/builders", async (req, res) => {
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: "Tasdiqlangan quruvchilarni yuklashda xatolik" });
+  }
+});
+
+app.get("/api/provider/dashboard", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const [listingsRes, ownListingIdsRes, ordersRes, builderRes] = await Promise.all([
+      db.from("listings").select("*").neq("status", "Rejected").order("created_at", { ascending: false }),
+      db.from("listings").select("id").eq("user_id", req.user.id),
+      db.from("orders").select("*").order("created_at", { ascending: false }).limit(100),
+      db.from("builder_profiles").select("*").eq("user_id", req.user.id).maybeSingle()
+    ]);
+    if (listingsRes.error) throw listingsRes.error;
+    if (ownListingIdsRes.error) throw ownListingIdsRes.error;
+    if (ordersRes.error) throw ordersRes.error;
+    if (builderRes.error) throw builderRes.error;
+
+    const ownIds = new Set((ownListingIdsRes.data || []).map(r => String(r.id)));
+    const listingsData = (listingsRes.data || []).map(row => serializeListing(row, true));
+    const ordersData = (ordersRes.data || [])
+      .map(serializeOrder)
+      .filter(order =>
+        req.user.isAdmin ||
+        order.user?.id === req.user.id ||
+        ownIds.has(order.listingId) ||
+        (req.user.phone && (order.providerPhone === req.user.phone || order.phone === req.user.phone))
+      );
+
+    const builderData = builderRes.data
+      ? serializeBuilderProfile(builderRes.data, req.user, true, true)
+      : {
+          id: null,
+          userId: req.user.id,
+          companyName: "",
+          specialty: "karobka",
+          specialtyLabel: BUILDER_SPECIALTIES.karobka,
+          city: req.user.city || "Toshkent",
+          experienceYears: 2,
+          teamSize: 5,
+          bio: "",
+          portfolioPhotos: [],
+          verificationStatus: "none",
+          operatorNotes: "",
+          ownerName: req.user.name,
+          phone: req.user.phone || "",
+          phoneLocked: false
+        };
+
+    res.json({
+      listings: listingsData,
+      orders: ordersData,
+      builder: builderData
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Provider kabinetini yuklashda xatolik" });
   }
 });
 
