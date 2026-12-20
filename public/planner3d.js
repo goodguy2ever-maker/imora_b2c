@@ -53,20 +53,38 @@ function totalArea() {
 }
 
 function syncFormFromPlanner() {
-  const floorArea = footprintArea();
-  const area = totalArea();
-  const rooms = planner.rooms.length;
   const set = (id, v) => {
     const el = document.getElementById(id);
     if (el) el.value = v;
   };
+  set("style", planner.style);
+  set("wallType", planner.wallType);
+  set("roofType", planner.roofType);
+
+  const doc2d = typeof getActivePlan2D === "function" ? getActivePlan2D() : null;
+  if (doc2d && Array.isArray(doc2d.floors) && doc2d.floors.length) {
+    const fl = Math.max(1, Number(doc2d.spec?.floors || doc2d.floors.length || 1));
+    const totalM2 = Number(doc2d.metadata?.totalAreaM2 || doc2d.spec?.totalArea || 160);
+    const perFl = Math.max(20, Math.round((totalM2 / fl) * 10) / 10);
+    const rmCount = doc2d.floors.reduce((s, f) => s + (Array.isArray(f.rooms) ? f.rooms.length : 0), 0);
+    set("area", perFl);
+    set("pTotalArea", Math.round(totalM2));
+    set("rooms", Math.max(1, rmCount));
+    set("floors", fl);
+    const badge = document.getElementById("plannerLiveSummary");
+    if (badge) {
+      badge.textContent = `${Math.round(totalM2)} m² · ${fl} qavat · ${rmCount} xona`;
+    }
+    return;
+  }
+
+  const floorArea = footprintArea();
+  const area = totalArea();
+  const rooms = planner.rooms.length;
   set("area", +floorArea.toFixed(1));
   set("pTotalArea", +area.toFixed(1));
   set("rooms", rooms);
   set("floors", planner.floors);
-  set("style", planner.style);
-  set("wallType", planner.wallType);
-  set("roofType", planner.roofType);
 
   const badge = document.getElementById("plannerLiveSummary");
   if (badge) {
@@ -436,11 +454,22 @@ function syncPlannerControls() {
     const el = document.getElementById(id);
     if (el) el.value = v;
   };
-  set("pFloors", planner.floors);
-  set("pHeight", planner.floorHeight);
   set("pWall", planner.wallType);
   set("pRoof", planner.roofType);
   set("pStyle", planner.style);
+
+  const doc2d = typeof getActivePlan2D === "function" ? getActivePlan2D() : null;
+  if (doc2d && Array.isArray(doc2d.floors) && doc2d.floors.length) {
+    const fl = Math.max(1, Number(doc2d.spec?.floors || doc2d.floors.length || 1));
+    const totalM2 = Number(doc2d.metadata?.totalAreaM2 || doc2d.spec?.totalArea || 160);
+    set("pFloors", fl);
+    set("pHeight", Number(doc2d.metadata?.floorHeightM || planner.floorHeight || 2.95));
+    set("pTotalArea", Math.round(totalM2));
+    return;
+  }
+
+  set("pFloors", planner.floors);
+  set("pHeight", planner.floorHeight);
   set("pTotalArea", +totalArea().toFixed(1));
 }
 
@@ -1880,8 +1909,13 @@ window.onPageOpen = function (name) {
       else resizeCanvas();
       drawPlanner();
     }
+    syncFormFromPlanner();
     syncPlannerControls();
     renderRoomList();
+    try {
+      const frame = document.getElementById("imora2dFrame");
+      frame?.contentWindow?.postMessage({ type: "IMORA_REQUEST_PLAN", payload: {} }, window.location.origin);
+    } catch (_e) {}
   }
 };
 
