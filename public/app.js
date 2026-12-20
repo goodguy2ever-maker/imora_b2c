@@ -4,10 +4,127 @@ const STORAGE_PROJECTS_KEY = "imora_projects";
 const STORAGE_FAVORITES_KEY = "imora_favorites";
 const STORAGE_GUEST_TRIAL_KEY = "imora_guest_trial_used";
 const STORAGE_GUEST_PLAN_KEY = "imora_guest_last_plan";
+const STORAGE_PLAN_2D_KEY = "imora_plan_2d";
+const STORAGE_PLAN_2D_SVG_KEY = "imora_plan_2d_svg";
 
 let currentUser = JSON.parse(localStorage.getItem(STORAGE_USER_KEY) || "null");
 let authToken = localStorage.getItem(STORAGE_TOKEN_KEY) || "";
 let currentPlan = JSON.parse(localStorage.getItem(STORAGE_GUEST_PLAN_KEY) || "null");
+try {
+  window.__imoraPlan2D = JSON.parse(localStorage.getItem(STORAGE_PLAN_2D_KEY) || "null");
+} catch (_e) {
+  window.__imoraPlan2D = null;
+}
+window.__imoraPlan2DSvg = localStorage.getItem(STORAGE_PLAN_2D_SVG_KEY) || "";
+let pendingStudio2DMessages = [];
+let studio2DFrameReady = false;
+
+function postToStudio2D(type, payload) {
+  const frame = document.getElementById("imora2dFrame");
+  if (!frame || !frame.contentWindow) {
+    pendingStudio2DMessages.push({ type, payload });
+    return false;
+  }
+  try {
+    frame.contentWindow.postMessage({ type, payload }, window.location.origin);
+    return true;
+  } catch (_e) {
+    return false;
+  }
+}
+
+window.setStudio2DLang = function setStudio2DLang(lang) {
+  const safeLang = ["uz", "ru", "en"].includes(lang) ? lang : "uz";
+  postToStudio2D("IMORA_SET_LANG", safeLang);
+  const frame = document.getElementById("imora2dFrame");
+  if (frame && !studio2DFrameReady) {
+    const url = new URL(frame.getAttribute("src") || "/studio2d/?embed=true", window.location.origin);
+    url.searchParams.set("embed", "true");
+    url.searchParams.set("lang", safeLang);
+    frame.src = url.pathname + url.search;
+  }
+};
+
+function syncPlannerInputsFrom2D(plan, svg) {
+  if (!plan || !Array.isArray(plan.floors) || !plan.floors.length) return;
+  window.__imoraPlan2D = plan;
+  try {
+    localStorage.setItem(STORAGE_PLAN_2D_KEY, JSON.stringify(plan));
+  } catch (_e) {}
+
+  if (typeof svg === "string" && svg.includes("<svg")) {
+    window.__imoraPlan2DSvg = svg;
+    try {
+      localStorage.setItem(STORAGE_PLAN_2D_SVG_KEY, svg);
+    } catch (_e) {}
+  }
+
+  const floors = Math.max(1, Number(plan.spec?.floors || plan.floors.length || 1));
+  const totalAreaM2 = Number(plan.metadata?.totalAreaM2 || plan.spec?.totalArea || 160);
+  const perFloorArea = Math.max(20, Math.round((totalAreaM2 / floors) * 10) / 10);
+  const roomCount = plan.floors.reduce(
+    (sum, fl) => sum + (Array.isArray(fl.rooms) ? fl.rooms.length : 0),
+    0
+  );
+  const floorHeightM = Number(plan.metadata?.floorHeightM || 2.95);
+
+  if (byId("area")) byId("area").value = String(perFloorArea);
+  if (byId("pTotalArea")) byId("pTotalArea").value = String(Math.round(totalAreaM2));
+  if (byId("floors")) byId("floors").value = String(floors);
+  if (byId("pFloors")) byId("pFloors").value = String(floors);
+  if (byId("rooms")) byId("rooms").value = String(Math.max(1, roomCount));
+  if (byId("pHeight")) byId("pHeight").value = String(floorHeightM);
+
+  const specPrompt = typeof plan.spec?.promptText === "string" ? plan.spec.promptText.trim() : "";
+  const promptEl = byId("prompt");
+  if (promptEl && specPrompt && !promptEl.value.includes(specPrompt)) {
+    promptEl.value = specPrompt;
+  }
+
+  const summary = byId("plannerLiveSummary");
+  if (summary) {
+    summary.textContent = `${Math.round(totalAreaM2)} m² · ${floors} qavat · ${roomCount} xona`;
+  }
+
+  if (currentActivePage === "ai3d" && typeof window.build3D === "function") {
+    window.build3D();
+  }
+}
+
+window.addEventListener("message", event => {
+  if (event.origin && event.origin !== window.location.origin && event.origin !== "null") return;
+  const msg = event.data;
+  if (!msg || typeof msg !== "object") return;
+  if (msg.type === "IMORA_PLAN_GENERATED" && msg.payload) {
+    studio2DFrameReady = true;
+    const { plan, svg } = msg.payload;
+    syncPlannerInputsFrom2D(plan, svg);
+    if (pendingStudio2DMessages.length) {
+      const queue = pendingStudio2DMessages.splice(0, pendingStudio2DMessages.length);
+      queue.forEach(item => postToStudio2D(item.type, item.payload));
+    }
+  }
+});
+
+window.addEventListener("DOMContentLoaded", () => {
+  const frame = document.getElementById("imora2dFrame");
+  if (frame) {
+    frame.addEventListener("load", () => {
+      studio2DFrameReady = true;
+      const langSel = document.getElementById("studio2dLang");
+      if (langSel?.value) postToStudio2D("IMORA_SET_LANG", langSel.value);
+      if (pendingStudio2DMessages.length) {
+        const queue = pendingStudio2DMessages.splice(0, pendingStudio2DMessages.length);
+        queue.forEach(item => postToStudio2D(item.type, item.payload));
+      } else {
+        postToStudio2D("IMORA_REQUEST_PLAN", {});
+      }
+    });
+  }
+  if (window.__imoraPlan2D) {
+    syncPlannerInputsFrom2D(window.__imoraPlan2D, window.__imoraPlan2DSvg);
+  }
+});
 let roleMode = currentUser?.role || "customer";
 let currentListings = [];
 let currentOrders = [];
@@ -230,9 +347,11 @@ async function finishGuestSurvey() {
     `${surveyAnswers.city} shahrida ${surveyAnswers.area} m², ${surveyAnswers.floors} qavatli ${surveyAnswers.style} uslubidagi uy (${wallLabelMap[surveyAnswers.wallType] || "g‘isht"}).`;
 
   guestCity = surveyAnswers.city || "Toshkent";
+  const surveyFloors = Math.max(1, Number(surveyAnswers.floors || 2));
+  const perFloorSurveyArea = Math.max(20, Math.round((Number(surveyAnswers.area || 160) / surveyFloors) * 10) / 10);
   const areaInput = byId("pTotalArea");
   if (areaInput) areaInput.value = String(surveyAnswers.area);
-  if (byId("area")) byId("area").value = String(surveyAnswers.area);
+  if (byId("area")) byId("area").value = String(perFloorSurveyArea);
   if (byId("pFloors")) byId("pFloors").value = String(surveyAnswers.floors);
   if (byId("floors")) byId("floors").value = String(surveyAnswers.floors);
   if (byId("pStyle")) byId("pStyle").value = surveyAnswers.style;
@@ -248,6 +367,26 @@ async function finishGuestSurvey() {
     window.setPlannerParam("style", surveyAnswers.style);
     window.setPlannerParam("wallType", surveyAnswers.wallType);
   }
+
+  const specPatch = {
+    totalArea: Number(surveyAnswers.area || 160),
+    floors: Math.min(3, surveyFloors),
+    promptText: surveyAnswers.prompt
+  };
+  const frame2d = byId("imora2dFrame");
+  if (frame2d) {
+    const lang = byId("studio2dLang")?.value || "uz";
+    const url = new URL("/studio2d/", window.location.origin);
+    url.searchParams.set("embed", "true");
+    url.searchParams.set("lang", lang);
+    url.searchParams.set("area", String(specPatch.totalArea));
+    url.searchParams.set("floors", String(specPatch.floors));
+    if (surveyAnswers.prompt) url.searchParams.set("prompt", surveyAnswers.prompt);
+    frame2d.src = url.pathname + url.search;
+    studio2DFrameReady = false;
+  }
+  postToStudio2D("IMORA_SET_SPEC", specPatch);
+  if (surveyAnswers.prompt) postToStudio2D("IMORA_SET_PROMPT", surveyAnswers.prompt);
 
   await enterGuestApp("result");
   await createPlan();
@@ -900,11 +1039,24 @@ async function createPlan() {
     return null;
   }
 
+  if (window.__imoraPlan2D) {
+    data.plan2d = window.__imoraPlan2D;
+  }
+  if (window.__imoraPlan2DSvg) {
+    data.plan2dSvg = window.__imoraPlan2DSvg;
+  }
+
   currentPlan = data;
   if (!currentUser) {
     guestTrialUsed = true;
     localStorage.setItem(STORAGE_GUEST_TRIAL_KEY, "1");
-    localStorage.setItem(STORAGE_GUEST_PLAN_KEY, JSON.stringify(data));
+    try {
+      localStorage.setItem(STORAGE_GUEST_PLAN_KEY, JSON.stringify(data));
+    } catch (_e) {
+      const compact = { ...data };
+      delete compact.plan2dSvg;
+      try { localStorage.setItem(STORAGE_GUEST_PLAN_KEY, JSON.stringify(compact)); } catch (_e2) {}
+    }
   }
 
   renderResult(data);
@@ -1062,6 +1214,12 @@ function restoreProject(index, target = "result") {
   const item = list[index];
   if (!item?.plan) return;
   currentPlan = item.plan;
+  if (item.plan.plan2d) {
+    syncPlannerInputsFrom2D(item.plan.plan2d, item.plan.plan2dSvg || "");
+    if (item.plan.plan2d.spec) {
+      postToStudio2D("IMORA_SET_SPEC", item.plan.plan2d.spec);
+    }
+  }
   renderResult(currentPlan);
   openPage(target);
   if (target === "ai3d" && typeof build3D === "function") {
@@ -1317,6 +1475,16 @@ function renderProjectOutput(data) {
         <button class="purple-btn" onclick="openPage('ai3d')">3D/AR ochish</button>
       </div>
     </div>
+
+    ${(data.plan2dSvg || window.__imoraPlan2DSvg) ? `
+      <div class="steps" style="margin-bottom:20px">
+        <div class="canvasHead">
+          <h3>2D Arxitektura chizmasi</h3>
+          <button type="button" class="btn ghost small" onclick="openPage('planner')">2D studiyada tahrirlash</button>
+        </div>
+        <div class="blueprintPreviewSvg">${data.plan2dSvg || window.__imoraPlan2DSvg}</div>
+      </div>
+    ` : ""}
 
     ${stageCosts.length ? `
       <div class="steps">

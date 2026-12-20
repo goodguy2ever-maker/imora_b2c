@@ -12,6 +12,7 @@ import {
   findUserByPhone,
   generateSixDigitCode,
   getBotUsername,
+  getTelegramStatus,
   isAdminTelegramId,
   isTelegramConfigured,
   normalizePhone,
@@ -21,6 +22,7 @@ import {
   notifyBuildersNewTender,
   processUpdate,
   sendBotMessage,
+  setupTelegramWebhook,
   startTelegramBot
 } from "./lib/telegramBot.js";
 import { answerFollowupQuestion, generateAiAdvice, getAiConfig } from "./lib/aiAdvisor.js";
@@ -595,6 +597,25 @@ app.get("/api/auth/config", async (_req, res) => {
     telegramConfigured: isTelegramConfigured(),
     botUsername: username || getBotUsername()
   });
+});
+
+app.get("/api/telegram/health", async (_req, res) => {
+  const status = await getTelegramStatus();
+  res.json(status);
+});
+
+app.post("/api/telegram/setup-webhook", requireAdmin, async (req, res) => {
+  try {
+    const proto = String(req.headers["x-forwarded-proto"] || "https").split(",")[0].trim();
+    const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").trim();
+    const fallbackUrl = host ? `${proto}://${host}/api/telegram/webhook` : "";
+    const webhookUrl = cleanText(req.body?.url, fallbackUrl);
+    const secretToken = (process.env.TELEGRAM_WEBHOOK_SECRET || "").trim();
+    const result = await setupTelegramWebhook(webhookUrl, secretToken);
+    res.json({ ok: true, ...result });
+  } catch (e) {
+    res.status(400).json({ ok: false, error: e.message || "Webhook sozlashda xatolik" });
+  }
 });
 
 app.post("/api/telegram/webhook", async (req, res) => {
