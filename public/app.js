@@ -19,6 +19,82 @@ try {
 window.__imoraPlan2DSvg = localStorage.getItem(STORAGE_PLAN_2D_SVG_KEY) || "";
 let pendingStudio2DMessages = [];
 let studio2DFrameReady = false;
+let pendingSurveyPlanResolver = null;
+let expectedSurvey2DSpec = null;
+let aiLoadingTimers = [];
+
+function waitForFresh2DPlan(timeoutMs = 2800) {
+  if (window.__imoraPlan2D && (!expectedSurvey2DSpec || Number(window.__imoraPlan2D.floors?.length || window.__imoraPlan2D.spec?.floors || 1) === expectedSurvey2DSpec.floors)) {
+    return Promise.resolve(window.__imoraPlan2D);
+  }
+  return new Promise(resolve => {
+    const timer = setTimeout(() => {
+      pendingSurveyPlanResolver = null;
+      resolve(window.__imoraPlan2D || null);
+    }, timeoutMs);
+    pendingSurveyPlanResolver = plan => {
+      clearTimeout(timer);
+      pendingSurveyPlanResolver = null;
+      resolve(plan);
+    };
+  });
+}
+
+function setAiLoadingState(active) {
+  aiLoadingTimers.forEach(t => clearTimeout(t));
+  aiLoadingTimers = [];
+  const card = byId("aiLoadingCard");
+  const bar = byId("aiLoadBar");
+  const sub = byId("aiLoadSubtitle");
+  const out = byId("projectOutput");
+  const insight = byId("aiInsight");
+  const stagesSec = byId("stagesSection");
+
+  if (active) {
+    out?.classList.add("hidden");
+    insight?.classList.add("hidden");
+    stagesSec?.classList.add("hidden");
+    card?.classList.remove("hidden");
+    if (bar) bar.style.width = "24%";
+    if (sub) sub.textContent = "1/3 · 2D reja geometriyasi va xona o‘lchamlari tayyorlanmoqda...";
+    aiLoadingTimers.push(setTimeout(() => {
+      if (bar) bar.style.width = "58%";
+      if (sub) sub.textContent = "2/3 · SHNK me’yorlari va hududiy narxlar asosida QTO + BOQ hisoblanmoqda...";
+    }, 1800));
+    aiLoadingTimers.push(setTimeout(() => {
+      if (bar) bar.style.width = "84%";
+      if (sub) sub.textContent = "3/3 · Gemini AI smeta tahlili va tavsiyalari shakllanmoqda...";
+    }, 5500));
+  } else {
+    if (bar) bar.style.width = "100%";
+    card?.classList.add("hidden");
+    insight?.classList.remove("hidden");
+    stagesSec?.classList.remove("hidden");
+  }
+}
+
+function activeWorkspaceSidebar() {
+  const prov = byId("providerSidebar");
+  if (prov && !prov.classList.contains("hidden")) return prov;
+  return byId("customerSidebar");
+}
+
+function closeMobileSidebar() {
+  byId("customerSidebar")?.classList.remove("mobileMenuOpen");
+  byId("providerSidebar")?.classList.remove("mobileMenuOpen");
+  byId("mobileMenuBackdrop")?.classList.add("hidden");
+}
+
+function toggleMobileSidebar() {
+  const sb = activeWorkspaceSidebar();
+  if (!sb) return;
+  const opening = !sb.classList.contains("mobileMenuOpen");
+  closeMobileSidebar();
+  if (opening) {
+    sb.classList.add("mobileMenuOpen");
+    byId("mobileMenuBackdrop")?.classList.remove("hidden");
+  }
+}
 
 function postToStudio2D(type, payload) {
   const frame = document.getElementById("imora2dFrame");
@@ -99,7 +175,17 @@ window.addEventListener("message", event => {
   if (msg.type === "IMORA_PLAN_GENERATED" && msg.payload) {
     studio2DFrameReady = true;
     const { plan, svg } = msg.payload;
+    if (expectedSurvey2DSpec && plan) {
+      const genFloors = Number(plan.spec?.floors || plan.floors?.length || 1);
+      if (genFloors !== expectedSurvey2DSpec.floors) {
+        return;
+      }
+      expectedSurvey2DSpec = null;
+    }
     syncPlannerInputsFrom2D(plan, svg);
+    if (pendingSurveyPlanResolver) {
+      pendingSurveyPlanResolver(plan);
+    }
     if (pendingStudio2DMessages.length) {
       const queue = pendingStudio2DMessages.splice(0, pendingStudio2DMessages.length);
       queue.forEach(item => postToStudio2D(item.type, item.payload));
@@ -114,7 +200,9 @@ window.addEventListener("DOMContentLoaded", () => {
       studio2DFrameReady = true;
       const langSel = document.getElementById("studio2dLang");
       if (langSel?.value) postToStudio2D("IMORA_SET_LANG", langSel.value);
-      if (pendingStudio2DMessages.length) {
+      if (expectedSurvey2DSpec) {
+        postToStudio2D("IMORA_SET_SPEC", expectedSurvey2DSpec);
+      } else if (pendingStudio2DMessages.length) {
         const queue = pendingStudio2DMessages.splice(0, pendingStudio2DMessages.length);
         queue.forEach(item => postToStudio2D(item.type, item.payload));
       } else {
@@ -374,6 +462,15 @@ async function finishGuestSurvey() {
     floors: Math.min(3, surveyFloors),
     promptText: surveyAnswers.prompt
   };
+  // Clear stale 2D floorplan before generating the fresh survey geometry
+  window.__imoraPlan2D = null;
+  window.__imoraPlan2DSvg = "";
+  try {
+    localStorage.removeItem(STORAGE_PLAN_2D_KEY);
+    localStorage.removeItem(STORAGE_PLAN_2D_SVG_KEY);
+  } catch (_e) {}
+  expectedSurvey2DSpec = { ...specPatch };
+
   const frame2d = byId("imora2dFrame");
   if (frame2d) {
     const lang = byId("studio2dLang")?.value || "uz";
@@ -390,6 +487,8 @@ async function finishGuestSurvey() {
   if (surveyAnswers.prompt) postToStudio2D("IMORA_SET_PROMPT", surveyAnswers.prompt);
 
   await enterGuestApp("result");
+  setAiLoadingState(true);
+  await waitForFresh2DPlan(2800);
   await createPlan();
 }
 
@@ -907,6 +1006,7 @@ function prefillProviderFormDefaults() {
 }
 
 function openProviderTab(tabName = "listings", options = {}) {
+  closeMobileSidebar();
   const nextTab = ["listings", "orders", "builder", "tenders"].includes(tabName) ? tabName : "listings";
   if (!options.fromBack && currentActivePage === "provider" && activeProviderTab && activeProviderTab !== nextTab) {
     providerTabHistory.push(activeProviderTab);
@@ -1207,6 +1307,7 @@ async function logout() {
 }
 
 function openPage(name, options = {}) {
+  closeMobileSidebar();
   if (!canOpenPage(name)) {
     if (!currentUser) {
       requireRegisteredUser("Bu bo‘limdan foydalanish uchun ro‘yxatdan o‘ting.", name);
@@ -1354,15 +1455,18 @@ async function createPlan() {
 
   setText("aiText", "AI hisob-kitob tayyorlayapti...");
   openPage("result");
+  setAiLoadingState(true);
 
   let data;
   try {
     data = await fetchPlan();
   } catch (error) {
+    setAiLoadingState(false);
     setText("aiText", "Serverga ulanishda xatolik. `npm run dev` ishlayotganini tekshiring.");
     return null;
   }
 
+  setAiLoadingState(false);
   if (data.error) {
     setText("aiText", data.error);
     return null;

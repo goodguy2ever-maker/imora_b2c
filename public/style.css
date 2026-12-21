@@ -1159,9 +1159,64 @@ textarea { min-height: 135px; resize: vertical; }
 
 .appLayout {
   display: grid;
-  grid-template-columns: 240px 1fr;
+  grid-template-columns: 240px minmax(0, 1fr);
   min-height: calc(100vh - 73px);
   background: var(--bg);
+}
+
+.appLayout > main {
+  min-width: 0;
+}
+
+.navLeftGroup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mobileMenuBtn {
+  display: none;
+  border: 1px solid var(--line-gold);
+  background: var(--cream);
+  color: var(--navy);
+  border-radius: 10px;
+  padding: 7px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.mobileMenuBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 115;
+  background: rgba(11, 17, 32, 0.5);
+  backdrop-filter: blur(2px);
+}
+
+.sideLogoRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 30px;
+}
+
+.sideLogoRow .sideLogo {
+  margin-bottom: 0;
+}
+
+.sideCloseBtn {
+  display: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--navy);
+  font-weight: 800;
+  cursor: pointer;
 }
 
 .appLayout.providerMode { display: block; }
@@ -1435,6 +1490,74 @@ textarea { min-height: 135px; resize: vertical; }
   box-shadow: 0 12px 32px rgba(17, 24, 43, 0.05);
 }
 
+.tableBox {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.tableBox th,
+.tableBox td {
+  padding: 10px 8px;
+  font-size: 12.5px;
+}
+
+.aiLoadingCard {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 22px;
+  margin: 10px 0 18px;
+  border-radius: 20px;
+  background: #FFFFFF;
+  border: 1.5px solid var(--line-gold);
+  box-shadow: 0 14px 34px rgba(17, 24, 43, 0.08);
+}
+
+.aiLoadingCard h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  color: var(--navy);
+}
+
+.aiLoadingCard p {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.aiSpinRing {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 4px solid rgba(212, 128, 36, 0.22);
+  border-top-color: var(--orange);
+  border-right-color: var(--navy);
+  animation: imoraSpin 0.85s linear infinite;
+}
+
+@keyframes imoraSpin {
+  to { transform: rotate(360deg); }
+}
+
+.aiLoadProgress {
+  width: min(460px, 100%);
+  height: 7px;
+  border-radius: 999px;
+  background: var(--bg-soft);
+  overflow: hidden;
+}
+
+.aiLoadBar {
+  width: 22%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--navy), var(--orange));
+  transition: width 0.55s ease;
+}
+
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
 .premium3d {
@@ -1512,8 +1635,25 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
   .featureGrid { grid-template-columns: repeat(2, 1fr); }
   .processGrid { grid-template-columns: 1fr; }
   .appLayout { grid-template-columns: 1fr; }
-  .customerSidebar { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
-  .sideMenu { display: grid; grid-template-columns: repeat(2, 1fr); }
+  .mobileMenuBtn { display: inline-flex; align-items: center; gap: 6px; }
+  .sideCloseBtn { display: inline-flex; align-items: center; justify-content: center; }
+  .customerSidebar {
+    position: fixed;
+    top: 0;
+    left: -300px;
+    bottom: 0;
+    width: 274px;
+    height: 100vh;
+    z-index: 125;
+    border-right: 1px solid var(--line);
+    border-bottom: 0;
+    box-shadow: 0 20px 50px rgba(11, 17, 32, 0.24);
+    transition: left 0.24s ease;
+  }
+  .customerSidebar.mobileMenuOpen {
+    left: 0;
+  }
+  .sideMenu { display: flex; flex-direction: column; }
   .bigCards, .marketFilters { grid-template-columns: 1fr; }
   .projects, .projectsPageGrid, .modules { grid-template-columns: repeat(2, 1fr); }
   .cards, .kpis { grid-template-columns: 1fr 1fr; }

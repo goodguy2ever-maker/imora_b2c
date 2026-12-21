@@ -614,7 +614,10 @@
 
 <div id="app" class="hidden">
 <nav class="nav">
-  <div class="brand"><img class="logoImage small" src="logo/imora-logo.jpg" alt="IMORA logo"><b>IMORA</b></div>
+  <div class="navLeftGroup">
+    <button id="mobileMenuBtn" type="button" class="mobileMenuBtn" onclick="toggleMobileSidebar()" aria-label="Menyuni ochish">☰ Menyu</button>
+    <div class="brand"><img class="logoImage small" src="logo/imora-logo.jpg" alt="IMORA logo"><b>IMORA</b></div>
+  </div>
   <div class="navRight">
     <span id="sessionTimerBadge" class="sessionTimerBadge hidden" title="Doimiy seans (365 kun, avtomatik uzaytirish faol)"></span>
     <span id="userMini"></span>
@@ -623,9 +626,14 @@
   </div>
 </nav>
 
+<div id="mobileMenuBackdrop" class="mobileMenuBackdrop hidden" onclick="closeMobileSidebar()"></div>
+
 <div class="appLayout">
 <aside id="customerSidebar" class="customerSidebar">
-  <div class="sideLogo">IMO<span>RA</span></div>
+  <div class="sideLogoRow">
+    <div class="sideLogo">IMO<span>RA</span></div>
+    <button type="button" class="sideCloseBtn" onclick="closeMobileSidebar()" aria-label="Menyuni yopish">✕</button>
+  </div>
   <div class="sideMenu">
     <button data-page="customer-home" onclick="openPage('customer-home')" class="sideLink active">Asosiy</button>
     <button data-page="projects" onclick="openPage('projects')" class="sideLink">Prayektlar</button>
@@ -640,7 +648,10 @@
 </aside>
 
 <aside id="providerSidebar" class="customerSidebar hidden">
-  <div class="sideLogo">IMO<span>RA</span> <small class="sideRoleBadge">B2B</small></div>
+  <div class="sideLogoRow">
+    <div class="sideLogo">IMO<span>RA</span> <small class="sideRoleBadge">B2B</small></div>
+    <button type="button" class="sideCloseBtn" onclick="closeMobileSidebar()" aria-label="Menyuni yopish">✕</button>
+  </div>
   <div class="sideMenu">
     <button data-pvnav="listings" onclick="openProviderTab('listings')" class="sideLink active">📦 E’lonlar &amp; Qo‘shish</button>
     <button data-pvnav="orders" onclick="openProviderTab('orders')" class="sideLink">🔔 Buyurtmalar <span id="provSideOrderCount" class="sidePill">0</span></button>
@@ -1192,6 +1203,15 @@
     </div>
   </div>
 
+  <div id="aiLoadingCard" class="aiLoadingCard hidden">
+    <div class="aiSpinRing" aria-hidden="true"></div>
+    <div>
+      <h3 id="aiLoadTitle">IMORA AI loyihangizni hisoblamoqda...</h3>
+      <p id="aiLoadSubtitle">1/3 · 2D reja geometriyasi, devor va proyomlar tayyorlanmoqda (~10–20 soniya)</p>
+      <div class="aiLoadProgress"><div id="aiLoadBar" class="aiLoadBar"></div></div>
+    </div>
+  </div>
+
   <section id="projectOutput" class="project-block hidden"></section>
 
   <section id="aiInsight" class="aiInsight">
@@ -1208,7 +1228,7 @@
     </div>
     <div id="aiFollowupAnswer" class="aiFollowupAnswer hidden"></div>
   </section>
-  <div class="glass mt"><h3>Qurilish bosqichlari</h3><div id="stages"></div></div>
+  <div id="stagesSection" class="glass mt"><h3>Qurilish bosqichlari</h3><div id="stages"></div></div>
 </section>
 
 <section id="page-admin" class="page">
