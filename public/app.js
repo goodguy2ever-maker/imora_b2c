@@ -151,6 +151,10 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 });
 
+window.addEventListener("resize", () => {
+  if (window.innerWidth > 1050) closeMobileSidebar();
+});
+
 function postToStudio2D(type, payload) {
   const frame = document.getElementById("imora2dFrame");
   if (!frame || !frame.contentWindow) {
