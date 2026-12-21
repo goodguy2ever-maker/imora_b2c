@@ -2250,8 +2250,10 @@ function applyMarketQuickChip(chip) {
     if (byId("listingTypeFilter")) byId("listingTypeFilter").value = chip;
     if (byId("listingStatusFilter")) byId("listingStatusFilter").value = "all";
   } else if (chip === "verified") {
+    if (byId("listingTypeFilter")) byId("listingTypeFilter").value = "all";
     if (byId("listingStatusFilter")) byId("listingStatusFilter").value = "published";
   } else if (chip === "favorites") {
+    if (byId("listingTypeFilter")) byId("listingTypeFilter").value = "all";
     if (byId("listingStatusFilter")) byId("listingStatusFilter").value = "favorites";
   }
   renderListings();
