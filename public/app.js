@@ -2162,7 +2162,6 @@ function renderProjectOutput(data) {
         </div>
       </div>
       <div class="resExecActions">
-        <button type="button" class="btn ghost small" onclick="openPage('planner')">✏️ 2D Rejani tahrirlash</button>
         <button type="button" class="btn ghost small" onclick="saveCurrentProjectManually()">💾 Saqlash</button>
         <button type="button" class="btn small" onclick="downloadProjectEstimate()">📥 Chop etish / PDF</button>
       </div>
