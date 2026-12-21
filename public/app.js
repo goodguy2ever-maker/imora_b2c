@@ -2152,10 +2152,11 @@ function renderProjectOutput(data) {
               ${stageCosts.map((st, idx) => {
                 const stCost = Math.round(Number(st.cost || 0) * scaleRatio);
                 const pct = Math.max(8, Math.round((Number(st.cost || 0) / totalStageSum) * 100));
+                const stageTitle = String(st.name || "").replace(/^\d+\.\s*/, "");
                 return `
                   <div>
                     <div class="resStageHead">
-                      <span>${idx + 1}. ${escapeHtml(st.name)} — ${pct}%</span>
+                      <span>${idx + 1}. ${escapeHtml(stageTitle)} — ${pct}%</span>
                       <b>${compactMillion(stCost)} so‘m</b>
                     </div>
                     <div class="resStageTrack"><div class="resStageFill" style="width:${pct}%"></div></div>

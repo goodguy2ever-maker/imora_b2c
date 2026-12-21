@@ -615,13 +615,13 @@ function woodSlatTextureSet() {
 function roofTextureSet(roofType) {
   if (roofType === "metal") {
     const map = makeTexture(512, 512, (ctx, w, h) => {
-      ctx.fillStyle = "#2A3240";
+      ctx.fillStyle = "#3A4456";
       ctx.fillRect(0, 0, w, h);
       for (let x = 0; x < w; x += 32) {
         ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
         ctx.fillRect(x, 0, 5, h);
-        ctx.fillStyle = "rgba(210, 224, 245, 0.14)";
-        ctx.fillRect(x + 5, 0, 3, h);
+        ctx.fillStyle = "rgba(220, 232, 248, 0.22)";
+        ctx.fillRect(x + 5, 0, 4, h);
       }
       for (let y = 0; y < h; y += 64) {
         ctx.fillStyle = "rgba(0,0,0,0.12)";
@@ -2163,6 +2163,8 @@ window.build3D = function (targetId) {
   window.__imoraHouseMeta = { width: bw, depth: bd, height: topY };
 
   window.set3DFloorView(floorViewMode);
+  if (controls) controls.update();
+  renderer.render(scene, camera);
   loop();
 
   const info = document.getElementById("model3dInfo");
