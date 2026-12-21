@@ -40,32 +40,66 @@ function waitForFresh2DPlan(timeoutMs = 2800) {
   });
 }
 
+let aiLoadingElapsedTimer = null;
+const AI_LOAD_TIPS = [
+  "Maslahat: Smeta tayyor bo‘lgach 3D modelda tomni yechib ichki xonalarni tekshirishingiz mumkin.",
+  "Maslahat: Hududiy narxlar (Toshkent va viloyatlar) BOQ jadvaliga avtomatik tatbiq etiladi.",
+  "Maslahat: Natija tayyor bo‘lgach «Chop etish / PDF» tugmasi orqali to‘liq smetani saqlab oling."
+];
+
+function updateAiStepPills(activeStep) {
+  document.querySelectorAll("#aiLoadSteps .aiStepPill").forEach(pill => {
+    const stepNum = Number(pill.dataset.step || 0);
+    pill.classList.toggle("active", stepNum === activeStep);
+    pill.classList.toggle("done", stepNum > 0 && stepNum < activeStep);
+  });
+}
+
 function setAiLoadingState(active) {
   aiLoadingTimers.forEach(t => clearTimeout(t));
   aiLoadingTimers = [];
+  if (aiLoadingElapsedTimer) {
+    clearInterval(aiLoadingElapsedTimer);
+    aiLoadingElapsedTimer = null;
+  }
   const card = byId("aiLoadingCard");
   const bar = byId("aiLoadBar");
   const sub = byId("aiLoadSubtitle");
+  const elapsed = byId("aiLoadElapsed");
+  const tip = byId("aiLoadTip");
   const out = byId("projectOutput");
   const insight = byId("aiInsight");
   const stagesSec = byId("stagesSection");
 
   if (active) {
+    const startedAt = Date.now();
     out?.classList.add("hidden");
     insight?.classList.add("hidden");
     stagesSec?.classList.add("hidden");
     card?.classList.remove("hidden");
+    updateAiStepPills(1);
     if (bar) bar.style.width = "24%";
-    if (sub) sub.textContent = "1/3 · 2D reja geometriyasi va xona o‘lchamlari tayyorlanmoqda...";
+    if (sub) sub.textContent = "1/3 · 2D reja geometriyasi, devor va proyomlar tayyorlanmoqda...";
+    if (elapsed) elapsed.textContent = "0s";
+    if (tip) tip.textContent = AI_LOAD_TIPS[0];
+    aiLoadingElapsedTimer = setInterval(() => {
+      const secs = Math.floor((Date.now() - startedAt) / 1000);
+      if (elapsed) elapsed.textContent = `${secs}s`;
+    }, 1000);
     aiLoadingTimers.push(setTimeout(() => {
+      updateAiStepPills(2);
       if (bar) bar.style.width = "58%";
       if (sub) sub.textContent = "2/3 · SHNK me’yorlari va hududiy narxlar asosida QTO + BOQ hisoblanmoqda...";
-    }, 1800));
+      if (tip) tip.textContent = AI_LOAD_TIPS[1];
+    }, 1600));
     aiLoadingTimers.push(setTimeout(() => {
+      updateAiStepPills(3);
       if (bar) bar.style.width = "84%";
       if (sub) sub.textContent = "3/3 · Gemini AI smeta tahlili va tavsiyalari shakllanmoqda...";
-    }, 5500));
+      if (tip) tip.textContent = AI_LOAD_TIPS[2];
+    }, 4500));
   } else {
+    updateAiStepPills(4);
     if (bar) bar.style.width = "100%";
     card?.classList.add("hidden");
     insight?.classList.remove("hidden");
@@ -174,6 +208,7 @@ window.addEventListener("message", event => {
   if (!msg || typeof msg !== "object") return;
   if (msg.type === "IMORA_PLAN_GENERATED" && msg.payload) {
     studio2DFrameReady = true;
+    byId("studio2dFrameLoader")?.classList.add("hidden");
     const { plan, svg } = msg.payload;
     if (expectedSurvey2DSpec && plan) {
       const genFloors = Number(plan.spec?.floors || plan.floors?.length || 1);
@@ -198,6 +233,7 @@ window.addEventListener("DOMContentLoaded", () => {
   if (frame) {
     frame.addEventListener("load", () => {
       studio2DFrameReady = true;
+      setTimeout(() => byId("studio2dFrameLoader")?.classList.add("hidden"), 250);
       const langSel = document.getElementById("studio2dLang");
       if (langSel?.value) postToStudio2D("IMORA_SET_LANG", langSel.value);
       if (expectedSurvey2DSpec) {
@@ -391,6 +427,9 @@ function pickSurveyOption(key, value, btnEl) {
   if (key === "area" && byId("surveyAreaCustom")) {
     byId("surveyAreaCustom").value = String(value);
   }
+  if (key === "budget" && byId("surveyBudgetCustom")) {
+    byId("surveyBudgetCustom").value = String(value);
+  }
 }
 
 function renderSurveyStep() {
@@ -429,6 +468,10 @@ async function finishGuestSurvey() {
   const customArea = Number(byId("surveyAreaCustom")?.value);
   if (Number.isFinite(customArea) && customArea >= 40) {
     surveyAnswers.area = customArea;
+  }
+  const customBudget = Number(byId("surveyBudgetCustom")?.value);
+  if (Number.isFinite(customBudget) && customBudget >= 50) {
+    surveyAnswers.budget = customBudget;
   }
   const promptText = inputValue("surveyPromptInput").trim();
   const wallLabelMap = { brick: "Pishiq g‘isht", gazoblock: "Gazoblok", monolith: "Monolit" };
@@ -1329,6 +1372,32 @@ function openPage(name, options = {}) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 
   if (name === "customer-home") renderHomeProjects();
+  if (name === "planner") {
+    const aiBtn = byId("plannerAiBtn");
+    if (aiBtn) {
+      aiBtn.textContent = (!currentUser && guestTrialUsed)
+        ? "🔐 Yangi smeta hisoblash (Ro‘yxatdan o‘tish)"
+        : "📊 AI hisob-kitob (material, smeta, ustalar)";
+    }
+    if (studio2DFrameReady) {
+      byId("studio2dFrameLoader")?.classList.add("hidden");
+    }
+    if (currentPlan?.project) {
+      const p = currentPlan.project;
+      const spec2d = currentPlan.plan2d?.spec;
+      const targetFloors = Number(spec2d?.floors || p.floors || 1);
+      const targetTotal = Number(spec2d?.totalArea || (Number(p.area || 100) * Number(p.floors || 1)));
+      const curFloors = Number(window.__imoraPlan2D?.spec?.floors || 0);
+      const curTotal = Number(window.__imoraPlan2D?.spec?.totalArea || 0);
+      if (!window.__imoraPlan2D || curFloors !== targetFloors || Math.abs(curTotal - targetTotal) > 2) {
+        postToStudio2D("IMORA_SET_SPEC", spec2d || {
+          totalArea: targetTotal,
+          floors: Math.min(3, Math.max(1, targetFloors)),
+          promptText: p.prompt || ""
+        });
+      }
+    }
+  }
   if (name === "projects") renderSavedProjects();
   if (name === "tenders") loadTendersData();
   if (name === "marketplace-all") {
@@ -1527,7 +1596,7 @@ th,td{border:1px solid #DCE4EF;padding:9px 12px;text-align:left;vertical-align:t
 small{color:#526079}
 .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}.box{padding:12px;border:1px solid #E4C399;border-radius:10px;background:#FAF5EE}
 .ai{white-space:pre-line;background:#F4F8FC;padding:14px;border-radius:10px;border:1px solid #DCE4EF}</style></head>
-<body><h1>IMORA — Muhandislik BOQ va Qurilish Smeta Vedmosti</h1>
+<body><h1>IMORA — Muhandislik BOQ va Qurilish Smeta Vedomosti</h1>
 <p><b>Buyurtmachi:</b> ${escapeHtml(currentUser?.name || "")} (${escapeHtml(currentUser?.phone || "")}) · <b>Shahar:</b> ${escapeHtml(project.city)} · <b>Usul:</b> ${escapeHtml(boq?.methodLabel || "BOQ")}</p>
 <div class="kpi"><div class="box"><b>Maydon:</b><br>${totalArea} m² (${project.floors} qavat)</div>
 <div class="box"><b>Jami smeta:</b><br>${money(costs.totalCost || 0)}</div>
@@ -1784,7 +1853,7 @@ async function askAiFollowup() {
   }
   if (ansBox) {
     ansBox.classList.remove("hidden");
-    ansBox.textContent = "IMORA AI loyihangizni tahlil qilmoqda...";
+    ansBox.innerHTML = `<div class="inlineLoadPill"><span class="miniSpin" aria-hidden="true"></span><span>IMORA AI loyihangiz kontekstini tahlil qilmoqda...</span></div>`;
   }
   try {
     const data = await postJson("/api/ai/ask", {
@@ -1867,7 +1936,6 @@ function renderProjectOutput(data) {
   box.classList.remove("hidden");
   box.innerHTML = `
     <div class="project-header">
-      <button class="projectBack" onclick="openPage('planner')">←</button>
       <h2>Proyekt va rejalashtirish</h2>
     </div>
 
@@ -1937,7 +2005,7 @@ function renderProjectOutput(data) {
         <div class="canvasHead">
           <div>
             <span class="badge">${escapeHtml(data.boq.methodLabel || "BOQ Raskroy")}</span>
-            <h3 style="margin-top:6px">Muhandislik QTO va Bozor Zakup Vedmosti (BOQ)</h3>
+            <h3 style="margin-top:6px">Muhandislik QTO va Bozor Zakup Vedomosti (BOQ)</h3>
           </div>
           <button type="button" class="btn ghost small" onclick="openPage('market')">To‘liq BOQ jadvali →</button>
         </div>

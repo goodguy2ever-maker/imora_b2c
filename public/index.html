@@ -490,7 +490,12 @@
           <button type="button" class="sChip" onclick="pickSurveyOption('city', 'Samarqand', this)">Samarqand</button>
           <button type="button" class="sChip" onclick="pickSurveyOption('city', 'Buxoro', this)">Buxoro</button>
           <button type="button" class="sChip" onclick="pickSurveyOption('city', 'Andijon', this)">Andijon</button>
+          <button type="button" class="sChip" onclick="pickSurveyOption('city', 'Namangan', this)">Namangan</button>
           <button type="button" class="sChip" onclick="pickSurveyOption('city', 'Qo‘qon', this)">Qo‘qon</button>
+          <button type="button" class="sChip" onclick="pickSurveyOption('city', 'Nukus', this)">Nukus</button>
+          <button type="button" class="sChip" onclick="pickSurveyOption('city', 'Urganch', this)">Urganch</button>
+          <button type="button" class="sChip" onclick="pickSurveyOption('city', 'Qarshi', this)">Qarshi</button>
+          <button type="button" class="sChip" onclick="pickSurveyOption('city', 'Navoiy', this)">Navoiy</button>
         </div>
       </div>
 
@@ -539,6 +544,7 @@
           <button type="button" class="sChip active" onclick="pickSurveyOption('budget', 650, this)">650 mln</button>
           <button type="button" class="sChip" onclick="pickSurveyOption('budget', 950, this)">950+ mln</button>
         </div>
+        <input id="surveyBudgetCustom" type="number" min="50" max="10000" value="650" placeholder="Yoki byudjetni kiriting (mln so‘m)" oninput="surveyAnswers.budget = Number(this.value) || 650">
         <label for="surveyPromptInput">Qo‘shimcha xohish (ixtiyoriy)</label>
         <input id="surveyPromptInput" placeholder="Masalan: Katta oshxona, tejamkor material, tez bitish">
       </div>
@@ -602,7 +608,7 @@
       <p>Davom etish uchun asosiy ma’lumotlaringizni tasdiqlang:</p>
       <label>Ismingiz</label><input id="onboardName" placeholder="Ismingiz">
       <label>Telefon raqam (ixtiyoriy)</label><input id="onboardPhone" placeholder="+998 90 123 45 67">
-      <label>Shahar</label><select id="onboardCity"><option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Qo‘qon</option></select>
+      <label>Shahar</label><select id="onboardCity"><option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Namangan</option><option>Qo‘qon</option><option>Nukus</option><option>Urganch</option><option>Qarshi</option><option>Navoiy</option></select>
       <label>Rolingiz</label><select id="onboardRole"><option value="customer">Uy quruvchi foydalanuvchi</option><option value="provider">Usta / sotuvchi / ijara beruvchi</option></select>
       <button id="onboardSaveBtn" type="button" onclick="completeOnboarding()" class="btn full">Saqlash va platformaga kirish</button>
     </div>
@@ -636,13 +642,13 @@
   </div>
   <div class="sideMenu">
     <button data-page="customer-home" onclick="openPage('customer-home')" class="sideLink active">Asosiy</button>
-    <button data-page="projects" onclick="openPage('projects')" class="sideLink">Prayektlar</button>
+    <button data-page="projects" onclick="openPage('projects')" class="sideLink">Proyektlar</button>
     <button data-page="tenders" onclick="openPage('tenders')" class="sideLink">👷 Brigada Tanlovi (Zakaz)</button>
     <button data-page="marketplace-all" onclick="openPage('marketplace-all')" class="sideLink">Material, texnika va quruvchilar</button>
     <button data-page="ready-projects" onclick="openPage('ready-projects')" class="sideLink">Tayyor uy proyektlari</button>
-    <button data-page="messages" onclick="openPage('messages')" class="sideLink">Habarlar</button>
+    <button data-page="messages" onclick="openPage('messages')" class="sideLink">Xabarlar</button>
     <button data-page="favorites" onclick="openPage('favorites')" class="sideLink">Yoqtirganlar</button>
-    <button data-page="settings" onclick="openPage('settings')" class="sideLink">Sozlanmalar</button>
+    <button data-page="settings" onclick="openPage('settings')" class="sideLink">Sozlamalar</button>
     <button id="adminSideBtn" data-page="admin" onclick="openAdminPanel()" class="sideLink adminSideLink hidden">🛡 Logova</button>
   </div>
 </aside>
@@ -658,7 +664,7 @@
     <button data-pvnav="builder" onclick="openProviderTab('builder')" class="sideLink">👷 Brigada Profili</button>
     <button data-pvnav="tenders" onclick="openProviderTab('tenders')" class="sideLink">🏗 Ochiq Zakazlar</button>
     <button data-page="marketplace-all" onclick="openPage('marketplace-all')" class="sideLink">🛒 Marketplace ko‘rish</button>
-    <button data-page="settings" onclick="openPage('settings')" class="sideLink">⚙️ Sozlanmalar</button>
+    <button data-page="settings" onclick="openPage('settings')" class="sideLink">⚙️ Sozlamalar</button>
   </div>
 </aside>
 
@@ -708,14 +714,15 @@
   </section>
 
   <div class="projects-head">
-    <h2>Mening prayektlarim</h2>
+    <h2>Mening proyektlarim</h2>
     <button onclick="openPage('projects')">Hammasini ko‘rish ›</button>
   </div>
   <section class="projects" id="homeProjects"></section>
 </section>
 
 <section id="page-projects" class="page">
-  <div class="pageHead"><span class="badge">Prayektlar</span><h2>Saqlangan uy prayektlari</h2><p>Oldin hisoblangan xarajatlar, 3D model va AI xulosani shu yerdan ochasiz.</p></div>
+  <button type="button" class="back" onclick="goBackWorkspace()">← Ortga</button>
+  <div class="pageHead"><span class="badge">Proyektlar</span><h2>Saqlangan uy proyektlari</h2><p>Oldin hisoblangan xarajatlar, 3D model va AI xulosani shu yerdan ochasiz.</p></div>
   <div class="projectsPageGrid" id="savedProjects"></div>
 </section>
 
@@ -786,6 +793,7 @@
 </section>
 
 <section id="page-tenders" class="page">
+  <button type="button" class="back" onclick="goBackWorkspace()">← Ortga</button>
   <div class="pageHead">
     <span class="badge">Brigadalar Birjasi</span>
     <h2>Uy qurdirish bo‘yicha zakaz (Tender)</h2>
@@ -808,7 +816,7 @@
         <div>
           <label>Shahar</label>
           <select id="tenderCityInput">
-            <option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Qo‘qon</option>
+            <option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Namangan</option><option>Qo‘qon</option><option>Nukus</option><option>Urganch</option><option>Qarshi</option><option>Navoiy</option>
           </select>
         </div>
       </div>
@@ -828,33 +836,44 @@
 </section>
 
 <section id="page-ready-projects" class="page">
+  <button type="button" class="back" onclick="goBackWorkspace()">← Ortga</button>
   <div class="soonPage">
-    <span class="badge">Soon</span>
+    <span class="badge">Tez kunda</span>
     <h2>Tayyor uy proyektlari</h2>
-    <p>Boshqa userlar so‘rovlari asosida yaratilgan tayyor uylar, xarajatlar, 3D model va AI xulosalar keyingi bosqichda qo‘shiladi.</p>
+    <p>Boshqa foydalanuvchilar yaratgan tayyor 2D/3D uylar, xarajatlar va AI xulosalar galereyasi keyingi bosqichda qo‘shiladi.</p>
+    <div class="soonActions">
+      <button type="button" class="btn small" onclick="openPage('planner')">📐 2D Planner’da loyihalash</button>
+      <button type="button" class="btn ghost small" onclick="openPage('marketplace-all')">🛒 Marketplace ochish</button>
+    </div>
   </div>
 </section>
 
 <section id="page-messages" class="page">
+  <button type="button" class="back" onclick="goBackWorkspace()">← Ortga</button>
   <div class="soonPage">
-    <span class="badge">Soon</span>
-    <h2>Habarlar</h2>
-    <p>Sotuvchilar, quruvchilar va texnika egalari bilan muloqot qilish bo‘limi keyingi bosqichda ulanadi.</p>
+    <span class="badge">Tez kunda</span>
+    <h2>Xabarlar</h2>
+    <p>Sotuvchilar, quruvchilar va texnika egalari bilan bevosita chat bo‘limi keyingi bosqichda ulanadi. Hozircha bog‘lanish uchun Marketplace va Brigada Tanlovi bo‘limlaridan foydalanishingiz mumkin.</p>
+    <div class="soonActions">
+      <button type="button" class="btn small" onclick="openPage('tenders')">👷 Brigada Tanlovi (Zakaz)</button>
+      <button type="button" class="btn ghost small" onclick="openPage('marketplace-all')">🛒 Marketplace ochish</button>
+    </div>
   </div>
 </section>
 
 <section id="page-favorites" class="page">
+  <button type="button" class="back" onclick="goBackWorkspace()">← Ortga</button>
   <div class="pageHead"><span class="badge">Yoqtirganlar</span><h2>Saqlangan e’lonlar va proyektlar</h2><p>Marketdagi yoqtirilgan material, texnika va quruvchilar shu yerda turadi.</p></div>
   <div class="cards" id="favoriteListings"></div>
 </section>
 
 <section id="page-settings" class="page">
   <button type="button" class="back" onclick="goBackWorkspace()">← Ortga</button>
-  <div class="pageHead"><span class="badge">Sozlanmalar</span><h2>Profil ma’lumotlari</h2><p>Ism, telefon raqam va joylashuvni tahrirlang.</p></div>
+  <div class="pageHead"><span class="badge">Sozlamalar</span><h2>Profil ma’lumotlari</h2><p>Ism, telefon raqam va joylashuvni tahrirlang.</p></div>
   <div class="settingsBox">
     <label>Ismingiz</label><input id="setName" placeholder="Ismingiz">
     <label>Telefon raqam</label><input id="setPhone" placeholder="+998 90 123 45 67">
-    <label>Shahar</label><select id="setCity"><option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Qo‘qon</option></select>
+    <label>Shahar</label><select id="setCity"><option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Namangan</option><option>Qo‘qon</option><option>Nukus</option><option>Urganch</option><option>Qarshi</option><option>Navoiy</option></select>
     <button onclick="saveSettings()" class="btn full">Saqlash</button>
   </div>
   <div class="glass mt sessionInfoBox">
@@ -897,6 +916,7 @@
 </section>
 
 <section id="page-planner" class="page">
+  <button type="button" class="back" onclick="goBackWorkspace()">← Ortga</button>
   <div class="pageHead"><span class="badge">2D Blueprint Studio</span><h2>Uy rejasini loyihalang</h2><p>Zamonaviy 2D generator orqali xonalar, devorlar, eshik-deraza va mebellarni sozlang. Reja avtomatik tarzda IMORA 3D modeli va AI smeta bilan sinxronlanadi.</p></div>
 
   <div class="studio2dShell">
@@ -914,12 +934,14 @@
             <option value="en">English</option>
           </select>
         </label>
-        <button type="button" onclick="openModelFromPlanner()" class="btn ghost small">🏠 3D modelni ko‘rish</button>
-        <button type="button" onclick="createPlan()" class="btn small">📊 AI hisob-kitob</button>
       </div>
     </div>
 
     <div class="glass studio2dFrameWrap">
+      <div id="studio2dFrameLoader" class="studio2dFrameLoader">
+        <div class="aiSpinRing" aria-hidden="true"></div>
+        <span>2D Blueprint Studio yuklanmoqda...</span>
+      </div>
       <iframe
         id="imora2dFrame"
         class="studio2dFrame"
@@ -930,8 +952,8 @@
 
     <div class="glass studio2dControlsBar">
       <div class="canvasHead">
-        <h3>Konstruksiya va AI hisob-kitob parametrlari</h3>
-        <span style="font-size:13px;color:var(--muted)">3D fasad va smeta ushbu tanlovlar + 2D reja asosida quriladi</span>
+        <h3>Konstruksiya va AI smeta parametrlari</h3>
+        <span style="font-size:13px;color:var(--muted)">3D fasad va BOQ smeta ushbu tanlovlar + yuqoridagi 2D reja asosida quriladi</span>
       </div>
 
       <div class="studio2dParamGrid">
@@ -946,7 +968,7 @@
         <div><label>Poydevor chuqurligi</label><select id="foundationDepth"><option value="0.9">0.9 m (ixcham)</option><option value="1.0" selected>1.0 m (standart)</option><option value="1.2">1.2 m (kuchaytirilgan)</option><option value="1.5">1.5 m (podval / chuqur)</option></select></div>
       </div>
 
-      <label style="margin-top:14px;display:block">AI ga yozing (xohishlaringiz)</label>
+      <label style="margin-top:14px;display:block">AI smeta va byudjet uchun qo‘shimcha talablar (xonalarni yuqoridagi 2D studiyada sozlang)</label>
       <div class="promptChips">
         <button type="button" class="pChip" onclick="appendPromptTag('Arzonroq tejamkor variant kerak.')">Arzonroq</button>
         <button type="button" class="pChip" onclick="appendPromptTag('Issiqlik saqlovchi energotejamkor uy.')">Issiqlik saqlash</button>
@@ -956,7 +978,7 @@
       <textarea id="prompt">Modern uy. Katta oshxona, mustahkam poydevor, arzonroq material variantlari kerak.</textarea>
 
       <div class="studio2dBottomActions">
-        <button type="button" onclick="createPlan()" class="btn">📊 AI hisob-kitob (material, smeta, ustalar)</button>
+        <button id="plannerAiBtn" type="button" onclick="createPlan()" class="btn">📊 AI hisob-kitob (material, smeta, ustalar)</button>
         <button type="button" onclick="openModelFromPlanner()" class="btn ghost">🏠 3D modelni ko‘rish</button>
       </div>
 
@@ -991,7 +1013,7 @@
         <input id="marketOfferSearch" placeholder="Material qidirish..." oninput="renderListings()">
         <select id="marketOfferCity" onchange="renderListings()">
           <option value="all">Barcha shaharlar</option>
-          <option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Qo‘qon</option>
+          <option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Namangan</option><option>Qo‘qon</option><option>Nukus</option><option>Urganch</option><option>Qarshi</option><option>Navoiy</option>
         </select>
         <select id="marketOfferSort" onchange="renderListings()">
           <option value="newest">Yangilari</option>
@@ -1005,6 +1027,7 @@
 </section>
 
 <section id="page-equipment" class="page">
+  <button type="button" class="back" onclick="goBackWorkspace()">← Ortga</button>
   <div class="pageHead"><span class="badge">Texnika va ustalar</span><h2>Ijara texnikasi va ustalar</h2><p>Loyiha hajmiga qarab kerakli texnika, ijara narxi va ustalar chiqadi. To‘g‘ridan-to‘g‘ri band qilishingiz mumkin.</p></div>
   <h3 class="secTitle">Ijara texnikasi va asboblar</h3>
   <div class="cards" id="toolsCards"></div>
@@ -1129,7 +1152,7 @@
             </div>
             <div>
               <label>Shahar</label>
-              <select id="builderCity"><option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Namangan</option><option>Qo‘qon</option></select>
+              <select id="builderCity"><option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Namangan</option><option>Qo‘qon</option><option>Nukus</option><option>Urganch</option><option>Qarshi</option><option>Navoiy</option></select>
             </div>
           </div>
           <div class="grid2">
@@ -1205,10 +1228,19 @@
 
   <div id="aiLoadingCard" class="aiLoadingCard hidden">
     <div class="aiSpinRing" aria-hidden="true"></div>
-    <div>
-      <h3 id="aiLoadTitle">IMORA AI loyihangizni hisoblamoqda...</h3>
-      <p id="aiLoadSubtitle">1/3 · 2D reja geometriyasi, devor va proyomlar tayyorlanmoqda (~10–20 soniya)</p>
+    <div class="aiLoadBody">
+      <div class="aiLoadHeadRow">
+        <h3 id="aiLoadTitle">IMORA AI loyihangizni hisoblamoqda...</h3>
+        <span id="aiLoadElapsed" class="badge">0s</span>
+      </div>
+      <p id="aiLoadSubtitle">1/3 · 2D reja geometriyasi, devor va proyomlar tayyorlanmoqda...</p>
+      <div class="aiLoadSteps" id="aiLoadSteps">
+        <span class="aiStepPill active" data-step="1">1. 2D Geometriya</span>
+        <span class="aiStepPill" data-step="2">2. SHNK / BOQ Smeta</span>
+        <span class="aiStepPill" data-step="3">3. Gemini AI Tahlil</span>
+      </div>
       <div class="aiLoadProgress"><div id="aiLoadBar" class="aiLoadBar"></div></div>
+      <small id="aiLoadTip" class="aiLoadTip">Maslahat: Smeta tayyor bo‘lgach 3D modelda tomni yechib ichki xonalarni tekshirishingiz mumkin.</small>
     </div>
   </div>
 
