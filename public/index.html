@@ -1217,11 +1217,11 @@
 
 <section id="page-result" class="page">
   <button class="back" onclick="openPage('projects')">← Ortga</button>
-  <div class="pageHead resultHeadRow">
+  <div id="resultIntroHead" class="pageHead resultHeadRow">
     <div><span class="badge">Natija</span><h2>AI bashorat va smeta</h2><p>Uyingiz uchun qancha material, qancha vaqt va qancha pul kerakligi.</p></div>
     <div class="resultHeadActions">
       <button type="button" class="btn small" onclick="openTenderFromPlan()">👷 Brigadalardan taklif olish</button>
-      <button type="button" class="btn ghost small" onclick="downloadProjectEstimate()">📥 Smetani yuklab olish</button>
+      <button type="button" class="btn ghost small" onclick="downloadProjectEstimate()">📥 Chop etish / PDF</button>
       <button type="button" class="btn ghost small" onclick="saveCurrentProjectManually()">💾 Loyihani saqlash</button>
     </div>
   </div>
@@ -1244,23 +1244,26 @@
     </div>
   </div>
 
-  <section id="projectOutput" class="project-block hidden"></section>
+  <section id="projectOutput" class="resOutputWrap hidden"></section>
 
-  <section id="aiInsight" class="aiInsight">
-    <div class="aiInsightHead">
-      <div>
+  <section id="aiInsight" class="resAiStrip">
+    <div class="resAiHead">
+      <div class="resAiTitleRow">
+        <span class="resAiSpark" aria-hidden="true">✦</span>
+        <h3>AI Muhandis tavsiyasi</h3>
         <span id="aiProviderBadge" class="badge">AI xulosa</span>
-        <h2>Qurilish qarorlari uchun aqlli xulosa</h2>
       </div>
+      <div id="aiText" class="resAiBullets">Planner sahifasida “AI hisob-kitob” tugmasini bosing.</div>
     </div>
-    <div id="aiText" class="aiText">Planner sahifasida “AI hisob-kitob” tugmasini bosing.</div>
-    <div class="aiAskBox">
-      <input id="aiFollowupInput" placeholder="AI maslahatchidan so‘rang (masalan: Gazoblok o‘rniga g‘isht olsam qanchaga farq qiladi?)" onkeydown="if(event.key==='Enter') askAiFollowup()">
-      <button id="aiFollowupBtn" type="button" class="btn small" onclick="askAiFollowup()">AI dan so‘rash</button>
+    <div class="resAiAskCol">
+      <div class="resAiAskBar">
+        <input id="aiFollowupInput" placeholder="AI dan so‘rang (masalan: Gazoblok o‘rniga g‘isht olsam qanchaga farq qiladi?)" onkeydown="if(event.key==='Enter') askAiFollowup()">
+        <button id="aiFollowupBtn" type="button" class="resAiSendBtn" onclick="askAiFollowup()" title="AI dan so‘rash">➤</button>
+      </div>
+      <div id="aiFollowupAnswer" class="aiFollowupAnswer hidden"></div>
     </div>
-    <div id="aiFollowupAnswer" class="aiFollowupAnswer hidden"></div>
   </section>
-  <div id="stagesSection" class="glass mt"><h3>Qurilish bosqichlari</h3><div id="stages"></div></div>
+  <div id="stagesSection" class="glass mt hidden"><div id="stages"></div></div>
 </section>
 
 <section id="page-admin" class="page">

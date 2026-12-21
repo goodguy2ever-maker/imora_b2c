@@ -68,14 +68,14 @@ function setAiLoadingState(active) {
   const elapsed = byId("aiLoadElapsed");
   const tip = byId("aiLoadTip");
   const out = byId("projectOutput");
+  const intro = byId("resultIntroHead");
   const insight = byId("aiInsight");
-  const stagesSec = byId("stagesSection");
 
   if (active) {
     const startedAt = Date.now();
     out?.classList.add("hidden");
+    intro?.classList.add("hidden");
     insight?.classList.add("hidden");
-    stagesSec?.classList.add("hidden");
     card?.classList.remove("hidden");
     updateAiStepPills(1);
     if (bar) bar.style.width = "24%";
@@ -103,7 +103,6 @@ function setAiLoadingState(active) {
     if (bar) bar.style.width = "100%";
     card?.classList.add("hidden");
     insight?.classList.remove("hidden");
-    stagesSec?.classList.remove("hidden");
   }
 }
 
@@ -1566,6 +1565,127 @@ async function createPlan() {
   return data;
 }
 
+function buildStampedBlueprintSvg(rawSvg, planData) {
+  const clean = sanitizeSvgMarkup(rawSvg);
+  if (!clean) return "";
+
+  const vbMatch = clean.match(/viewBox\s*=\s*["']([^"']+)["']/i);
+  let innerVb = vbMatch ? vbMatch[1] : "";
+  if (!innerVb) {
+    const wMatch = clean.match(/\bwidth\s*=\s*["'](\d+(?:\.\d+)?)/i);
+    const hMatch = clean.match(/\bheight\s*=\s*["'](\d+(?:\.\d+)?)/i);
+    innerVb = `0 0 ${wMatch ? wMatch[1] : 1000} ${hMatch ? hMatch[1] : 700}`;
+  }
+  const innerBody = clean
+    .replace(/^[\s\S]*?<svg[^>]*>/i, "")
+    .replace(/<\/svg>\s*$/i, "");
+
+  const project = planData?.project || {};
+  const boqGeo = planData?.boq?.geometrySummary || {};
+  const floors = Number(project.floors || 1);
+  const totalArea = Math.round(boqGeo.totalFloorAreaM2 || (Number(project.area || 0) * floors) || 160);
+  const style = escapeHtml(project.style || "Modern");
+  const city = escapeHtml(project.city || guestCity || "Toshkent");
+  const wallMap = { brick: "Pishiq g‘isht", gazoblock: "Gazoblok", monolith: "Monolit" };
+  const wallLabel = escapeHtml(wallMap[project.wallType] || "Gazoblok");
+  const floorHeight = Number(planData?.plan2d?.metadata?.floorHeightM || 3.0);
+  const ownerName = escapeHtml(currentUser?.name || "Buyurtmachi");
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  const cols = ["1", "2", "3", "4", "5"].map((lbl, i) => {
+    const x = 160 + i * 270;
+    return `<line x1="${x}" y1="18" x2="${x}" y2="30" stroke="#11182B" stroke-width="1"/><text x="${x}" y="27" text-anchor="middle" font-size="11" font-family="Arial,sans-serif" fill="#475569">${lbl}</text><line x1="${x}" y1="960" x2="${x}" y2="972" stroke="#11182B" stroke-width="1"/><text x="${x}" y="970" text-anchor="middle" font-size="11" font-family="Arial,sans-serif" fill="#475569">${lbl}</text>`;
+  }).join("");
+  const rows = ["A", "B", "C", "D"].map((lbl, i) => {
+    const y = 140 + i * 225;
+    return `<line x1="18" y1="${y}" x2="30" y2="${y}" stroke="#11182B" stroke-width="1"/><text x="24" y="${y + 4}" text-anchor="middle" font-size="11" font-family="Arial,sans-serif" fill="#475569">${lbl}</text><line x1="1370" y1="${y}" x2="1382" y2="${y}" stroke="#11182B" stroke-width="1"/><text x="1376" y="${y + 4}" text-anchor="middle" font-size="11" font-family="Arial,sans-serif" fill="#475569">${lbl}</text>`;
+  }).join("");
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 990" style="background:#ffffff;width:100%;height:auto">
+  <rect x="0" y="0" width="1400" height="990" fill="#FFFFFF"/>
+  <rect x="18" y="18" width="1364" height="954" fill="none" stroke="#11182B" stroke-width="1.4"/>
+  <rect x="30" y="30" width="1340" height="930" fill="none" stroke="#11182B" stroke-width="2.2"/>
+  ${cols}
+  ${rows}
+
+  <g transform="translate(1312, 82)">
+    <text x="0" y="-26" text-anchor="middle" font-size="15" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">N</text>
+    <polygon points="0,-20 9,12 0,5 -9,12" fill="#11182B"/>
+    <polygon points="0,-20 9,12 0,5" fill="#D48024"/>
+  </g>
+
+  <svg x="52" y="46" width="1296" height="726" viewBox="${escapeHtml(innerVb)}" preserveAspectRatio="xMidYMid meet">
+    ${innerBody}
+  </svg>
+
+  <g id="imora-title-block" transform="translate(766, 784)">
+    <text x="0" y="-8" font-size="11" font-weight="700" font-family="Arial,sans-serif" fill="#64748B">GOST / SHNK BURCHAK SHTAMPI</text>
+    <rect x="0" y="0" width="604" height="176" fill="#FFFFFF" stroke="#11182B" stroke-width="2"/>
+    <line x1="210" y1="0" x2="210" y2="176" stroke="#11182B" stroke-width="1.5"/>
+    <line x1="210" y1="48" x2="604" y2="48" stroke="#11182B" stroke-width="1.2"/>
+    <line x1="210" y1="84" x2="604" y2="84" stroke="#11182B" stroke-width="1.2"/>
+    <line x1="210" y1="136" x2="604" y2="136" stroke="#11182B" stroke-width="1.2"/>
+    <line x1="444" y1="84" x2="444" y2="176" stroke="#11182B" stroke-width="1.2"/>
+    <line x1="498" y1="84" x2="498" y2="136" stroke="#11182B" stroke-width="1.2"/>
+    <line x1="550" y1="84" x2="550" y2="136" stroke="#11182B" stroke-width="1.2"/>
+
+    <g transform="translate(18, 16)">
+      <path d="M16 2 L30 13 L30 28 L2 28 L2 13 Z" fill="none" stroke="#D48024" stroke-width="2.4"/>
+      <rect x="12" y="18" width="8" height="10" fill="none" stroke="#D48024" stroke-width="1.8"/>
+      <text x="42" y="21" font-size="18" font-weight="900" font-family="Arial,sans-serif" fill="#11182B">IMORA AI</text>
+    </g>
+
+    <line x1="0" y1="62" x2="210" y2="62" stroke="#11182B" stroke-width="1.2"/>
+    <line x1="0" y1="90" x2="210" y2="90" stroke="#11182B" stroke-width="1"/>
+    <line x1="0" y1="118" x2="210" y2="118" stroke="#11182B" stroke-width="1"/>
+    <line x1="0" y1="147" x2="210" y2="147" stroke="#11182B" stroke-width="1"/>
+    <line x1="92" y1="62" x2="92" y2="176" stroke="#11182B" stroke-width="1"/>
+
+    <text x="10" y="80" font-size="11" font-family="Arial,sans-serif" fill="#334155">Ishlab chiqdi</text>
+    <text x="100" y="80" font-size="11" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">IMORA AI</text>
+    <text x="10" y="108" font-size="11" font-family="Arial,sans-serif" fill="#334155">Tekshirdi</text>
+    <text x="100" y="108" font-size="11" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">SHNK Engine</text>
+    <text x="10" y="137" font-size="11" font-family="Arial,sans-serif" fill="#334155">Buyurtmachi</text>
+    <text x="100" y="137" font-size="11" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${ownerName.slice(0, 14)}</text>
+    <text x="10" y="165" font-size="11" font-family="Arial,sans-serif" fill="#334155">Sana</text>
+    <text x="100" y="165" font-size="11" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${todayStr}</text>
+
+    <text x="407" y="30" text-anchor="middle" font-size="15" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">${floors} qavatli ${style} turar-joy loyihasi</text>
+    <text x="407" y="70" text-anchor="middle" font-size="13" font-weight="700" font-family="Arial,sans-serif" fill="#334155">${city} sh. · H = ${floorHeight} m</text>
+    <text x="327" y="108" text-anchor="middle" font-size="12" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">Umumiy maydon: ${totalArea} m²</text>
+    <text x="327" y="126" text-anchor="middle" font-size="12" font-family="Arial,sans-serif" fill="#334155">Devor: ${wallLabel}</text>
+    <text x="327" y="161" text-anchor="middle" font-size="12" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">Arxitektura va Rejalashtirish Qismi</text>
+
+    <text x="471" y="102" text-anchor="middle" font-size="10" font-family="Arial,sans-serif" fill="#64748B">Masshtab</text>
+    <text x="471" y="124" text-anchor="middle" font-size="13" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">1:100</text>
+    <text x="524" y="102" text-anchor="middle" font-size="10" font-family="Arial,sans-serif" fill="#64748B">Varaq</text>
+    <text x="524" y="124" text-anchor="middle" font-size="13" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">1</text>
+    <text x="577" y="102" text-anchor="middle" font-size="10" font-family="Arial,sans-serif" fill="#64748B">Bosqich</text>
+    <text x="577" y="124" text-anchor="middle" font-size="13" font-weight="800" font-family="Arial,sans-serif" fill="#D48024">EP</text>
+    <text x="524" y="161" text-anchor="middle" font-size="13" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">imoraspace.uz</text>
+  </g>
+</svg>`;
+}
+
+function downloadStampedBlueprint() {
+  if (!requireRegisteredUser("Burchak shtampli 2D chizmani yuklab olish uchun ro‘yxatdan o‘ting.", "result")) return;
+  const rawSvg = currentPlan?.plan2dSvg || window.__imoraPlan2DSvg;
+  if (!rawSvg) {
+    showToast("Avval 2D reja yarating.", false);
+    return;
+  }
+  const stamped = buildStampedBlueprintSvg(rawSvg, currentPlan);
+  const totalArea = Math.round(currentPlan?.boq?.geometrySummary?.totalFloorAreaM2 || (Number(currentPlan?.project?.area || 0) * Number(currentPlan?.project?.floors || 1)) || 160);
+  const blob = new Blob([stamped], { type: "image/svg+xml;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `imora-2d-chizma-${totalArea}m2.svg`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast("Burchak shtampli 2D chizma yuklab olindi!");
+}
+
 function downloadProjectEstimate() {
   if (!requireRegisteredUser("Smeta hisobotini yuklab olish uchun ro‘yxatdan o‘ting.", "result")) return;
   if (!currentPlan?.project) {
@@ -1575,6 +1695,8 @@ function downloadProjectEstimate() {
 
   const { project, materials = [], costs = {}, aiText = "", boq = null } = currentPlan;
   const totalArea = Math.round(boq?.geometrySummary?.totalFloorAreaM2 || (Number(project.area || 0) * Number(project.floors || 1)));
+  const rawSvg = currentPlan.plan2dSvg || window.__imoraPlan2DSvg || "";
+  const stampedSvgHtml = rawSvg ? `<div class="sheetBreak"><h2>2D Arxitektura Rejasi (Burchak shtampi bilan)</h2><div class="svgBox">${buildStampedBlueprintSvg(rawSvg, currentPlan)}</div></div>` : "";
   const rowsHtml = materials
     .map(m => `<tr>
       <td><b>${escapeHtml(m.name)}</b><br><small>${escapeHtml(m.basis || "")}</small></td>
@@ -1590,12 +1712,14 @@ function downloadProjectEstimate() {
       <div class="box"><b>Tom &amp; Nam zona:</b><br>Tom ${boq.geometrySummary.roofProjAreaM2} m² · Sanuzel ${boq.geometrySummary.wetAreaM2} m²</div>
     </div>` : "";
   const html = `<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>IMORA BOQ Smeta — ${totalArea} m²</title>
-<style>body{font-family:Segoe UI,Arial,sans-serif;max-width:940px;margin:32px auto;padding:0 20px;color:#11182B}
-h1{color:#11182B;border-bottom:3px solid #D48024;padding-bottom:8px}table{width:100%;border-collapse:collapse;margin:18px 0}
+<style>body{font-family:Segoe UI,Arial,sans-serif;max-width:980px;margin:28px auto;padding:0 20px;color:#11182B}
+h1,h2{color:#11182B;border-bottom:3px solid #D48024;padding-bottom:8px}table{width:100%;border-collapse:collapse;margin:18px 0}
 th,td{border:1px solid #DCE4EF;padding:9px 12px;text-align:left;vertical-align:top}th{background:#11182B;color:#fff}
 small{color:#526079}
 .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}.box{padding:12px;border:1px solid #E4C399;border-radius:10px;background:#FAF5EE}
-.ai{white-space:pre-line;background:#F4F8FC;padding:14px;border-radius:10px;border:1px solid #DCE4EF}</style></head>
+.ai{white-space:pre-line;background:#F4F8FC;padding:14px;border-radius:10px;border:1px solid #DCE4EF}
+.sheetBreak{margin-top:28px;page-break-before:always}
+.svgBox{border:1px solid #DCE4EF;border-radius:10px;overflow:hidden;background:#fff}</style></head>
 <body><h1>IMORA — Muhandislik BOQ va Qurilish Smeta Vedomosti</h1>
 <p><b>Buyurtmachi:</b> ${escapeHtml(currentUser?.name || "")} (${escapeHtml(currentUser?.phone || "")}) · <b>Shahar:</b> ${escapeHtml(project.city)} · <b>Usul:</b> ${escapeHtml(boq?.methodLabel || "BOQ")}</p>
 <div class="kpi"><div class="box"><b>Maydon:</b><br>${totalArea} m² (${project.floors} qavat)</div>
@@ -1603,7 +1727,7 @@ small{color:#526079}
 <div class="box"><b>Materiallar:</b><br>${money(costs.materialTotal || 0)}</div></div>
 ${boqGeoHtml}
 <table><thead><tr><th>Material va asos (QTO)</th><th>Miqdor</th><th>Qadoq / Zakup (BOQ)</th><th>Summasi</th></tr></thead><tbody>${rowsHtml}</tbody></table>
-<h3>AI Xulosa</h3><div class="ai">${escapeHtml(aiText)}</div></body></html>`;
+<h3>AI Xulosa</h3><div class="ai">${escapeHtml(aiText)}</div>${stampedSvgHtml}</body></html>`;
 
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -1612,11 +1736,11 @@ ${boqGeoHtml}
   a.download = `imora-smeta-${totalArea}m2.html`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast("Smeta hisoboti yuklab olindi!");
+  showToast("Smeta va shtampli 2D chizma yuklab olindi!");
 }
 
 function handleDownload3DSnapshot() {
-  if (!requireRegisteredUser("3D model rasmini yuklab olish uchun ro‘yxatdan o‘ting.", "ai3d")) return;
+  if (!requireRegisteredUser("3D model rasmini yuklab olish uchun ro‘yxatdan o‘ting.", currentActivePage || "result")) return;
   if (typeof window.download3DSnapshot === "function") {
     window.download3DSnapshot();
   }
@@ -1796,6 +1920,7 @@ function appendPromptTag(text) {
 }
 
 function renderResult(data) {
+  selectedResultTierKey = "";
   drawPlan(data.project);
   renderProjectOutput(data);
 
@@ -1875,6 +2000,9 @@ async function askAiFollowup() {
   }
 }
 
+let selectedResultTierKey = "";
+let activeResultVisualMode = "3d";
+
 function renderAiInsight(text) {
   const box = byId("aiText");
   if (!box) return;
@@ -1885,34 +2013,19 @@ function renderAiInsight(text) {
     return;
   }
 
-  const sections = [
-    { key: "summary", title: "Asosiy xulosa", tone: "orange", match: ["AI xulosa", "Loyiha:", "Tanlangan konstruktiv"] },
-    { key: "cost", title: "Smeta signallari", tone: "violet", match: ["Materiallar", "Budjet", "1 m²", "Eng mos"] },
-    { key: "risk", title: "Risk va tekshiruvlar", tone: "red", match: ["Risk", "Muhim ogohlantirish", "Knowledge base", "Standart"] },
-    { key: "next", title: "Keyingi qadamlar", tone: "green", match: ["Keyingi", "Boshlashdan oldin", "hujjat"] }
-  ];
-  const paragraphs = raw.split(/\n{2,}/).map(item => item.trim()).filter(Boolean);
-  const grouped = sections.map(section => ({ ...section, items: [] }));
-  const fallback = [];
+  const lines = raw
+    .split(/\n+/)
+    .map(l => l.replace(/^[-•*\d.)\s]+/, "").trim())
+    .filter(l => l.length > 14 && !/^ai xulosa/i.test(l));
+  const bullets = (lines.length ? lines : [raw]).slice(0, 3);
 
-  paragraphs.forEach(paragraph => {
-    const target = grouped.find(section =>
-      section.match.some(word => paragraph.toLowerCase().includes(word.toLowerCase()))
-    );
-    if (target) target.items.push(paragraph);
-    else fallback.push(paragraph);
-  });
-
-  if (fallback.length) grouped[0].items.push(...fallback);
-
-  box.innerHTML = grouped
-    .filter(section => section.items.length)
-    .map(section => `
-      <article class="aiInsightCard ${section.tone}">
-        <h3>${section.title}</h3>
-        ${section.items.map(item => `<p>${formatAiParagraph(item)}</p>`).join("")}
-      </article>
-    `).join("");
+  box.innerHTML = `<ul>${bullets.map(b => {
+    const colonIdx = b.indexOf(":");
+    if (colonIdx > 2 && colonIdx < 36) {
+      return `<li><b>${escapeHtml(b.slice(0, colonIdx))}:</b> ${escapeHtml(b.slice(colonIdx + 1).trim())}</li>`;
+    }
+    return `<li>${escapeHtml(b)}</li>`;
+  }).join("")}</ul>`;
 }
 
 function formatAiParagraph(value) {
@@ -1921,137 +2034,152 @@ function formatAiParagraph(value) {
     .replace(/\n/g, "<br>");
 }
 
+function switchResultVisual(mode) {
+  activeResultVisualMode = mode === "2d" ? "2d" : "3d";
+  const pane3d = byId("result3dPane");
+  const pane2d = byId("result2dPane");
+  pane3d?.classList.toggle("hidden", activeResultVisualMode !== "3d");
+  pane2d?.classList.toggle("hidden", activeResultVisualMode !== "2d");
+  document.querySelectorAll(".resSwitchBtn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.mode === activeResultVisualMode);
+  });
+  if (activeResultVisualMode === "3d" && typeof window.build3D === "function") {
+    setTimeout(() => window.build3D("resultViewer3d"), 40);
+  }
+}
+
+function selectResultTier(tierKey) {
+  selectedResultTierKey = tierKey;
+  if (currentPlan) renderProjectOutput(currentPlan);
+}
+
 function renderProjectOutput(data) {
   const box = byId("projectOutput");
   if (!box) return;
 
-  const { project, materials, costs, prediction, stageCosts = [], tiers = [], promptAnalysis } = data;
-  const totalArea = Math.round(Number(project.area) * Number(project.floors));
-  const budget = Number(project.budget || 0);
-  const materialRows = materials.slice(0, 5);
-  const maxTotal = Math.max(...materialRows.map(item => item.total || 0), 1);
-  const steps = (prediction.stages || []).slice(0, 4);
-  const activeTierKey = promptAnalysis?.recommendedTier || "standart";
+  byId("resultIntroHead")?.classList.add("hidden");
+  const { project, costs, prediction, stageCosts = [], tiers = [], promptAnalysis } = data;
+  const totalArea = Math.round(data.boq?.geometrySummary?.totalFloorAreaM2 || (Number(project.area) * Number(project.floors)));
+  const recKey = promptAnalysis?.recommendedTier || "standart";
+  const activeTierKey = selectedResultTierKey || recKey;
+  const selectedTier = tiers.find(t => t.key === activeTierKey) || tiers.find(t => t.key === recKey);
+  const displayCost = selectedTier?.cost || costs.totalCost || 0;
+  const baseTotal = Math.max(1, costs.totalCost || displayCost);
+  const scaleRatio = displayCost / baseTotal;
+  const totalStageSum = Math.max(1, stageCosts.reduce((s, st) => s + Number(st.cost || 0), 0));
+  const rawSvg = data.plan2dSvg || window.__imoraPlan2DSvg || "";
+  const stampedSvg = rawSvg ? buildStampedBlueprintSvg(rawSvg, data) : "";
+  const floors = Number(project.floors || 1);
 
   box.classList.remove("hidden");
   box.innerHTML = `
-    <div class="project-header">
-      <h2>Proyekt va rejalashtirish</h2>
+    <div class="resExecBar">
+      <div class="resExecLeft">
+        <h2 class="resExecTitle">${floors} qavatli ${escapeHtml(project.style || "Modern")} uy · ${totalArea} m² · ${escapeHtml(project.city || guestCity || "Toshkent")}</h2>
+        <div class="resExecPills">
+          <span class="resKpiPill gold">💰 Umumiy smeta: <b>${compactMillion(displayCost)} so‘m</b></span>
+          <span class="resKpiPill">⏱ Muddat: <b>${prediction.months || 6} oy</b></span>
+          <span class="resKpiPill">👷 Brigada: <b>${prediction.workers || 5} usta</b></span>
+        </div>
+      </div>
+      <div class="resExecActions">
+        <button type="button" class="btn ghost small" onclick="openPage('planner')">✏️ 2D Rejani tahrirlash</button>
+        <button type="button" class="btn ghost small" onclick="saveCurrentProjectManually()">💾 Saqlash</button>
+        <button type="button" class="btn small" onclick="downloadProjectEstimate()">📥 Chop etish / PDF</button>
+      </div>
     </div>
 
-    ${tiers.length ? `
-      <div class="tierGrid">
-        ${tiers.map(tier => `
-          <div class="tierCard ${tier.key === activeTierKey ? "recommended" : ""}">
-            <div class="tierTop">
-              <b>${escapeHtml(tier.title)}</b>
-              ${tier.key === activeTierKey ? `<span class="badge">AI Tavsiya</span>` : ""}
+    <div class="resExecSplit">
+      <div class="resVisualCard">
+        <div class="resVisualViewport">
+          <div id="result3dPane" class="${activeResultVisualMode === "3d" ? "" : "hidden"}">
+            <div id="resultViewer3d" class="res3dStage"></div>
+            <div class="res3dControls">
+              <button type="button" class="res3dBtn active" data-view="all" onclick="set3DFloorView('all')">Fasad</button>
+              <button type="button" class="res3dBtn" data-view="floor1" onclick="set3DFloorView('floor1')">1-qavat</button>
+              ${floors >= 2 ? `<button type="button" class="res3dBtn" data-view="floor2" onclick="set3DFloorView('floor2')">2-qavat</button>` : ""}
+              <button type="button" class="res3dBtn" data-view="cutaway" onclick="set3DFloorView('cutaway')">Tomni yechish</button>
+              <button type="button" class="res3dBtn" id="res3dSunBtn" onclick="cycle3DSunMode()">☀️ Quyosh</button>
+              <button type="button" class="res3dBtn" onclick="handleDownload3DSnapshot()">📸 Snapshot</button>
+              <button type="button" class="res3dBtn" onclick="openPage('ai3d')">AR</button>
             </div>
-            <div class="tierCost">${compactMillion(tier.cost)} so‘m</div>
-            <small>${tier.perSqm.toLocaleString("uz-UZ")} so‘m / m²</small>
-            <p>${escapeHtml(tier.desc)}</p>
           </div>
-        `).join("")}
-      </div>
-    ` : ""}
 
-    <div class="project-grid">
-      <div class="info-card">
-        <h3>Proyekt parametrlari</h3>
-        <p><b>Obyekt turi</b><br>Shaxsiy uy</p>
-        <p><b>Maydon</b><br>${totalArea} m² (${escapeHtml(project.city)})</p>
-        <p><b>Qavat</b><br>${escapeHtml(project.floors)} qavat</p>
-        <p><b>Uslub</b><br>${escapeHtml(project.style || "Modern")}</p>
-        <p><b>Jami smeta</b><br>${money(costs.totalCost)}</p>
-        <p><b>Kiritilgan budjet</b><br>${budget ? `${budget.toLocaleString("uz-UZ")} mln so‘m` : "Kiritilmagan"}</p>
-        <button onclick="openPage('planner')">Tahrirlash</button>
-      </div>
-
-      <div class="info-card">
-        <h3>AI material hisob-kitobi</h3>
-        ${materialRows.map(material => `
-          <div class="material">
-            <span>${escapeHtml(material.name)} — <b>${Number(material.qty).toLocaleString("uz-UZ")} ${escapeHtml(material.unit)}</b> (${compactMillion(material.total)})</span>
-            <div class="bar"><div style="width:${Math.max(12, Math.round((material.total || 0) / maxTotal * 100))}%"></div></div>
-          </div>
-        `).join("")}
-        <button class="link-btn" onclick="openPage('market')">To‘liq smeta va materiallar (${materials.length} ta)</button>
-      </div>
-
-      <div class="info-card">
-        <h3>3D model</h3>
-        <div class="modelPreview">
-          <div class="miniHouse">
-            <span class="miniRoof"></span>
-            <span class="miniBody"></span>
+          <div id="result2dPane" class="res2dStage ${activeResultVisualMode === "2d" ? "" : "hidden"}">
+            <div class="res2dTopBar">
+              <span class="badge">GOST / SHNK Burchak shtampli chizma</span>
+              <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint()">📥 Shtampli 2D SVG yuklash</button>
+            </div>
+            ${stampedSvg
+              ? `<div class="stampedPreviewWrap">${stampedSvg}</div>`
+              : `<div class="emptyState"><p>2D chizma hali yuklanmadi. Planner orqali qayta yarating.</p></div>`
+            }
           </div>
         </div>
-        <button class="purple-btn" onclick="openPage('ai3d')">3D/AR ochish</button>
-      </div>
-    </div>
 
-    ${(data.plan2dSvg || window.__imoraPlan2DSvg) ? `
-      <div class="steps" style="margin-bottom:20px">
-        <div class="canvasHead">
-          <h3>2D Arxitektura chizmasi</h3>
-          <button type="button" class="btn ghost small" onclick="openPage('planner')">2D studiyada tahrirlash</button>
+        <div class="resViewSwitchWrap">
+          <div class="resViewSwitch">
+            <button type="button" class="resSwitchBtn ${activeResultVisualMode === "3d" ? "active" : ""}" data-mode="3d" onclick="switchResultVisual('3d')">3D Model</button>
+            <button type="button" class="resSwitchBtn ${activeResultVisualMode === "2d" ? "active" : ""}" data-mode="2d" onclick="switchResultVisual('2d')">2D Arxitektura chizmasi</button>
+          </div>
         </div>
-        <div class="blueprintPreviewSvg">${sanitizeSvgMarkup(data.plan2dSvg || window.__imoraPlan2DSvg)}</div>
       </div>
-    ` : ""}
 
-    ${data.boq ? `
-      <div class="boqSection">
-        <div class="canvasHead">
+      <div class="resRightCol">
+        ${tiers.length ? `
+          <div class="resCard">
+            <h3>Loyiha paketi</h3>
+            <div class="resTierGrid">
+              ${tiers.map(tier => `
+                <button type="button" class="resTierCard ${tier.key === activeTierKey ? "active" : ""}" onclick="selectResultTier('${escapeHtml(tier.key)}')">
+                  <div class="resTierTop">
+                    <b>${escapeHtml(tier.title)}</b>
+                    ${tier.key === recKey ? `<span class="resTierBadge">Tavsiya</span>` : ""}
+                  </div>
+                  <div class="resTierCost">${compactMillion(tier.cost)} so‘m</div>
+                  <small>${tier.perSqm.toLocaleString("uz-UZ")} so‘m / m²</small>
+                  <p>${escapeHtml(tier.desc)}</p>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+        ` : ""}
+
+        <div class="resCard resStagesCard">
           <div>
-            <span class="badge">${escapeHtml(data.boq.methodLabel || "BOQ Raskroy")}</span>
-            <h3 style="margin-top:6px">Muhandislik QTO va Bozor Zakup Vedomosti (BOQ)</h3>
-          </div>
-          <button type="button" class="btn ghost small" onclick="openPage('market')">To‘liq BOQ jadvali →</button>
-        </div>
-        ${data.boq.geometrySummary ? `
-          <div class="boqGeoGrid">
-            <div class="boqGeoCard"><span>Tashqi / Ichki devorlar</span><b>${data.boq.geometrySummary.extWallLenM} m / ${data.boq.geometrySummary.intWallLenM} m</b></div>
-            <div class="boqGeoCard"><span>Sof devor yuzasi (proyomsiz)</span><b>${data.boq.geometrySummary.extNetWallAreaM2} + ${data.boq.geometrySummary.intNetWallAreaM2} m²</b></div>
-            <div class="boqGeoCard"><span>Deraza va eshiklar</span><b>${data.boq.geometrySummary.windowsCount} deraza (${data.boq.geometrySummary.windowsAreaM2} m²) · ${data.boq.geometrySummary.doorsCount} eshik</b></div>
-            <div class="boqGeoCard"><span>Sanuzel / Terassa / Tom proeksiya</span><b>${data.boq.geometrySummary.wetAreaM2} / ${data.boq.geometrySummary.outdoorAreaM2} / ${data.boq.geometrySummary.roofProjAreaM2} m²</b></div>
-          </div>
-        ` : ""}
-        ${Array.isArray(data.boq.cuttingAndLogistics) && data.boq.cuttingAndLogistics.length ? `
-          <div class="boqPackGrid">
-            ${data.boq.cuttingAndLogistics.map(card => `
-              <div class="boqPackCard">
-                <span>${escapeHtml(card.title)}</span>
-                <b>${escapeHtml(card.value)}</b>
-                <small>${escapeHtml(card.sub || "")}</small>
-              </div>
-            `).join("")}
-          </div>
-        ` : ""}
-      </div>
-    ` : ""}
-
-    ${stageCosts.length ? `
-      <div class="steps">
-        <h3>Bosqichma-bosqich xarajat taqsimoti</h3>
-        <div class="stageCostGrid">
-          ${stageCosts.map(st => `
-            <div class="stageCostCard">
-              <span>${escapeHtml(st.name)}</span>
-              <b>${compactMillion(st.cost)} so‘m</b>
+            <h3>Qurilish bosqichlari</h3>
+            <div class="resStageList">
+              ${stageCosts.map((st, idx) => {
+                const stCost = Math.round(Number(st.cost || 0) * scaleRatio);
+                const pct = Math.max(8, Math.round((Number(st.cost || 0) / totalStageSum) * 100));
+                return `
+                  <div>
+                    <div class="resStageHead">
+                      <span>${idx + 1}. ${escapeHtml(st.name)} — ${pct}%</span>
+                      <b>${compactMillion(stCost)} so‘m</b>
+                    </div>
+                    <div class="resStageTrack"><div class="resStageFill" style="width:${pct}%"></div></div>
+                  </div>
+                `;
+              }).join("")}
             </div>
-          `).join("")}
-        </div>
-      </div>
-    ` : ""}
+          </div>
 
-    <div class="steps" id="projectSteps">
-      <h3>Qurilish yo‘riqnomasi</h3>
-      <div class="step-list">
-        ${steps.map((step, index) => `<span>${index + 1}. ${escapeHtml(step)}</span>`).join("")}
+          <div class="resCtaGroup">
+            <button type="button" class="resMarketCta" onclick="openPage('market')">To‘liq Material (BOQ) va Brigada tanlash →</button>
+            <div class="resSubActions">
+              <button type="button" class="btn ghost small" onclick="openTenderFromPlan()">👷 Brigadalardan taklif</button>
+              <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint()">📐 2D Shtampli chizma</button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   `;
+
+  if (activeResultVisualMode === "3d" && currentActivePage === "result" && typeof window.build3D === "function") {
+    setTimeout(() => window.build3D("resultViewer3d"), 60);
+  }
 }
 
 function renderCostBreakdown(costs) {

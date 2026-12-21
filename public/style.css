@@ -3407,3 +3407,501 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== Executive Output Dashboard & Stamped 2D ===== */
+.resOutputWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.resOutputWrap.hidden {
+  display: none;
+}
+
+.resExecBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 14px 18px;
+  box-shadow: 0 10px 26px rgba(17, 24, 43, 0.04);
+}
+
+.resExecLeft {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.resExecTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--navy);
+  letter-spacing: -0.02em;
+}
+
+.resExecPills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.resKpiPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: #F4F7FB;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--navy);
+}
+
+.resKpiPill b {
+  font-weight: 800;
+}
+
+.resKpiPill.gold {
+  background: #FDF4E7;
+  border-color: #F2D2A9;
+}
+
+.resExecActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.resExecSplit {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.resVisualCard {
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 14px;
+  box-shadow: 0 12px 30px rgba(17, 24, 43, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.resVisualViewport {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #EAF1F7;
+  min-height: 410px;
+}
+
+.res3dStage {
+  width: 100%;
+  height: 420px;
+  min-height: 360px;
+  display: block;
+}
+
+.res3dStage canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.res3dControls {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(17, 24, 43, 0.12);
+  box-shadow: 0 10px 28px rgba(17, 24, 43, 0.16);
+  z-index: 5;
+  max-width: calc(100% - 20px);
+  overflow-x: auto;
+}
+
+.res3dBtn {
+  border: 0;
+  background: transparent;
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 7px 11px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: 0.2s ease;
+}
+
+.res3dBtn:hover {
+  background: rgba(17, 24, 43, 0.08);
+}
+
+.res3dBtn.active {
+  background: var(--navy);
+  color: #FFFFFF;
+}
+
+.res2dStage {
+  background: #FFFFFF;
+  padding: 12px;
+  min-height: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.res2dTopBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.stampedPreviewWrap {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #FFFFFF;
+  overflow: hidden;
+}
+
+.stampedPreviewWrap svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.resViewSwitchWrap {
+  display: flex;
+  justify-content: center;
+}
+
+.resViewSwitch {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 12px;
+  background: #F1F5F9;
+  border: 1px solid var(--line);
+  gap: 4px;
+}
+
+.resSwitchBtn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 7px 14px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.resSwitchBtn.active {
+  background: var(--navy);
+  color: #FFFFFF;
+}
+
+.resRightCol {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.resCard {
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 16px 18px;
+  box-shadow: 0 10px 26px rgba(17, 24, 43, 0.04);
+}
+
+.resCard h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.resTierGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.resTierCard {
+  text-align: left;
+  background: #FAFBFD;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  cursor: pointer;
+  transition: 0.2s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.resTierCard:hover {
+  border-color: var(--orange);
+}
+
+.resTierCard.active {
+  background: #FFFBF4;
+  border-color: var(--orange);
+  box-shadow: 0 10px 22px rgba(212, 128, 36, 0.14);
+}
+
+.resTierTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.resTierTop b {
+  font-size: 13px;
+  color: var(--navy);
+}
+
+.resTierBadge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--orange);
+  color: #FFFFFF;
+}
+
+.resTierCost {
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--navy);
+}
+
+.resTierCard small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.resTierCard p {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.resStagesCard {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.resStageList {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.resStageHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--navy);
+  margin-bottom: 5px;
+}
+
+.resStageHead span {
+  font-weight: 700;
+}
+
+.resStageHead b {
+  font-weight: 800;
+}
+
+.resStageTrack {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: #EDF2F7;
+  overflow: hidden;
+}
+
+.resStageFill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #D48024, #E7A14D);
+}
+
+.resCtaGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.resMarketCta {
+  width: 100%;
+  padding: 13px 16px;
+  border-radius: 12px;
+  border: 0;
+  background: var(--navy);
+  color: #FFFFFF;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.resMarketCta:hover {
+  background: #1C2742;
+}
+
+.resSubActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.resAiStrip {
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 18px 20px;
+  box-shadow: 0 10px 26px rgba(17, 24, 43, 0.04);
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.resAiTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.resAiSpark {
+  color: var(--orange);
+  font-size: 16px;
+}
+
+.resAiTitleRow h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.resAiBullets {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.resAiBullets ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.resAiBullets li b {
+  color: var(--navy);
+}
+
+.resAiAskCol {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.resAiAskBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #FAFBFD;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 5px 6px 5px 12px;
+}
+
+.resAiAskBar input {
+  border: 0;
+  background: transparent;
+  padding: 6px 0;
+  font-size: 13px;
+  min-width: 0;
+  flex: 1;
+}
+
+.resAiAskBar input:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.resAiSendBtn {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 0;
+  background: var(--navy);
+  color: #FFFFFF;
+  font-size: 14px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1080px) {
+  .resExecSplit,
+  .resAiStrip {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .resTierGrid,
+  .resSubActions {
+    grid-template-columns: 1fr;
+  }
+  .res3dStage,
+  .resVisualViewport {
+    min-height: 320px;
+    height: 330px;
+  }
+  .res3dControls {
+    width: calc(100% - 14px);
+    justify-content: flex-start;
+  }
+}
