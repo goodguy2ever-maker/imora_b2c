@@ -26,6 +26,7 @@ import {
   startTelegramBot
 } from "./lib/telegramBot.js";
 import { answerFollowupQuestion, generateAiAdvice, getAiConfig, parseHousePromptWithAi } from "./lib/aiAdvisor.js";
+import { calculateBoqEstimate } from "./lib/boqCalculator.js";
 
 const app = express();
 const ALLOWED_ORIGINS = new Set([
@@ -495,21 +496,30 @@ function toolsCalc({area,floors}){
     return {...t, pricePerDay, total};
   });
 }
-function mastersCalc({area,floors,wallType,roofType,city}){
-  const totalArea = Number(area)*Number(floors);
+function mastersCalc({area,floors,wallType,roofType,city,geometry}){
+  const totalArea = geometry ? Number(geometry.totalFloorAreaM2 || Number(area)*Number(floors)) : Number(area)*Number(floors);
   const region = cityCoef(city);
-  const wallArea = Math.round(totalArea*2.4);
-  const roofArea = Math.round(Number(area)*(roofProfiles[roofType]?.areaCoef||1.2));
-  const finishArea = Math.round(totalArea*1.65);
+  const wallArea = geometry
+    ? Math.round(Number(geometry.extNetWallAreaM2 || 0) + Number(geometry.intNetWallAreaM2 || 0))
+    : Math.round(totalArea*2.4);
+  const roofArea = geometry
+    ? Math.round(Number(geometry.roofProjAreaM2 || area) * (roofType === "flat" ? 1.04 : 1.13))
+    : Math.round(Number(area)*(roofProfiles[roofType]?.areaCoef||1.2));
+  const finishArea = geometry
+    ? Math.round(Number(geometry.extNetWallAreaM2 || 0) * 1.05 + Number(geometry.intNetWallAreaM2 || 0) * 2)
+    : Math.round(totalArea*1.65);
+  const tileArea = geometry
+    ? Math.round(Number(geometry.wetAreaM2 || 0) + Number(geometry.wetWallTileAreaM2 || 0) + Number(geometry.outdoorAreaM2 || 0))
+    : Math.round(totalArea*0.35);
   const need = {
     foundation: {qty:1, basisQty:1, basis:"Butun loyiha"},
-    mason:      {qty:wallArea, basisQty:wallArea, basis:`Devor yuzasi ~${wallArea} m²`},
+    mason:      {qty:wallArea, basisQty:wallArea, basis:`Devor yuzasi ${geometry?.hasPlan2D ? "(2D aniq)" : "~"}${wallArea} m²`},
     concrete:   {qty:1, basisQty:1, basis:"Poydevor va karkas"},
-    roofer:     {qty:roofArea, basisQty:roofArea, basis:`Tom yuzasi ~${roofArea} m²`},
-    electric:   {qty:totalArea, basisQty:totalArea, basis:`Umumiy maydon ~${totalArea} m²`},
-    plumber:    {qty:totalArea, basisQty:totalArea, basis:`Umumiy maydon ~${totalArea} m²`},
-    plaster:    {qty:finishArea, basisQty:finishArea, basis:`Suvoq/pardoz ~${finishArea} m²`},
-    tiler:      {qty:Math.round(totalArea*0.35), basisQty:Math.round(totalArea*0.35), basis:"Hammom/oshxona kafeli"}
+    roofer:     {qty:roofArea, basisQty:roofArea, basis:`Tom yuzasi ${geometry?.hasPlan2D ? "(2D aniq)" : "~"}${roofArea} m²`},
+    electric:   {qty:Math.round(totalArea), basisQty:Math.round(totalArea), basis:`Umumiy maydon ~${Math.round(totalArea)} m²`},
+    plumber:    {qty:Math.round(totalArea), basisQty:Math.round(totalArea), basis:`Umumiy maydon ~${Math.round(totalArea)} m²`},
+    plaster:    {qty:finishArea, basisQty:finishArea, basis:`Suvoq/pardoz ${geometry?.hasPlan2D ? "(2D aniq)" : "~"}${finishArea} m²`},
+    tiler:      {qty:tileArea, basisQty:tileArea, basis:`Kafel (sanuzel/oshxona/terassa) ${tileArea} m²`}
   };
   return masterCatalog.map(m=>{
     const n = need[m.key] || {qty:1, basis:""};
@@ -1292,9 +1302,26 @@ app.post("/api/plan", aiLimiter, async (req,res)=>{
     const {prompt,area,floors,rooms,budget,city,style,user,wallType,foundationType,roofType,seismicZone}=project;
     const region = cityCoef(city);
     const activePrices = await getLivePrices();
-    const materials=materialsCalc({area,floors,rooms,style,wallType,foundationType,roofType,seismicZone,city,activePrices});
+    const plan2d = req.body?.plan2d && Array.isArray(req.body.plan2d.floors) ? req.body.plan2d : null;
+    const engineering = {
+      wallThickness: req.body?.wallThickness,
+      foundationDepth: req.body?.foundationDepth,
+      slabType: req.body?.slabType,
+      roofPitch: req.body?.roofPitch
+    };
+    const { materials, boq, geometry } = calculateBoqEstimate({
+      project,
+      plan2d,
+      engineering,
+      activePrices,
+      wallProfiles,
+      foundationProfiles,
+      roofProfiles,
+      seismicCoef,
+      cityCoef
+    });
     const tools=toolsCalc({area:Number(area),floors:Number(floors)});
-    const masters=mastersCalc({area:Number(area),floors:Number(floors),wallType,roofType,city});
+    const masters=mastersCalc({area:Number(area),floors:Number(floors),wallType,roofType,city,geometry});
     const suppliersMatched=matchSuppliers(materials,tools,city);
     const pred=prediction({area,floors});
     const materialTotal=materials.reduce((s,m)=>s+m.total,0);
@@ -1302,7 +1329,7 @@ app.post("/api/plan", aiLimiter, async (req,res)=>{
     const workCost=masters.reduce((s,m)=>s+m.total,0);        // ustalar ish haqi (itemlangan)
     const transportCost=Math.round(materialTotal * region.transportRate);
     const totalCost=materialTotal+workCost+rentCost+transportCost;
-    const totalArea = Number(area) * Number(floors);
+    const totalArea = geometry?.totalFloorAreaM2 || (Number(area) * Number(floors));
     const promptAnalysis = parsePromptIntent(prompt);
     const stageCosts = buildStageCosts({materials, workCost, rentCost, transportCost});
     const tiers = buildBudgetTiers({totalCost, totalArea});
@@ -1322,7 +1349,7 @@ app.post("/api/plan", aiLimiter, async (req,res)=>{
       : masters.map(m => ({ ...m, phone: maskPhoneForGuest(m.phone), phoneLocked: true }));
 
     res.json({
-      project,materials,tools,masters:safeMasters,prediction:pred,suppliers:safeSuppliers,assessment,
+      project,materials,boq,tools,masters:safeMasters,prediction:pred,suppliers:safeSuppliers,assessment,
       knowledgeRules:assessment.knowledgeRules,stageCosts,tiers,promptAnalysis,
       costs:{materialTotal,workCost,rentCost,transportCost,totalCost},
       aiText: aiResult.text,

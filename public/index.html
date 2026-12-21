@@ -788,6 +788,9 @@
         <div><label>Poydevor</label><select id="foundationType"><option value="strip">Lentasimon</option><option value="slab">Plita</option><option value="pile">Qoziqli</option></select></div>
         <div><label>Seysmik zona</label><select id="seismicZone"><option value="7">7 ball</option><option selected value="8">8 ball</option><option value="9">9 ball</option></select></div>
         <div><label>Budjet (mln so‘m)</label><input id="budget" type="number" min="50" value="650"></div>
+        <div><label>Tashqi devor qalinligi</label><select id="wallThickness"><option value="0.38" selected>38 sm (1.5 g‘isht)</option><option value="0.25">25 sm (1 g‘isht)</option><option value="0.30">30 sm (Gazoblok)</option><option value="0.40">40 sm (Issiq blok)</option></select></div>
+        <div><label>Qavatlararo yopma</label><select id="slabType"><option value="monolith" selected>Monolit plita</option><option value="hollow_pk">Zavod plitasi (PK)</option></select></div>
+        <div><label>Poydevor chuqurligi</label><select id="foundationDepth"><option value="0.9">0.9 m (ixcham)</option><option value="1.0" selected>1.0 m (standart)</option><option value="1.2">1.2 m (kuchaytirilgan)</option><option value="1.5">1.5 m (podval / chuqur)</option></select></div>
       </div>
 
       <label style="margin-top:14px;display:block">AI ga yozing (xohishlaringiz)</label>
@@ -826,7 +829,7 @@
   <button class="back" onclick="openResultOutput()">← Ortga</button>
   <div class="pageHead"><span class="badge">AI hisob-kitob</span><h2>To‘liq material hisob-kitobi</h2></div>
   <div class="kpis"><div><b id="totalCost">0</b><small>Umumiy budjet</small></div><div><b id="materialCost">0</b><small>Material</small></div><div><b id="workersCount">0</b><small>Ishchilar</small></div><div><b id="duration">0</b><small>Muddat</small></div></div>
-  <div class="tableBox"><table><thead><tr><th>Material</th><th>Turi</th><th>Miqdor</th><th>Jami</th><th>Sotuvchi</th><th>Status</th><th>Amal</th></tr></thead><tbody id="materialsBody"></tbody></table></div>
+  <div class="tableBox"><table><thead><tr><th>Material</th><th>Turi</th><th>Miqdor</th><th>Qadoq / Zakup (BOQ)</th><th>Jami</th><th>Sotuvchi</th><th>Status</th><th>Amal</th></tr></thead><tbody id="materialsBody"></tbody></table></div>
   <div class="cards" id="supplierCards"></div>
   <div class="glass mt">
     <div class="canvasHead">

@@ -1325,7 +1325,11 @@ function buildPlanPayload() {
     wallType: inputValue("wallType", "brick"),
     foundationType: inputValue("foundationType", "strip"),
     roofType: inputValue("roofType", "metal"),
-    seismicZone: inputNumber("seismicZone", 8)
+    seismicZone: inputNumber("seismicZone", 8),
+    wallThickness: inputNumber("wallThickness", 0.38),
+    slabType: inputValue("slabType", "monolith"),
+    foundationDepth: inputNumber("foundationDepth", 1.0),
+    plan2d: window.__imoraPlan2D || null
   };
 }
 
@@ -1396,23 +1400,36 @@ function downloadProjectEstimate() {
     return;
   }
 
-  const { project, materials = [], costs = {}, aiText = "" } = currentPlan;
-  const totalArea = Math.round(Number(project.area || 0) * Number(project.floors || 1));
+  const { project, materials = [], costs = {}, aiText = "", boq = null } = currentPlan;
+  const totalArea = Math.round(boq?.geometrySummary?.totalFloorAreaM2 || (Number(project.area || 0) * Number(project.floors || 1)));
   const rowsHtml = materials
-    .map(m => `<tr><td>${escapeHtml(m.name)}</td><td>${Number(m.qty).toLocaleString("uz-UZ")} ${escapeHtml(m.unit)}</td><td>${money(m.total)}</td></tr>`)
+    .map(m => `<tr>
+      <td><b>${escapeHtml(m.name)}</b><br><small>${escapeHtml(m.basis || "")}</small></td>
+      <td>${Number(m.qty).toLocaleString("uz-UZ")} ${escapeHtml(m.unit)}</td>
+      <td>${escapeHtml(m.packLabel || "-")}${m.wastePct ? ` (+${m.wastePct}% zaxira)` : ""}</td>
+      <td>${money(m.total)}</td>
+    </tr>`)
     .join("");
-  const html = `<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>IMORA Smeta — ${totalArea} m²</title>
-<style>body{font-family:Segoe UI,Arial,sans-serif;max-width:860px;margin:32px auto;padding:0 20px;color:#11182B}
+  const boqGeoHtml = boq?.geometrySummary ? `
+    <div class="kpi">
+      <div class="box"><b>Devor uzunligi:</b><br>Tashqi ${boq.geometrySummary.extWallLenM} m · Ichki ${boq.geometrySummary.intWallLenM} m</div>
+      <div class="box"><b>Sof devor &amp; Proyomlar:</b><br>${boq.geometrySummary.extNetWallAreaM2} m² · ${boq.geometrySummary.windowsCount} deraza (${boq.geometrySummary.windowsAreaM2} m²)</div>
+      <div class="box"><b>Tom &amp; Nam zona:</b><br>Tom ${boq.geometrySummary.roofProjAreaM2} m² · Sanuzel ${boq.geometrySummary.wetAreaM2} m²</div>
+    </div>` : "";
+  const html = `<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>IMORA BOQ Smeta — ${totalArea} m²</title>
+<style>body{font-family:Segoe UI,Arial,sans-serif;max-width:940px;margin:32px auto;padding:0 20px;color:#11182B}
 h1{color:#11182B;border-bottom:3px solid #D48024;padding-bottom:8px}table{width:100%;border-collapse:collapse;margin:18px 0}
-th,td{border:1px solid #DCE4EF;padding:9px 12px;text-align:left}th{background:#11182B;color:#fff}
+th,td{border:1px solid #DCE4EF;padding:9px 12px;text-align:left;vertical-align:top}th{background:#11182B;color:#fff}
+small{color:#526079}
 .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}.box{padding:12px;border:1px solid #E4C399;border-radius:10px;background:#FAF5EE}
 .ai{white-space:pre-line;background:#F4F8FC;padding:14px;border-radius:10px;border:1px solid #DCE4EF}</style></head>
-<body><h1>IMORA — AI Qurilish Smeta Hisoboti</h1>
-<p><b>Buyurtmachi:</b> ${escapeHtml(currentUser?.name || "")} (${escapeHtml(currentUser?.phone || "")}) · <b>Shahar:</b> ${escapeHtml(project.city)}</p>
+<body><h1>IMORA — Muhandislik BOQ va Qurilish Smeta Vedmosti</h1>
+<p><b>Buyurtmachi:</b> ${escapeHtml(currentUser?.name || "")} (${escapeHtml(currentUser?.phone || "")}) · <b>Shahar:</b> ${escapeHtml(project.city)} · <b>Usul:</b> ${escapeHtml(boq?.methodLabel || "BOQ")}</p>
 <div class="kpi"><div class="box"><b>Maydon:</b><br>${totalArea} m² (${project.floors} qavat)</div>
 <div class="box"><b>Jami smeta:</b><br>${money(costs.totalCost || 0)}</div>
 <div class="box"><b>Materiallar:</b><br>${money(costs.materialTotal || 0)}</div></div>
-<table><thead><tr><th>Material</th><th>Miqdor</th><th>Summasi</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+${boqGeoHtml}
+<table><thead><tr><th>Material va asos (QTO)</th><th>Miqdor</th><th>Qadoq / Zakup (BOQ)</th><th>Summasi</th></tr></thead><tbody>${rowsHtml}</tbody></table>
 <h3>AI Xulosa</h3><div class="ai">${escapeHtml(aiText)}</div></body></html>`;
 
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
@@ -1811,6 +1828,37 @@ function renderProjectOutput(data) {
       </div>
     ` : ""}
 
+    ${data.boq ? `
+      <div class="boqSection">
+        <div class="canvasHead">
+          <div>
+            <span class="badge">${escapeHtml(data.boq.methodLabel || "BOQ Raskroy")}</span>
+            <h3 style="margin-top:6px">Muhandislik QTO va Bozor Zakup Vedmosti (BOQ)</h3>
+          </div>
+          <button type="button" class="btn ghost small" onclick="openPage('market')">To‘liq BOQ jadvali →</button>
+        </div>
+        ${data.boq.geometrySummary ? `
+          <div class="boqGeoGrid">
+            <div class="boqGeoCard"><span>Tashqi / Ichki devorlar</span><b>${data.boq.geometrySummary.extWallLenM} m / ${data.boq.geometrySummary.intWallLenM} m</b></div>
+            <div class="boqGeoCard"><span>Sof devor yuzasi (proyomsiz)</span><b>${data.boq.geometrySummary.extNetWallAreaM2} + ${data.boq.geometrySummary.intNetWallAreaM2} m²</b></div>
+            <div class="boqGeoCard"><span>Deraza va eshiklar</span><b>${data.boq.geometrySummary.windowsCount} deraza (${data.boq.geometrySummary.windowsAreaM2} m²) · ${data.boq.geometrySummary.doorsCount} eshik</b></div>
+            <div class="boqGeoCard"><span>Sanuzel / Terassa / Tom proeksiya</span><b>${data.boq.geometrySummary.wetAreaM2} / ${data.boq.geometrySummary.outdoorAreaM2} / ${data.boq.geometrySummary.roofProjAreaM2} m²</b></div>
+          </div>
+        ` : ""}
+        ${Array.isArray(data.boq.cuttingAndLogistics) && data.boq.cuttingAndLogistics.length ? `
+          <div class="boqPackGrid">
+            ${data.boq.cuttingAndLogistics.map(card => `
+              <div class="boqPackCard">
+                <span>${escapeHtml(card.title)}</span>
+                <b>${escapeHtml(card.value)}</b>
+                <small>${escapeHtml(card.sub || "")}</small>
+              </div>
+            `).join("")}
+          </div>
+        ` : ""}
+      </div>
+    ` : ""}
+
     ${stageCosts.length ? `
       <div class="steps">
         <h3>Bosqichma-bosqich xarajat taqsimoti</h3>
@@ -1887,6 +1935,7 @@ function renderMaterialsTable(materials, supplier) {
         <td><b>${escapeHtml(material.name)}</b></td>
         <td>${escapeHtml(material.type)}<br><small>${escapeHtml(material.basis || "")}</small></td>
         <td>${material.qty.toLocaleString("uz-UZ")} ${escapeHtml(material.unit)}</td>
+        <td><b>${escapeHtml(material.packLabel || "-")}</b>${material.wastePct ? `<br><small>+${material.wastePct}% zaxira</small>` : ""}</td>
         <td><b>${money(material.total)}</b></td>
         <td>${escapeHtml(supplier?.name || "-")}<br><small>Ombor: ${stock.toLocaleString("uz-UZ")}</small></td>
         <td><span class="status ${hasEnoughStock ? "ok" : "bad"}">${hasEnoughStock ? "Bor" : "Yetmaydi"}</span></td>
