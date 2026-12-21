@@ -1667,8 +1667,8 @@ function buildStampedBlueprintSvg(rawSvg, planData) {
 </svg>`;
 }
 
-function downloadStampedBlueprint() {
-  if (!requireRegisteredUser("Burchak shtampli 2D chizmani yuklab olish uchun ro‘yxatdan o‘ting.", "result")) return;
+function downloadStampedBlueprint(format = "png") {
+  if (!requireRegisteredUser("Burchak shtampli 2D arxitektura chizmasini yuklab olish uchun ro‘yxatdan o‘ting.", "result")) return;
   const rawSvg = currentPlan?.plan2dSvg || window.__imoraPlan2DSvg;
   if (!rawSvg) {
     showToast("Avval 2D reja yarating.", false);
@@ -1676,14 +1676,67 @@ function downloadStampedBlueprint() {
   }
   const stamped = buildStampedBlueprintSvg(rawSvg, currentPlan);
   const totalArea = Math.round(currentPlan?.boq?.geometrySummary?.totalFloorAreaM2 || (Number(currentPlan?.project?.area || 0) * Number(currentPlan?.project?.floors || 1)) || 160);
+
+  if (format === "pdf") {
+    const win = window.open("", "_blank");
+    if (!win) {
+      showToast("Brauzerda pop-up oynaga ruxsat bering yoki PNG/SVG yuklab oling.", false);
+      return;
+    }
+    win.document.write(`<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>IMORA 2D Arxitektura Chizmasi — ${totalArea} m²</title><style>@page{size:A3 landscape;margin:6mm}body{margin:0;display:flex;align-items:center;justify-content:center;background:#fff}svg{width:100%;height:auto;max-height:100vh}</style></head><body>${stamped}<script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`);
+    win.document.close();
+    showToast("A3 formatdagi PDF chop etish oynasi ochildi!");
+    return;
+  }
+
+  if (format === "png") {
+    const svgBlob = new Blob([stamped], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 2800;
+        canvas.height = 1980;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(pngBlob => {
+          URL.revokeObjectURL(url);
+          if (!pngBlob) {
+            downloadStampedBlueprint("svg");
+            return;
+          }
+          const pngUrl = URL.createObjectURL(pngBlob);
+          const a = document.createElement("a");
+          a.href = pngUrl;
+          a.download = `imora-arxitektura-chizma-${totalArea}m2.png`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(pngUrl), 1000);
+          showToast("GOST shtampli 2D arxitektura chizmasi (PNG) yuklab olindi!");
+        }, "image/png");
+      } catch (_e) {
+        URL.revokeObjectURL(url);
+        downloadStampedBlueprint("svg");
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      downloadStampedBlueprint("svg");
+    };
+    img.src = url;
+    return;
+  }
+
   const blob = new Blob([stamped], { type: "image/svg+xml;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `imora-2d-chizma-${totalArea}m2.svg`;
+  a.download = `imora-arxitektura-chizma-${totalArea}m2.svg`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast("Burchak shtampli 2D chizma yuklab olindi!");
+  showToast("Burchak shtampli 2D chizma (SVG) yuklab olindi!");
 }
 
 function downloadProjectEstimate() {
@@ -2094,12 +2147,24 @@ function renderProjectOutput(data) {
         <div class="resVisualViewport">
           <div id="result3dPane" class="${activeResultVisualMode === "3d" ? "" : "hidden"}">
             <div id="resultViewer3d" class="res3dStage"></div>
+            <div id="resSunPopover" class="resSunPopover hidden">
+              <label class="sunSliderWrap">
+                <span>☀️ Soat:</span>
+                <input id="res3dSunSlider" type="range" min="6" max="21" step="0.25" value="15.5" oninput="set3DSunHour(this.value)">
+                <b id="res3dSunTime">15:30</b>
+              </label>
+              <div class="resCamChips">
+                <button type="button" class="res3dBtn" onclick="set3DCameraPreset('facade')">Fasad</button>
+                <button type="button" class="res3dBtn" onclick="set3DCameraPreset('courtyard')">Hovli</button>
+                <button type="button" class="res3dBtn" onclick="set3DCameraPreset('top')">Tepadan</button>
+              </div>
+            </div>
             <div class="res3dControls">
               <button type="button" class="res3dBtn active" data-view="all" onclick="set3DFloorView('all')">Fasad</button>
               <button type="button" class="res3dBtn" data-view="floor1" onclick="set3DFloorView('floor1')">1-qavat</button>
               ${floors >= 2 ? `<button type="button" class="res3dBtn" data-view="floor2" onclick="set3DFloorView('floor2')">2-qavat</button>` : ""}
               <button type="button" class="res3dBtn" data-view="cutaway" onclick="set3DFloorView('cutaway')">Tomni yechish</button>
-              <button type="button" class="res3dBtn" id="res3dSunBtn" onclick="cycle3DSunMode()">☀️ Quyosh</button>
+              <button type="button" class="res3dBtn" id="res3dSunBtn" onclick="toggleResSunPopover()">☀️ Quyosh</button>
               <button type="button" class="res3dBtn" onclick="handleDownload3DSnapshot()">📸 Snapshot</button>
               <button type="button" class="res3dBtn" onclick="openPage('ai3d')">AR</button>
             </div>
@@ -2108,7 +2173,11 @@ function renderProjectOutput(data) {
           <div id="result2dPane" class="res2dStage ${activeResultVisualMode === "2d" ? "" : "hidden"}">
             <div class="res2dTopBar">
               <span class="badge">GOST / SHNK Burchak shtampli chizma</span>
-              <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint()">📥 Shtampli 2D SVG yuklash</button>
+              <div class="resExportMenu">
+                <button type="button" class="btn small" onclick="downloadStampedBlueprint('pdf')">📄 PDF (A3)</button>
+                <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('png')">🖼️ HD PNG</button>
+                <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('svg')">📐 SVG</button>
+              </div>
             </div>
             ${stampedSvg
               ? `<div class="stampedPreviewWrap">${stampedSvg}</div>`
@@ -2170,7 +2239,7 @@ function renderProjectOutput(data) {
             <button type="button" class="resMarketCta" onclick="openPage('market')">To‘liq Material (BOQ) va Brigada tanlash →</button>
             <div class="resSubActions">
               <button type="button" class="btn ghost small" onclick="openTenderFromPlan()">👷 Brigadalardan taklif</button>
-              <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint()">📐 2D Shtampli chizma</button>
+              <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('png')">📐 2D Chizma (PNG)</button>
             </div>
           </div>
         </div>

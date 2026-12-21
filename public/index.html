@@ -1198,7 +1198,12 @@
       <div class="model3dActions">
         <button class="btn small" onclick="build3D()">↻ Yangilash</button>
         <button id="cutawayBtn" class="btn ghost small" onclick="toggleCutaway3D()">◫ Ichki reja (tomni yechish)</button>
-        <button id="lightingBtn" class="btn ghost small" onclick="toggleLighting3D()">🌙 Kechki yorug‘lik</button>
+        <button id="lightingBtn" class="btn ghost small" onclick="toggleLighting3D()">☀️ Kunduzi</button>
+        <label class="sunSliderWrap" title="Quyosh vaqtini suring">
+          <span>Quyosh:</span>
+          <input id="ai3dSunSlider" type="range" min="6" max="21" step="0.25" value="15.5" oninput="set3DSunHour(this.value)">
+          <b id="ai3dSunTime">15:30</b>
+        </label>
         <button class="btn ghost small" onclick="handleDownload3DSnapshot()">📸 PNG yuklash</button>
         <select id="arScale" class="miniSelect" title="AR masshtab">
           <option value="0.02">1:50</option>

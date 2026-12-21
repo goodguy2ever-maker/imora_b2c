@@ -3566,6 +3566,65 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
   color: #FFFFFF;
 }
 
+.resSunPopover {
+  position: absolute;
+  left: 50%;
+  bottom: 58px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(17, 24, 43, 0.14);
+  box-shadow: 0 12px 28px rgba(17, 24, 43, 0.18);
+  z-index: 6;
+  max-width: calc(100% - 20px);
+  font-size: 12px;
+  color: var(--navy);
+}
+
+.resSunPopover.hidden {
+  display: none;
+}
+
+.sunSliderWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--navy);
+  background: #F4F7FB;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 5px 10px;
+}
+
+.sunSliderWrap input[type="range"],
+.resSunPopover input[type="range"] {
+  width: 130px;
+  accent-color: var(--orange);
+  cursor: pointer;
+  padding: 0;
+  margin: 0;
+}
+
+.resCamChips {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.resExportMenu {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
 .res2dStage {
   background: #FFFFFF;
   padding: 12px;

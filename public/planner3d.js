@@ -482,6 +482,7 @@ let cutawayMode = false;
 let eveningMode = false;
 let floorViewMode = "all"; // 'all' | 'floor1' | 'floor2' | 'cutaway'
 let sunMode = 0; // 0: Kunduzi, 1: Shom (Golden), 2: Kechki
+let sunHour = 15.5;
 let active3DContainerId = "viewer3d";
 
 function makeTexture(width, height, drawFn, repeatX = 1, repeatY = 1, isColor = true) {
@@ -814,47 +815,85 @@ function createTreeMesh3D(scale = 1) {
   return g;
 }
 
+window.formatSunHour = function (h) {
+  const hrs = Math.floor(h);
+  const mins = Math.round((h - hrs) * 60);
+  return `${String(hrs).padStart(2, "0")}:${String(mins === 60 ? 0 : mins).padStart(2, "0")}`;
+};
+
 window.sync3DControlButtons = function () {
   document.querySelectorAll(".res3dBtn[data-view]").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.view === floorViewMode);
   });
   const cutBtn = document.getElementById("cutawayBtn");
   if (cutBtn) cutBtn.textContent = floorViewMode === "cutaway" ? "🏠 Tomni ko‘rsatish" : "◫ Ichki reja (tomni yechish)";
+  const sunText = sunHour >= 18.75 ? "🌙 Kechki" : sunHour >= 16.5 || sunHour < 7.5 ? "🌇 Shom" : "☀️ Kunduzi";
   const lightBtn = document.getElementById("lightingBtn");
-  const sunLabels = ["☀️ Kunduzi", "🌇 Shom", "🌙 Kechki"];
-  if (lightBtn) lightBtn.textContent = sunLabels[sunMode] || "☀️ Kunduzi";
+  if (lightBtn) lightBtn.textContent = sunText;
   const resSunBtn = document.getElementById("res3dSunBtn");
-  if (resSunBtn) resSunBtn.textContent = sunLabels[sunMode] || "☀️ Quyosh";
+  if (resSunBtn) resSunBtn.textContent = sunText;
+  const timeStr = window.formatSunHour(sunHour);
+  ["res3dSunSlider", "ai3dSunSlider"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = String(sunHour);
+  });
+  ["res3dSunTime", "ai3dSunTime"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = timeStr;
+  });
 };
 
-window.set3DFloorView = function (mode) {
-  floorViewMode = mode || "all";
-  cutawayMode = floorViewMode === "cutaway";
-  if (three?.floorGroups?.length) {
-    three.floorGroups.forEach((fg, idx) => {
-      if (floorViewMode === "floor1") fg.visible = idx === 0;
-      else if (floorViewMode === "floor2") fg.visible = idx <= 1;
-      else fg.visible = true;
-    });
-  }
-  const showRoof = floorViewMode === "all";
-  if (three?.roofGroup) three.roofGroup.visible = showRoof;
-  if (three?.topCeilings) three.topCeilings.visible = showRoof;
-  if (three?.controls && three?.meta) {
-    const targetY = floorViewMode === "floor1" ? 1.5 : three.meta.topY / 2;
-    three.controls.target.set(0, targetY, 0);
+window.set3DSunHour = function (val) {
+  sunHour = Math.max(6, Math.min(21, Number(val) || 15.5));
+  sunMode = sunHour >= 18.75 ? 2 : (sunHour >= 16.5 || sunHour < 7.5) ? 1 : 0;
+  eveningMode = sunMode === 2;
+  if (three?.sun && three?.scene) {
+    const t = (sunHour - 6) / 15; // 0..1
+    const az = (t - 0.45) * Math.PI * 1.15;
+    const alt = Math.max(0.08, Math.sin(Math.min(0.96, Math.max(0.04, t * 1.05)) * Math.PI));
+    const r = 42;
+    three.sun.position.set(Math.sin(az) * r, alt * 38 + 4, Math.cos(az) * r * 0.72 + 12);
+
+    const isNight = sunHour >= 18.75;
+    const isGolden = !isNight && (sunHour >= 16.5 || sunHour < 7.75);
+    const bgHex = isNight ? 0x0e1629 : isGolden ? 0xf2dcc2 : 0xeaf1f7;
+    three.scene.background.setHex(bgHex);
+    if (three.scene.fog) three.scene.fog.color.setHex(bgHex);
+    three.sun.color.setHex(isNight ? 0x9eb8e8 : isGolden ? 0xffbf7c : 0xfff8ed);
+    three.sun.intensity = isNight ? 0.35 : isGolden ? 1.32 : 1.18;
+    if (three.hemi) {
+      three.hemi.intensity = isNight ? 0.42 : isGolden ? 0.72 : 0.8;
+    }
+    if (three.matGlass) {
+      three.matGlass.color.setHex(isNight ? 0xffd58f : isGolden ? 0xb4d7ec : 0x8fc6e8);
+      three.matGlass.emissive.setHex((isNight || isGolden) ? 0xffa642 : 0x0e1a2b);
+      three.matGlass.emissiveIntensity = isNight ? 0.88 : isGolden ? 0.3 : 0.08;
+    }
+    if (three.matLampGlow) {
+      three.matLampGlow.emissiveIntensity = isNight ? 1.85 : isGolden ? 1.15 : 0.25;
+    }
+    if (three.porchLight) {
+      three.porchLight.intensity = isNight ? 1.5 : isGolden ? 0.85 : 0;
+    }
+    three.renderer.toneMappingExposure = isNight ? 0.92 : isGolden ? 1.08 : 1.05;
   }
   window.sync3DControlButtons();
 };
 
-window.toggleCutaway3D = function () {
-  window.set3DFloorView(floorViewMode === "cutaway" ? "all" : "cutaway");
+window.toggleResSunPopover = function () {
+  const pop = document.getElementById("resSunPopover");
+  if (!pop) {
+    window.cycle3DSunMode();
+    return;
+  }
+  pop.classList.toggle("hidden");
+  window.sync3DControlButtons();
 };
 
 window.cycle3DSunMode = function () {
+  const nextHours = [13.0, 17.5, 20.0];
   sunMode = (sunMode + 1) % 3;
-  eveningMode = sunMode === 2;
-  window.build3D(active3DContainerId);
+  window.set3DSunHour(nextHours[sunMode]);
 };
 
 window.toggleLighting3D = function () {
@@ -1386,6 +1425,18 @@ window.build3D = function (targetId) {
         sillMesh.position.set(mid, o.sill - 0.01, 0);
         sillMesh.castShadow = true;
         g.add(sillMesh);
+
+        if (planner.style === "Classic" || planner.style === "Milliy") {
+          const lintel = new THREE.Mesh(new THREE.BoxGeometry(ow + 0.22, 0.11, thickness + 0.12), matSill);
+          lintel.position.set(mid, o.sill + o.openH + 0.055, 0);
+          lintel.castShadow = true;
+          g.add(lintel);
+          [-ow / 2 - 0.04, ow / 2 + 0.04].forEach(cxOff => {
+            const sideCol = new THREE.Mesh(new THREE.BoxGeometry(0.08, o.openH + 0.08, thickness + 0.08), matSill);
+            sideCol.position.set(mid + cxOff, o.sill + o.openH / 2, 0);
+            g.add(sideCol);
+          });
+        }
       } else if (o.type === "entry-door") {
         const leafW = (ow - 0.12) / 2;
         [-1, 1].forEach(side => {
@@ -2088,6 +2139,38 @@ window.build3D = function (targetId) {
   gatePostR.position.set(2.1, (fenceH + 0.25) / 2, fFrontZ);
   siteGroup.add(gatePostR);
 
+  // Zamonaviy ikki tabaqali darvoza + tilla chiziqli dekor
+  [-1.02, 1.02].forEach(gx => {
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.94, fenceH - 0.08, 0.08), matTrim);
+    leaf.position.set(gx, (fenceH - 0.08) / 2 + 0.04, fFrontZ);
+    leaf.castShadow = true;
+    siteGroup.add(leaf);
+    const accent = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.06, 0.1), matGold);
+    accent.position.set(gx, fenceH * 0.56, fFrontZ);
+    siteGroup.add(accent);
+  });
+
+  // Tashqi burchak vodostok (yomg'ir suvi trubalari)
+  [
+    [X(b.minX) - 0.08, Z(b.maxY) + 0.08],
+    [X(b.maxX) + 0.08, Z(b.maxY) + 0.08],
+    [X(b.minX) - 0.08, Z(b.minY) - 0.08],
+    [X(b.maxX) + 0.08, Z(b.minY) - 0.08]
+  ].forEach(([dx, dz]) => {
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, topY - plinthH + 0.15, 8), matTrim);
+    pipe.position.set(dx, plinthH + (topY - plinthH) / 2, dz);
+    pipe.castShadow = true;
+    house.add(pipe);
+  });
+
+  // Classic / Milliy uslub uchun qavatlararo karniz
+  if ((planner.style === "Classic" || planner.style === "Milliy") && planner.floors >= 2) {
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.24, 0.14, bd + 0.24), matSill);
+    belt.position.set(0, plinthH + fh, 0);
+    belt.castShadow = true;
+    house.add(belt);
+  }
+
   // Landshaft daraxtlari va butalar
   [
     [-fHalfW - 1.6, fFrontZ - 1.5, 1.15],
@@ -2119,11 +2202,9 @@ window.build3D = function (targetId) {
   carG.position.set(Math.min(fHalfW - 1.8, bw * 0.36 + 1.3), 0.03, bd / 2 + 2.55);
   siteGroup.add(carG);
 
-  if (sunMode >= 1) {
-    const porchLight = new THREE.PointLight(0xffb55c, sunMode === 2 ? 1.45 : 0.85, 14);
-    porchLight.position.set(0, 2.6, bd / 2 + 1.4);
-    house.add(porchLight);
-  }
+  const porchLight = new THREE.PointLight(0xffb55c, sunMode === 2 ? 1.5 : sunMode === 1 ? 0.85 : 0, 15);
+  porchLight.position.set(0, 2.6, bd / 2 + 1.4);
+  house.add(porchLight);
 
   camera.position.set(span * 1.25, span * 0.82, span * 1.45);
   camera.lookAt(0, topY / 2, 0);
@@ -2141,6 +2222,7 @@ window.build3D = function (targetId) {
 
   three = {
     scene, camera, renderer, controls, roofGroup, topCeilings, floorGroups,
+    sun, hemi, porchLight, matGlass, matLampGlow,
     envRT, raf: null, auto: true, meta: { span, topY }
   };
 
@@ -2163,6 +2245,7 @@ window.build3D = function (targetId) {
   window.__imoraHouseMeta = { width: bw, depth: bd, height: topY };
 
   window.set3DFloorView(floorViewMode);
+  window.set3DSunHour(sunHour);
   if (controls) controls.update();
   renderer.render(scene, camera);
   loop();
