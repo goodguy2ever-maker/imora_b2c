@@ -843,6 +843,30 @@ window.sync3DControlButtons = function () {
   });
 };
 
+window.set3DFloorView = function (mode) {
+  floorViewMode = mode || "all";
+  cutawayMode = floorViewMode === "cutaway";
+  if (three?.floorGroups?.length) {
+    three.floorGroups.forEach((fg, idx) => {
+      if (floorViewMode === "floor1") fg.visible = idx === 0;
+      else if (floorViewMode === "floor2") fg.visible = idx <= 1;
+      else fg.visible = true;
+    });
+  }
+  const showRoof = floorViewMode === "all";
+  if (three?.roofGroup) three.roofGroup.visible = showRoof;
+  if (three?.topCeilings) three.topCeilings.visible = showRoof;
+  if (three?.controls && three?.meta) {
+    const targetY = floorViewMode === "floor1" ? 1.5 : three.meta.topY / 2;
+    three.controls.target.set(0, targetY, 0);
+  }
+  window.sync3DControlButtons();
+};
+
+window.toggleCutaway3D = function () {
+  window.set3DFloorView(floorViewMode === "cutaway" ? "all" : "cutaway");
+};
+
 window.set3DSunHour = function (val) {
   sunHour = Math.max(6, Math.min(21, Number(val) || 15.5));
   sunMode = sunHour >= 18.75 ? 2 : (sunHour >= 16.5 || sunHour < 7.5) ? 1 : 0;
