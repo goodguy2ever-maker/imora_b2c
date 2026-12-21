@@ -34,4 +34,4 @@ User-agent: Google-Extended
 Allow: /
 Allow: /llms.txt
 
-Sitemap: https://imoraspace.vercel.app/sitemap.xml
+Sitemap: https://www.imoraspace.uz/sitemap.xml

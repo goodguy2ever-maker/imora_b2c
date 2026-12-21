@@ -1,6 +1,6 @@
 # IMORA — Architectural AI, 2D/3D Planner & Construction BOQ Platform
 
-> IMORA (`https://imoraspace.vercel.app/`) is an AI-powered construction planning, architectural 2D/3D design, engineering BOQ estimation, and B2B/B2C building marketplace platform tailored for Uzbekistan.
+> IMORA (`https://www.imoraspace.uz/`) is an AI-powered construction planning, architectural 2D/3D design, engineering BOQ estimation, and B2B/B2C building marketplace platform tailored for Uzbekistan.
 
 ## Core Capabilities
 
@@ -17,7 +17,7 @@ Toshkent, Farg‘ona, Samarqand, Buxoro, Andijon, Namangan, Qo‘qon, Nukus, Urg
 
 ## Key Public URLs
 
-- Main Platform: https://imoraspace.vercel.app/
-- Standalone 2D Blueprint Studio: https://imoraspace.vercel.app/studio2d/
-- XML Sitemap: https://imoraspace.vercel.app/sitemap.xml
-- Robots Policy: https://imoraspace.vercel.app/robots.txt
+- Main Platform: https://www.imoraspace.uz/
+- Standalone 2D Blueprint Studio: https://www.imoraspace.uz/studio2d/
+- XML Sitemap: https://www.imoraspace.uz/sitemap.xml
+- Robots Policy: https://www.imoraspace.uz/robots.txt

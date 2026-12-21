@@ -30,6 +30,8 @@ import { calculateBoqEstimate } from "./lib/boqCalculator.js";
 
 const app = express();
 const ALLOWED_ORIGINS = new Set([
+  "https://www.imoraspace.uz",
+  "https://imoraspace.uz",
   "https://imoraspace.vercel.app",
   "http://localhost:5002",
   "http://127.0.0.1:5002",
