@@ -129,6 +129,28 @@ function toggleMobileSidebar() {
   }
 }
 
+function toggleDesktopSidebar() {
+  const layout = document.querySelector(".appLayout");
+  if (!layout) return;
+  const collapsed = layout.classList.toggle("sidebarCollapsed");
+  try { localStorage.setItem("imora_sidebar_collapsed", collapsed ? "1" : "0"); } catch (_e) {}
+  setTimeout(() => {
+    if (typeof window.build3D === "function" && (currentActivePage === "result" || currentActivePage === "ai3d")) {
+      window.build3D(currentActivePage === "result" ? "resultViewer3d" : "viewer3d");
+    }
+  }, 220);
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  const layout = document.querySelector(".appLayout");
+  if (layout) {
+    try {
+      const saved = localStorage.getItem("imora_sidebar_collapsed");
+      layout.classList.toggle("sidebarCollapsed", saved !== "0");
+    } catch (_e) {}
+  }
+});
+
 function postToStudio2D(type, payload) {
   const frame = document.getElementById("imora2dFrame");
   if (!frame || !frame.contentWindow) {

@@ -1162,6 +1162,11 @@ textarea { min-height: 135px; resize: vertical; }
   grid-template-columns: 240px minmax(0, 1fr);
   min-height: calc(100vh - 73px);
   background: var(--bg);
+  transition: grid-template-columns 0.2s ease;
+}
+
+.appLayout.sidebarCollapsed {
+  grid-template-columns: 72px minmax(0, 1fr);
 }
 
 .appLayout > main {
@@ -1260,11 +1265,74 @@ textarea { min-height: 135px; resize: vertical; }
   transition: 0.22s;
 }
 
+.sideCollapseBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #FAFBFD;
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: 0.2s ease;
+}
+
+.sideCollapseBtn:hover {
+  border-color: var(--orange);
+  color: var(--orange);
+}
+
+.sideIcon {
+  flex-shrink: 0;
+}
+
 .sideLink:hover,
 .sideLink.active {
-  background: var(--bg);
+  background: #FDF4E7;
   color: var(--navy);
   box-shadow: inset 3px 0 0 var(--orange);
+}
+
+.sideLink.active .sideIcon,
+.sideLink:hover .sideIcon {
+  color: var(--orange);
+}
+
+@media (min-width: 1051px) {
+  .appLayout.sidebarCollapsed .customerSidebar {
+    padding: 18px 10px;
+    overflow: visible;
+  }
+  .appLayout.sidebarCollapsed .sideLogoRow {
+    justify-content: center;
+    margin-bottom: 18px;
+  }
+  .appLayout.sidebarCollapsed .sideLogo {
+    display: none;
+  }
+  .appLayout.sidebarCollapsed .sideMenu {
+    align-items: center;
+    gap: 6px;
+  }
+  .appLayout.sidebarCollapsed .sideLink {
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 12px;
+  }
+  .appLayout.sidebarCollapsed .sideLink.active,
+  .appLayout.sidebarCollapsed .sideLink:hover {
+    background: #FDF4E7;
+    box-shadow: none;
+    border: 1px solid #F2D2A9;
+  }
+  .appLayout.sidebarCollapsed .sideLabel {
+    display: none;
+  }
 }
 
 .dashTop {
@@ -1720,8 +1788,10 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
   .landingHero { min-height: auto; padding-top: 32px; }
   .featureGrid { grid-template-columns: repeat(2, 1fr); }
   .processGrid { grid-template-columns: 1fr; }
-  .appLayout { grid-template-columns: 1fr; }
+  .appLayout,
+  .appLayout.sidebarCollapsed { grid-template-columns: 1fr; }
   .mobileMenuBtn { display: inline-flex; align-items: center; gap: 6px; }
+  .sideCollapseBtn { display: none; }
   .sideCloseBtn { display: inline-flex; align-items: center; justify-content: center; }
   .customerSidebar {
     position: fixed;
