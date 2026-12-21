@@ -474,6 +474,7 @@
 <nav class="nav">
   <div class="brand"><img class="logoImage small" src="logo/imora-logo.jpg" alt="IMORA logo"><b>IMORA</b></div>
   <div class="navRight">
+    <span id="sessionTimerBadge" class="sessionTimerBadge hidden" title="Doimiy seans (365 kun, avtomatik uzaytirish faol)"></span>
     <span id="userMini"></span>
     <button id="adminNavBtn" type="button" onclick="openAdminPanel()" class="miniBtn adminPill hidden">🛡 Logova</button>
     <button id="authActionBtn" onclick="handleTopAuthAction()" class="miniBtn">Chiqish</button>
@@ -566,6 +567,7 @@
 </section>
 
 <section id="page-marketplace-all" class="page">
+  <button type="button" class="back" onclick="goBackWorkspace()">← Ortga</button>
   <div class="pageHead"><span class="badge">Marketplace</span><h2>Material, texnika va tasdiqlangan quruvchilar</h2><p>Sotuvchi va operator tasdiqlagan brigadalarni kategoriya, shahar, narx va reyting bo‘yicha filterlang.</p></div>
 
   <div class="marketQuickChips" role="group" aria-label="Tezkor filterlar">
@@ -694,6 +696,7 @@
 </section>
 
 <section id="page-settings" class="page">
+  <button type="button" class="back" onclick="goBackWorkspace()">← Ortga</button>
   <div class="pageHead"><span class="badge">Sozlanmalar</span><h2>Profil ma’lumotlari</h2><p>Ism, telefon raqam va joylashuvni tahrirlang.</p></div>
   <div class="settingsBox">
     <label>Ismingiz</label><input id="setName" placeholder="Ismingiz">
@@ -701,9 +704,20 @@
     <label>Shahar</label><select id="setCity"><option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Qo‘qon</option></select>
     <button onclick="saveSettings()" class="btn full">Saqlash</button>
   </div>
+  <div class="glass mt sessionInfoBox">
+    <div class="canvasHead">
+      <div>
+        <span class="badge">Doimiy seans</span>
+        <h3>Tizimdagi faol seans</h3>
+      </div>
+      <button type="button" class="btn ghost small" onclick="refreshSessionNow()">↻ Seansni uzaytirish</button>
+    </div>
+    <p id="settingsSessionDetails" style="margin:0;color:var(--muted)">Seans faol holatda. «Chiqish» tugmasini bosmaguningizcha tizimdan chiqarilmaysiz.</p>
+  </div>
 </section>
 
 <section id="page-provider-home" class="page">
+  <button type="button" class="back" onclick="openPage('provider')">← Kabinetga</button>
   <div class="hero">
     <div class="heroText animLeft">
       <span class="badge">Tadbirkor paneli</span>
@@ -851,6 +865,7 @@
       <p>Mahsulot yoki xizmat joylang, buyurtmalarni kuzating va tasdiqlangan quruvchi sifatida uy zakazlarida qatnashing.</p>
     </div>
     <div class="providerHeadActions">
+      <button type="button" class="back smallBack" onclick="goBackProvider()">← Ortga</button>
       <span id="providerTopVerifyPill" class="status warn">Profil tekshirilmoqda...</span>
       <button type="button" class="btn ghost small" onclick="refreshProviderDashboard()">↻ Yangilash</button>
       <button type="button" class="btn small" onclick="openProviderTab('listings'); byId('listingTitle')?.focus();">＋ Yangi e’lon</button>
@@ -875,7 +890,10 @@
     <div class="layout">
       <div class="glass">
         <div class="canvasHead">
-          <h3 id="listingFormHeading">Yangi e’lon joylash</h3>
+          <div class="tabTitleBackRow">
+            <button type="button" class="back smallBack" onclick="goBackProvider()">← Ortga</button>
+            <h3 id="listingFormHeading">Yangi e’lon joylash</h3>
+          </div>
           <button id="listingCancelEdit" type="button" class="btn ghost small hidden" onclick="resetListingForm()">Bekor qilish</button>
         </div>
         <div class="grid2">
@@ -918,7 +936,10 @@
   <div id="pvtab-orders" class="pvTabPanel hidden">
     <div class="glass">
       <div class="canvasHead">
-        <h3>Buyurtma xabarnomalari <span id="orderCount" class="status warn">0</span></h3>
+        <div class="tabTitleBackRow">
+          <button type="button" class="back smallBack" onclick="goBackProvider()">← Ortga</button>
+          <h3>Buyurtma xabarnomalari <span id="orderCount" class="status warn">0</span></h3>
+        </div>
         <button type="button" class="btn ghost small" onclick="loadOrders()">↻ Yangilash</button>
       </div>
       <div id="providerOrders" class="cards oneCol"><p>Yuklanmoqda...</p></div>
@@ -929,6 +950,7 @@
     <div class="glass" id="builderProfileCard">
       <div class="builderSectionHead">
         <div>
+          <button type="button" class="back smallBack" style="margin-bottom:8px" onclick="goBackProvider()">← Ortga</button>
           <span class="badge">Quruvchi Verifikatsiyasi</span>
           <h3>Brigada / Prorab Profili va Bajargan Ishlar</h3>
           <p>Rasmlaringizni yuklang — operator qo‘ng‘iroq qilib aniqlagach profilingiz Marketda ko‘rinadi va Tenderlarga taklif yubora olasiz.</p>
@@ -975,6 +997,7 @@
     <div class="glass">
       <div class="builderSectionHead">
         <div>
+          <button type="button" class="back smallBack" style="margin-bottom:8px" onclick="goBackProvider()">← Ortga</button>
           <span class="badge">Tender Birjasi</span>
           <h3>Ochiq uy qurish zakazlari</h3>
           <p>Tasdiqlangan brigadalar mijoz loyihasiga narx va muddat taklifi yuboradi. Mijoz telefoni tanlangandan so‘ng ochiladi.</p>

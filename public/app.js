@@ -1,5 +1,6 @@
 const STORAGE_USER_KEY = "imora_user";
 const STORAGE_TOKEN_KEY = "imora_token";
+const STORAGE_SESSION_META_KEY = "imora_session_meta";
 const STORAGE_PROJECTS_KEY = "imora_projects";
 const STORAGE_FAVORITES_KEY = "imora_favorites";
 const STORAGE_GUEST_TRIAL_KEY = "imora_guest_trial_used";
@@ -782,6 +783,114 @@ async function loadUserWorkspaceData() {
 
 let activeProviderTab = "listings";
 let providerDataFetchedAt = 0;
+let pageHistory = [];
+let providerTabHistory = [];
+let sessionKeepaliveTimer = null;
+let sessionClockTimer = null;
+
+function getSessionMeta() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_SESSION_META_KEY) || "null");
+  } catch (_e) {
+    return null;
+  }
+}
+
+function recordSessionMeta(expiresAt) {
+  const existing = getSessionMeta();
+  const now = Date.now();
+  const next = {
+    startedAt: existing?.startedAt || now,
+    lastKeepaliveAt: now,
+    expiresAt: expiresAt || existing?.expiresAt || new Date(now + 365 * 24 * 60 * 60 * 1000).toISOString()
+  };
+  try {
+    localStorage.setItem(STORAGE_SESSION_META_KEY, JSON.stringify(next));
+  } catch (_e) {}
+  updateSessionTimersUi();
+}
+
+function updateSessionTimersUi() {
+  const badge = byId("sessionTimerBadge");
+  const details = byId("settingsSessionDetails");
+  if (!currentUser) {
+    badge?.classList.add("hidden");
+    return;
+  }
+  const meta = getSessionMeta() || { startedAt: Date.now(), expiresAt: new Date(Date.now() + 365 * 86400000).toISOString() };
+  const elapsedSec = Math.max(0, Math.floor((Date.now() - Number(meta.startedAt || Date.now())) / 1000));
+  const hrs = Math.floor(elapsedSec / 3600);
+  const mins = Math.floor((elapsedSec % 3600) / 60);
+  const secs = elapsedSec % 60;
+  const pad = n => String(n).padStart(2, "0");
+  const clock = hrs > 0 ? `${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+  const daysLeft = Math.max(1, Math.ceil((new Date(meta.expiresAt).getTime() - Date.now()) / 86400000));
+
+  if (badge) {
+    badge.classList.remove("hidden");
+    badge.textContent = `🟢 Seans ${clock} · ${daysLeft} kun`;
+  }
+  if (details) {
+    details.textContent = `Faol seans vaqti: ${clock} · Muddati: ${daysLeft} kun (har 5 daqiqada avtomatik uzaytiriladi, «Chiqish» bosilmaguncha tizimdan chiqmaydi).`;
+  }
+}
+
+async function pingSessionKeepalive(silent = true) {
+  if (!currentUser) return;
+  try {
+    const res = await fetch("/api/auth/keepalive", {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      credentials: "same-origin",
+      body: "{}"
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.user) {
+        currentUser = data.user;
+        localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+      }
+      recordSessionMeta(data.sessionExpiresAt);
+      if (!silent) showToast("Seans yana 365 kunga uzaytirildi.");
+    }
+  } catch (_e) {}
+}
+
+window.refreshSessionNow = function refreshSessionNow() {
+  pingSessionKeepalive(false);
+};
+
+function startSessionKeepaliveTimers() {
+  if (!currentUser) return;
+  recordSessionMeta();
+  if (!sessionClockTimer) {
+    sessionClockTimer = setInterval(updateSessionTimersUi, 1000);
+  }
+  if (!sessionKeepaliveTimer) {
+    sessionKeepaliveTimer = setInterval(() => pingSessionKeepalive(true), 5 * 60 * 1000);
+  }
+}
+
+function stopSessionKeepaliveTimers() {
+  if (sessionClockTimer) {
+    clearInterval(sessionClockTimer);
+    sessionClockTimer = null;
+  }
+  if (sessionKeepaliveTimer) {
+    clearInterval(sessionKeepaliveTimer);
+    sessionKeepaliveTimer = null;
+  }
+  byId("sessionTimerBadge")?.classList.add("hidden");
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && currentUser) {
+    const meta = getSessionMeta();
+    if (!meta || Date.now() - Number(meta.lastKeepaliveAt || 0) > 2 * 60 * 1000) {
+      pingSessionKeepalive(true);
+    }
+  }
+});
 
 function prefillProviderFormDefaults() {
   if (!currentUser) return;
@@ -797,10 +906,15 @@ function prefillProviderFormDefaults() {
   }
 }
 
-function openProviderTab(tabName = "listings") {
-  activeProviderTab = ["listings", "orders", "builder", "tenders"].includes(tabName) ? tabName : "listings";
+function openProviderTab(tabName = "listings", options = {}) {
+  const nextTab = ["listings", "orders", "builder", "tenders"].includes(tabName) ? tabName : "listings";
+  if (!options.fromBack && currentActivePage === "provider" && activeProviderTab && activeProviderTab !== nextTab) {
+    providerTabHistory.push(activeProviderTab);
+    if (providerTabHistory.length > 20) providerTabHistory.shift();
+  }
+  activeProviderTab = nextTab;
   if (currentActivePage !== "provider" && canOpenPage("provider")) {
-    openPage("provider");
+    openPage("provider", { fromBack: options.fromBack });
   }
   document.querySelectorAll(".pvTab").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.pvtab === activeProviderTab);
@@ -814,6 +928,45 @@ function openProviderTab(tabName = "listings") {
   if (activeProviderTab === "tenders" && currentUser) {
     loadTendersData();
   }
+}
+
+function goBackProvider() {
+  if (currentActivePage !== "provider") {
+    goBackWorkspace();
+    return;
+  }
+  if (providerTabHistory.length > 0) {
+    const prevTab = providerTabHistory.pop();
+    openProviderTab(prevTab, { fromBack: true });
+    return;
+  }
+  if (activeProviderTab !== "listings") {
+    openProviderTab("listings", { fromBack: true });
+    return;
+  }
+  if (pageHistory.length > 0) {
+    const prevPage = pageHistory.pop();
+    if (prevPage && prevPage !== "provider" && canOpenPage(prevPage)) {
+      openPage(prevPage, { fromBack: true });
+      return;
+    }
+  }
+  if (currentUser?.isAdmin) {
+    openPage("admin", { fromBack: true });
+    return;
+  }
+  openPage("marketplace-all");
+}
+
+function goBackWorkspace() {
+  while (pageHistory.length > 0) {
+    const prevPage = pageHistory.pop();
+    if (prevPage && prevPage !== currentActivePage && canOpenPage(prevPage)) {
+      openPage(prevPage, { fromBack: true });
+      return;
+    }
+  }
+  openHome();
 }
 
 function updateProviderKpis() {
@@ -900,6 +1053,7 @@ function handleTopAuthAction() {
 async function enterApp() {
   if (!currentUser) return;
   guestSessionActive = false;
+  startSessionKeepaliveTimers();
 
   byId("landingPage")?.classList.add("hidden");
   byId("registerPage")?.classList.add("hidden");
@@ -984,9 +1138,16 @@ async function enterApp() {
 
 async function init() {
   const wantsLogova = window.location.pathname === "/logova";
-  if (!authToken && !currentUser) {
-    if (wantsLogova) showLogin();
-    return;
+  const hadCachedUser = Boolean(currentUser && currentUser.id);
+
+  // Instant zero-flicker restore: if logged in before, stay straight inside the workspace immediately
+  if (hadCachedUser) {
+    if (currentUser.profileCompleted || currentUser.isAdmin) {
+      await enterApp();
+      if (wantsLogova && currentUser.isAdmin) openAdminPanel();
+    } else {
+      await handleAuthenticatedUser(currentUser, "");
+    }
   }
 
   try {
@@ -997,21 +1158,41 @@ async function init() {
     if (response.ok) {
       const data = await response.json();
       if (data.user) {
-        await handleAuthenticatedUser(data.user, "");
-        if (wantsLogova && data.user.isAdmin) openAdminPanel();
+        currentUser = data.user;
+        localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+        recordSessionMeta(data.sessionExpiresAt);
+        setText("userMini", currentUserLabel());
+        if (!hadCachedUser) {
+          if (currentUser.profileCompleted || currentUser.isAdmin) {
+            await enterApp();
+          } else {
+            await handleAuthenticatedUser(currentUser, "");
+          }
+          if (wantsLogova && data.user.isAdmin) openAdminPanel();
+        }
         return;
       }
     }
-  } catch (_e) {}
+    // Only sign out if server explicitly rejects token/cookie (401/403)
+    if (response.status !== 401 && response.status !== 403) {
+      return;
+    }
+  } catch (_e) {
+    // Transient network/server error: keep cached session active and retry on keepalive timer
+    if (hadCachedUser) return;
+  }
 
+  stopSessionKeepaliveTimers();
   currentUser = null;
   authToken = "";
   localStorage.removeItem(STORAGE_USER_KEY);
   localStorage.removeItem(STORAGE_TOKEN_KEY);
-  if (wantsLogova) showLogin();
+  localStorage.removeItem(STORAGE_SESSION_META_KEY);
+  if (wantsLogova || hadCachedUser) showLogin();
 }
 
 async function logout() {
+  stopSessionKeepaliveTimers();
   try {
     await fetch("/api/auth/logout", {
       method: "POST",
@@ -1021,10 +1202,11 @@ async function logout() {
   } catch (_e) {}
   localStorage.removeItem(STORAGE_USER_KEY);
   localStorage.removeItem(STORAGE_TOKEN_KEY);
+  localStorage.removeItem(STORAGE_SESSION_META_KEY);
   location.reload();
 }
 
-function openPage(name) {
+function openPage(name, options = {}) {
   if (!canOpenPage(name)) {
     if (!currentUser) {
       requireRegisteredUser("Bu bo‘limdan foydalanish uchun ro‘yxatdan o‘ting.", name);
@@ -1035,6 +1217,10 @@ function openPage(name) {
     return;
   }
 
+  if (!options.fromBack && currentActivePage && currentActivePage !== name) {
+    pageHistory.push(currentActivePage);
+    if (pageHistory.length > 20) pageHistory.shift();
+  }
   currentActivePage = name;
   document.querySelectorAll(".page").forEach(page => page.classList.remove("active"));
   byId(`page-${name}`)?.classList.add("active");

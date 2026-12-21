@@ -109,7 +109,8 @@ app.get(["/", "/logova"], (_req, res) => {
 });
 
 const SESSION_COOKIE = "imora_session";
-const SESSION_DAYS = 30;
+const SESSION_DAYS = 365;
+const SESSION_SLIDE_THRESHOLD_MS = 350 * 24 * 60 * 60 * 1000;
 const AUTH_CODE_MINUTES = 10;
 
 function parseCookies(header = "") {
@@ -214,6 +215,8 @@ function serializeOrder(row) {
 async function attachAuth(req, _res, next) {
   req.user = null;
   req.sessionId = null;
+  req.sessionExpiresAt = null;
+  req.rawSessionToken = "";
   const token = extractSessionToken(req);
   if (!token || !hasSupabase()) return next();
 
@@ -225,7 +228,8 @@ async function attachAuth(req, _res, next) {
       .eq("token_hash", tokenHash)
       .maybeSingle();
 
-    if (!session || new Date(session.expires_at).getTime() <= Date.now()) {
+    const expMs = session ? new Date(session.expires_at).getTime() : 0;
+    if (!session || expMs <= Date.now()) {
       return next();
     }
 
@@ -238,6 +242,20 @@ async function attachAuth(req, _res, next) {
     if (user && !user.is_blocked) {
       req.user = serializeUser(user);
       req.sessionId = session.id;
+      req.sessionExpiresAt = session.expires_at;
+      req.rawSessionToken = token;
+
+      // Sliding session renewal: automatically extend expiry when older than 15 days
+      if (expMs - Date.now() < SESSION_SLIDE_THRESHOLD_MS) {
+        const nextExp = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+        req.sessionExpiresAt = nextExp;
+        supabase
+          .from("user_sessions")
+          .update({ expires_at: nextExp })
+          .eq("id", session.id)
+          .then(() => {})
+          .catch(() => {});
+      }
     }
   } catch (err) {
     console.error("Auth lookup error:", err.message);
@@ -1076,7 +1094,35 @@ app.get("/api/auth/me", (req, res) => {
   if (!req.user) {
     return res.status(401).json({ error: "Tizimga kirilmagan" });
   }
-  res.json({ user: req.user });
+  if (req.rawSessionToken) {
+    setSessionCookie(req, res, req.rawSessionToken);
+  }
+  res.json({
+    user: req.user,
+    sessionExpiresAt: req.sessionExpiresAt
+  });
+});
+
+app.post("/api/auth/keepalive", requireAuth, async (req, res) => {
+  try {
+    const nextExp = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    if (req.sessionId && hasSupabase()) {
+      await supabase
+        .from("user_sessions")
+        .update({ expires_at: nextExp })
+        .eq("id", req.sessionId);
+    }
+    if (req.rawSessionToken) {
+      setSessionCookie(req, res, req.rawSessionToken);
+    }
+    res.json({
+      ok: true,
+      user: req.user,
+      sessionExpiresAt: nextExp
+    });
+  } catch (e) {
+    res.status(200).json({ ok: true, user: req.user, sessionExpiresAt: req.sessionExpiresAt });
+  }
 });
 
 app.put("/api/auth/profile", requireAuth, async (req, res) => {

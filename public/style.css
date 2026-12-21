@@ -2963,3 +2963,39 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== Back buttons & Persistent Session Timer Badge ===== */
+.smallBack {
+  margin: 0;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+
+.tabTitleBackRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tabTitleBackRow h3 {
+  margin: 0;
+}
+
+.sessionTimerBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sessionInfoBox {
+  max-width: 640px;
+}
