@@ -1,0 +1,37 @@
+User-agent: *
+Allow: /
+Allow: /studio2d/
+Allow: /llms.txt
+Allow: /sitemap.xml
+Disallow: /api/
+Disallow: /logova
+
+User-agent: GPTBot
+Allow: /
+Allow: /llms.txt
+Disallow: /api/
+Disallow: /logova
+
+User-agent: OAI-SearchBot
+Allow: /
+Allow: /llms.txt
+Disallow: /api/
+Disallow: /logova
+
+User-agent: PerplexityBot
+Allow: /
+Allow: /llms.txt
+Disallow: /api/
+Disallow: /logova
+
+User-agent: ClaudeBot
+Allow: /
+Allow: /llms.txt
+Disallow: /api/
+Disallow: /logova
+
+User-agent: Google-Extended
+Allow: /
+Allow: /llms.txt
+
+Sitemap: https://imoraspace.vercel.app/sitemap.xml

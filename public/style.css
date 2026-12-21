@@ -3082,3 +3082,79 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== SEO & GEO FAQ + Footer Links ===== */
+.faqGeoSection {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 56px 24px 16px;
+}
+
+.faqGeoGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.faqCard {
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 20px 22px;
+  box-shadow: 0 10px 24px rgba(17, 24, 43, 0.04);
+}
+
+.faqCard h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  color: var(--navy);
+}
+
+.faqCard p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.geoCitiesRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.geoCitiesRow span {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #FAF8F4;
+  border: 1px solid var(--line-gold);
+  color: var(--navy);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.footerLinks {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.footerLinks a {
+  font-size: 13px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.footerLinks a:hover {
+  color: var(--orange);
+}
+
+@media (max-width: 780px) {
+  .faqGeoGrid {
+    grid-template-columns: 1fr;
+  }
+}
