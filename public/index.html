@@ -780,41 +780,50 @@
   </div>
 
   <div class="marketSearchHero glass">
-    <input id="listingSearch" placeholder="Qidirish: g‘isht terish, каменщик, sement, ekskavator, santexnik..." oninput="onMarketplaceSearchInput()">
+    <input id="listingSearch" placeholder="Qidirish: g‘isht terish, sement, ekskavator, santexnik..." oninput="onMarketplaceSearchInput()">
     <div id="mpViewSwitch" class="mpViewSwitch" role="group" aria-label="Ko‘rinish rejimi">
-      <button type="button" class="mpViewBtn active" data-mpview="list" onclick="setMarketplaceView('list')">📋 Ro‘yxat</button>
-      <button type="button" class="mpViewBtn" data-mpview="split" onclick="setMarketplaceView('split')">🧩 Split</button>
-      <button type="button" class="mpViewBtn" data-mpview="map" onclick="setMarketplaceView('map')">🗺️ Xarita</button>
+      <button type="button" class="mpViewBtn active" data-mpview="list" onclick="setMarketplaceView('list')">Ro‘yxat</button>
+      <button type="button" class="mpViewBtn" data-mpview="split" onclick="setMarketplaceView('split')">Split</button>
+      <button type="button" class="mpViewBtn" data-mpview="map" onclick="setMarketplaceView('map')">Xarita</button>
     </div>
-    <button type="button" class="btn ghost small" onclick="resetMarketplaceFilters()">↺ Tozalash</button>
+    <button type="button" class="btn ghost small" onclick="resetMarketplaceFilters()">Tozalash</button>
   </div>
 
   <div class="mpTabsRow" role="tablist" aria-label="Marketplace bo‘limlari">
     <button type="button" class="mpTabBtn active" data-mptab="service" onclick="switchMarketplaceTab('service')">
-      <span>👷 Ustalar va brigadalar</span>
+      <span>Ustalar va brigadalar</span>
       <span id="mpTabCountService" class="mpTabCount">0</span>
     </button>
     <button type="button" class="mpTabBtn" data-mptab="product" onclick="switchMarketplaceTab('product')">
-      <span>🧱 Qurilish materiallari</span>
+      <span>Qurilish materiallari</span>
       <span id="mpTabCountProduct" class="mpTabCount">0</span>
     </button>
     <button type="button" class="mpTabBtn" data-mptab="rental" onclick="switchMarketplaceTab('rental')">
-      <span>🚜 Texnika ijarasi</span>
+      <span>Texnika ijarasi</span>
       <span id="mpTabCountRental" class="mpTabCount">0</span>
     </button>
   </div>
 
   <div class="glass marketFilterCard">
-    <div id="mpFiltersGrid" class="marketFiltersPro">
+    <div id="mpFiltersGrid" class="mpMiniFilterBar">
       <select id="mpFilterCategory" onchange="onMarketplaceCategoryChange()">
         <option value="">Barcha kategoriyalar</option>
-      </select>
-      <select id="mpFilterItem" onchange="renderMarketplaceActiveTab()">
-        <option value="">Barcha turlar / xizmatlar</option>
       </select>
       <select id="listingCityFilter" onchange="renderMarketplaceActiveTab()">
         <option value="all">Barcha hududlar</option>
         <option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Namangan</option><option>Qo‘qon</option><option>Nukus</option><option>Urganch</option><option>Qarshi</option><option>Navoiy</option>
+      </select>
+      <select id="listingSortFilter" onchange="renderMarketplaceActiveTab()">
+        <option value="newest">Saralash: Yangilari</option>
+        <option value="price_asc">Narx: Arzon → Qimmat</option>
+        <option value="price_desc">Narx: Qimmat → Arzon</option>
+        <option value="views_desc">Ko‘p ko‘rilganlar</option>
+      </select>
+      <button type="button" id="mpExtraFiltersToggle" class="btn ghost small mpFilterToggleBtn" onclick="toggleMarketplaceFiltersDrawer()">Filtrlar</button>
+    </div>
+    <div id="mpAdvancedFilters" class="mpAdvancedFilters hidden">
+      <select id="mpFilterItem" onchange="renderMarketplaceActiveTab()">
+        <option value="">Barcha turlar / xizmatlar</option>
       </select>
       <select id="mpFilterMasterKind" onchange="renderMarketplaceActiveTab()">
         <option value="all">Yakka usta va brigada</option>
@@ -854,12 +863,6 @@
       </label>
       <input id="listingPriceMin" type="number" min="0" placeholder="Narx dan (so‘m)" oninput="renderMarketplaceActiveTab()">
       <input id="listingPriceMax" type="number" min="0" placeholder="Narx gacha (so‘m)" oninput="renderMarketplaceActiveTab()">
-      <select id="listingSortFilter" onchange="renderMarketplaceActiveTab()">
-        <option value="newest">Saralash: Yangilari</option>
-        <option value="price_asc">Narx: Arzon → Qimmat</option>
-        <option value="price_desc">Narx: Qimmat → Arzon</option>
-        <option value="views_desc">Ko‘p ko‘rilganlar</option>
-      </select>
     </div>
     <div class="marketMetaRow">
       <span id="marketResultCount" class="badge">Yuklanmoqda...</span>
@@ -873,18 +876,14 @@
     </div>
 
     <div id="mpMapPane" class="mpMapPane glass hidden">
-      <div class="mpMapToolbar">
-        <div class="mpChecksRow">
-          <button type="button" id="mapHousePinBtn" class="btn small" onclick="toggleHousePinPlacement()">📍 Uy joyini belgilash</button>
-          <button type="button" class="btn ghost small" onclick="locateUserOnMap()">📡 Mening joyim</button>
-          <button type="button" id="mapBoqFilterBtn" class="mChip" onclick="toggleMapBoqHighlight()">🎯 BOQ moslari</button>
-        </div>
-        <button type="button" id="mapThemeToggleBtn" class="btn ghost small" onclick="toggleMapTheme()">🌙 Tungi</button>
+      <div class="mpMapToolbar mpMapToolbarMinimal">
+        <span class="badge">Xarita ko‘rinishi</span>
+        <button type="button" id="mapThemeToggleBtn" class="btn ghost small" onclick="toggleMapTheme()">Tungi</button>
       </div>
       <div id="mapBoqSummaryBanner" class="mpMapBoqHint hidden"></div>
       <div class="mpMapCanvasWrap">
         <div id="mapPinHintBanner" class="mapPinHint hidden">
-          <span>🏠 Xaritada uy joyini bosing — masofa (km) va BOQ hisobi chiqadi.</span>
+          <span>Xaritada uy joyini bosing — masofa (km) va BOQ hisobi chiqadi.</span>
           <button type="button" class="miniBtn" onclick="toggleHousePinPlacement(false)">Bekor qilish</button>
         </div>
         <div id="imora2gisMap" class="imora2gisCanvas"></div>
@@ -894,7 +893,7 @@
     </div>
   </div>
 
-  <button type="button" id="mpMobileMapFab" class="mpMobileMapFab" onclick="toggleMobileMarketplaceMap()">🗺️ Xarita</button>
+  <button type="button" id="mpMobileMapFab" class="mpMobileMapFab" onclick="toggleMobileMarketplaceMap()">Xarita</button>
   <div id="verifiedBuildersLegacyWrap" class="hidden"><div id="verifiedBuildersGrid"></div></div>
 </section>
 

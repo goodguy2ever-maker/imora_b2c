@@ -85,9 +85,9 @@
   }
 
   function kindShortBadge(item) {
-    if (item.listingKind === "service") return "👷";
-    if (item.listingKind === "rental") return "🚜";
-    return "🧱";
+    if (item.listingKind === "service") return "Usta";
+    if (item.listingKind === "rental") return "Texnika";
+    return "Material";
   }
 
   function shortLabel(item) {
@@ -188,8 +188,8 @@
     const matched = items.filter(i => i.boqMatch).length;
     box.classList.remove("hidden");
     box.innerHTML = plan?.project
-      ? `<b>🏠 Uyim + Bill of Quantities:</b> ${Math.round(Number(plan.project.area || 0) * Number(plan.project.floors || 1))} m² (${esc(plan.project.city || "Toshkent")}) · Smetaga mos: <b>${matched} ta</b> e’lon.${houseCoords ? " Masofalar belgilangan uy nuqtasidan hisoblandi." : ""}`
-      : `<b>📍 Uy joyi belgilandi:</b> Barcha markerlarda uyingizdan bo‘lgan masofa (km) ko‘rsatildi.`;
+      ? `<b>Uyim + Bill of Quantities:</b> ${Math.round(Number(plan.project.area || 0) * Number(plan.project.floors || 1))} m² (${esc(plan.project.city || "Toshkent")}) · Smetaga mos: <b>${matched} ta</b> e’lon.${houseCoords ? " Masofalar belgilangan uy nuqtasidan hisoblandi." : ""}`
+      : `<b>Uy joyi belgilandi:</b> Barcha nuqtalarda uyingizdan bo‘lgan masofa (km) ko‘rsatildi.`;
   }
 
   function renderBottomCard(item) {
@@ -203,9 +203,9 @@
     const priceText = Number(item.price) > 0
       ? `${Number(item.price).toLocaleString("uz-UZ")} so‘m / ${esc(item.unit || "dona")}`
       : "Kelishiladi";
-    const distBadge = item.distanceKm !== null ? `<span class="badge">📍 ${item.distanceKm} km</span>` : "";
+    const distBadge = item.distanceKm !== null ? `<span class="badge">${item.distanceKm} km</span>` : "";
     const boqHtml = item.boqMatch
-      ? `<p style="margin:4px 0 0;font-size:12px;color:#b45309;font-weight:700">🎯 BOQ: ${esc(item.boqMatch.boqName)} (${item.boqMatch.boqQty} ${esc(item.boqMatch.boqUnit)})${item.boqMatch.estimatedTotal ? ` ≈ ${item.boqMatch.estimatedTotal.toLocaleString("uz-UZ")} so‘m` : ""}</p>`
+      ? `<p style="margin:4px 0 0;font-size:12px;color:#b45309;font-weight:700">BOQ: ${esc(item.boqMatch.boqName)} (${item.boqMatch.boqQty} ${esc(item.boqMatch.boqUnit)})${item.boqMatch.estimatedTotal ? ` ≈ ${item.boqMatch.estimatedTotal.toLocaleString("uz-UZ")} so‘m` : ""}</p>`
       : "";
 
     card.classList.remove("hidden");
@@ -213,7 +213,7 @@
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
         <div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:3px">
-            <span class="badge">${kindShortBadge(item)} ${esc(item.typeLabel || "E’lon")}</span>
+            <span class="badge">${esc(item.typeLabel || kindShortBadge(item))}</span>
             ${distBadge}
             <span style="font-size:12px;color:var(--muted)">${esc(item.city)}${item.address ? ` · ${esc(item.address)}` : ""}</span>
           </div>
@@ -237,7 +237,7 @@
     if (houseCoords) {
       houseMarker = new window.mapgl.HtmlMarker(mapInstance, {
         coordinates: [houseCoords.lng, houseCoords.lat],
-        html: `<div class="imoraHousePin">🏠 Qurilish joyi</div>`
+        html: `<div class="imoraHouseDot" title="Qurilish joyi"></div>`
       });
     }
 
@@ -247,13 +247,10 @@
       if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
       const isBoq = Boolean(item.boqMatch);
       const isSelected = String(item.id) === String(selectedListingId);
-      const pillText = item.distanceKm !== null
-        ? `${isBoq ? "⭐" : kindShortBadge(item)} ${item.distanceKm} km · ${compactPrice(item.price)}`
-        : `${kindShortBadge(item)} ${shortLabel(item)} · ${compactPrice(item.price)}`;
 
       const marker = new window.mapgl.HtmlMarker(mapInstance, {
         coordinates: [lng, lat],
-        html: `<button type="button" class="imoraMapPill ${isBoq ? "boqMatch" : ""} ${isSelected ? "active" : ""}">${esc(pillText)}</button>`
+        html: `<button type="button" class="imoraMapDot ${isBoq ? "boqMatch" : ""} ${isSelected ? "active" : ""}" title="${esc(item.title || "Taklif")}" aria-label="${esc(item.title || "Taklif")}"></button>`
       });
       const contentEl = marker.getContent?.();
       if (contentEl) {
@@ -369,7 +366,7 @@
 
     const fab = el("mpMobileMapFab");
     if (fab) {
-      fab.textContent = activeView === "map" ? "📋 Ro‘yxatni ko‘rish" : "🗺️ Xarita";
+      fab.textContent = activeView === "map" ? "Ro‘yxat" : "Xarita";
     }
 
     if (activeView !== "list") {
@@ -435,7 +432,7 @@
     isNightTheme = !isNightTheme;
     el("imora2gisMap")?.classList.toggle("mapNightMode", isNightTheme);
     const btn = el("mapThemeToggleBtn");
-    if (btn) btn.textContent = isNightTheme ? "☀️ Yorug‘" : "🌙 Tungi";
+    if (btn) btn.textContent = isNightTheme ? "Yorug‘" : "Tungi";
   };
 
   window.closeMapBottomCard = function closeMapBottomCard() {

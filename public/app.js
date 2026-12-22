@@ -1799,7 +1799,6 @@ function canOpenPage(name) {
       "market",
       "equipment",
       "marketplace-all",
-      "tenders",
       "ready-projects",
       "messages",
       "favorites",
@@ -3161,11 +3160,11 @@ async function toggleFavoriteListing(id) {
 
 function moderationBadge(modStatus) {
   const map = {
-    draft: { label: "📝 Qoralama", cls: "warn" },
-    pending: { label: "🟡 Tekshiruvda", cls: "warn" },
-    approved: { label: "✅ Tasdiqlangan", cls: "ok" },
-    rejected: { label: "🔴 Qaytarilgan", cls: "bad" },
-    paused: { label: "⏸ To‘xtatilgan", cls: "warn" }
+    draft: { label: "Qoralama", cls: "warn" },
+    pending: { label: "Tekshiruvda", cls: "warn" },
+    approved: { label: "Tasdiqlangan", cls: "ok" },
+    rejected: { label: "Qaytarilgan", cls: "bad" },
+    paused: { label: "To‘xtatilgan", cls: "warn" }
   };
   return map[modStatus] || map.pending;
 }
@@ -3174,7 +3173,7 @@ function renderMasterCard(item) {
   const safeId = escapeHtml(item.id);
   const p = item.partner || {};
   const phoneLocked = !currentUser || item.phoneLocked;
-  const kindBadge = p.masterKind === "brigade" ? `👷 Brigada (${p.teamSize || 4} kishi)` : "👤 Yakka usta";
+  const kindBadge = p.masterKind === "brigade" ? `Brigada (${p.teamSize || 4} kishi)` : "Yakka usta";
   const avatar = p.avatarUrl || (item.photos && item.photos[0]) || "logo/imora-logo.jpg";
   const thumbs = (item.photos?.length ? item.photos : p.portfolioPhotos || []).slice(0, 3);
   const tags = (item.hashtags || []).slice(0, 4);
@@ -3191,7 +3190,7 @@ function renderMasterCard(item) {
             <small style="color:var(--muted)">${escapeHtml(item.categoryName || item.typeLabel)} · ${escapeHtml(item.city)}</small>
           </div>
         </div>
-        ${p.identityVerified ? `<span class="status ok" title="Shaxsi va malakasi alohida tekshirilgan">✓ Tekshirilgan</span>` : ""}
+        ${p.identityVerified ? `<span class="status ok" title="Shaxsi va malakasi alohida tekshirilgan">Tekshirilgan</span>` : ""}
       </div>
       <p><b>Xizmat:</b> ${escapeHtml(item.title)} · <b>Tajriba:</b> ${p.experienceYears || 1} yil</p>
       <div class="mpPriceLine">${priceText}</div>
@@ -3200,7 +3199,7 @@ function renderMasterCard(item) {
       <p style="font-size:12.5px;color:var(--muted)"><b>Tel:</b> ${phoneLocked ? "+998 •• ••• •• ••" : escapeHtml(item.phone)}</p>
       <div class="adminActionRow">
         <button type="button" class="btn small" onclick="openMarketplaceDetailModal('${safeId}')">Profilni ko‘rish</button>
-        ${phoneLocked ? `<button type="button" class="unlockPhoneBtn" onclick="requireRegisteredUser('Usta telefon raqamini olish uchun ro‘yxatdan o‘ting.', 'marketplace-all')">🔓 Raqam</button>` : ""}
+        ${phoneLocked ? `<button type="button" class="unlockPhoneBtn" onclick="requireRegisteredUser('Usta telefon raqamini olish uchun ro‘yxatdan o‘ting.', 'marketplace-all')">Raqam</button>` : ""}
       </div>
     </div>
   `;
@@ -3218,7 +3217,7 @@ function renderMaterialCard(item) {
     <div class="itemCard mpCard">
       ${canOrder ? `<button class="favBtn ${liked ? "active" : ""}" onclick="toggleFavoriteListing('${safeId}')" title="Yoqtirganlarga saqlash">☆</button>` : ""}
       ${cover ? `<img class="mpCardCoverImg" src="${escapeHtml(cover)}" alt="${escapeHtml(item.title)}">` : ""}
-      <span class="status ${item.deliveryAvailable ? "ok" : "warn"}">${item.deliveryAvailable ? "🚚 Yetkazib berish bor" : "🏬 Olib ketish"}</span>
+      <span class="status ${item.deliveryAvailable ? "ok" : "warn"}">${item.deliveryAvailable ? "Yetkazib berish bor" : "Olib ketish"}</span>
       <h3 style="margin-top:6px">${escapeHtml(item.title)}</h3>
       <p>${escapeHtml(item.business)} · ${escapeHtml(item.city)}</p>
       <div class="mpPriceLine">${Number(item.price).toLocaleString("uz-UZ")} so‘m <small>/ ${escapeHtml(item.unit)}</small></div>
@@ -3227,7 +3226,7 @@ function renderMaterialCard(item) {
       <div class="adminActionRow">
         <button type="button" class="btn ghost small" onclick="openMarketplaceDetailModal('${safeId}')">Batafsil ko‘rish</button>
         ${canOrder ? `<button type="button" class="ord" id="listingOrder-${safeId}" onclick="orderListing('${safeId}')">Buyurtma berish</button>` : ""}
-        ${phoneLocked ? `<button type="button" class="unlockPhoneBtn" onclick="requireRegisteredUser('Sotuvchi raqamini olish uchun ro‘yxatdan o‘ting.', 'marketplace-all')">🔓 Raqam</button>` : ""}
+        ${phoneLocked ? `<button type="button" class="unlockPhoneBtn" onclick="requireRegisteredUser('Sotuvchi raqamini olish uchun ro‘yxatdan o‘ting.', 'marketplace-all')">Raqam</button>` : ""}
       </div>
     </div>
   `;
@@ -3238,8 +3237,8 @@ function renderRentalCard(item) {
   const canOrder = currentUser?.role !== "provider";
   const phoneLocked = !currentUser || item.phoneLocked;
   const cover = item.photos?.[0] || "";
-  const availLabel = item.availabilityStatus === "busy" ? "🟡 Band" : "🟢 Mavjud";
-  const opLabel = item.withOperator === true ? "👷 Operator bilan" : (item.withOperator === false ? "🔑 Operatorsiz" : "Operator kelishiladi");
+  const availLabel = item.availabilityStatus === "busy" ? "Band" : "Mavjud";
+  const opLabel = item.withOperator === true ? "Operator bilan" : (item.withOperator === false ? "Operatorsiz" : "Operator kelishiladi");
 
   return `
     <div class="itemCard mpCard">
@@ -3255,7 +3254,7 @@ function renderRentalCard(item) {
       <div class="adminActionRow">
         <button type="button" class="btn ghost small" onclick="openMarketplaceDetailModal('${safeId}')">Batafsil ko‘rish</button>
         ${canOrder ? `<button type="button" class="ord" id="listingOrder-${safeId}" onclick="orderListing('${safeId}')">Buyurtma / Band</button>` : ""}
-        ${phoneLocked ? `<button type="button" class="unlockPhoneBtn" onclick="requireRegisteredUser('Hamkor raqamini olish uchun ro‘yxatdan o‘ting.', 'marketplace-all')">🔓 Raqam</button>` : ""}
+        ${phoneLocked ? `<button type="button" class="unlockPhoneBtn" onclick="requireRegisteredUser('Hamkor raqamini olish uchun ro‘yxatdan o‘ting.', 'marketplace-all')">Raqam</button>` : ""}
       </div>
     </div>
   `;
@@ -3269,7 +3268,7 @@ function listingCard(item, editable = false) {
       <div class="itemCard">
         <div class="mpCardTopRow">
           <span class="status ${mod.cls}">${mod.label}</span>
-          <small style="color:var(--muted)">👁 ${item.viewsCount || 0} ko‘rish</small>
+          <small style="color:var(--muted)">${item.viewsCount || 0} ko‘rish</small>
         </div>
         <h3>${escapeHtml(item.title)}</h3>
         <p>${escapeHtml(item.categoryName || item.typeLabel)} · ${escapeHtml(item.city)}</p>
@@ -3297,6 +3296,15 @@ function tabToDomain(tab) {
   return "material";
 }
 
+function toggleMarketplaceFiltersDrawer(forceState) {
+  const box = byId("mpAdvancedFilters");
+  const btn = byId("mpExtraFiltersToggle");
+  if (!box) return;
+  const open = typeof forceState === "boolean" ? forceState : box.classList.contains("hidden");
+  box.classList.toggle("hidden", !open);
+  btn?.classList.toggle("active", open);
+}
+
 function syncMarketplaceFilterOptions() {
   const domain = tabToDomain(activeMarketplaceTab);
   const cats = (marketplaceCatalog.categories || []).filter(c => c.domain === domain);
@@ -3305,7 +3313,7 @@ function syncMarketplaceFilterOptions() {
   if (catSel) {
     const prev = catSel.value;
     catSel.innerHTML = `<option value="">Barcha kategoriyalar</option>` +
-      cats.map(c => `<option value="${c.id}">${escapeHtml(c.icon || "")} ${escapeHtml(c.name)}</option>`).join("");
+      cats.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("");
     if (cats.some(c => String(c.id) === prev)) catSel.value = prev;
   }
   onMarketplaceCategoryChange(false);
@@ -3436,7 +3444,7 @@ async function renderMarketplaceActiveTab() {
   if (allBox) {
     allBox.innerHTML = sorted.length
       ? sorted.map(item => listingCard(item)).join("")
-      : `<div class="emptyState" style="grid-column:1/-1"><h3>Bu bo‘limda mos tasdiqlangan e’lon topilmadi.</h3><p>Boshqa tabni ko‘ring yoki filtrlarni tozalang.</p><button type="button" class="btn small" onclick="resetMarketplaceFilters()">↺ Tozalash</button></div>`;
+      : `<div class="emptyState" style="grid-column:1/-1"><h3>Bu bo‘limda mos tasdiqlangan e’lon topilmadi.</h3><p>Boshqa tabni ko‘ring yoki filtrlarni tozalang.</p><button type="button" class="btn small" onclick="resetMarketplaceFilters()">Tozalash</button></div>`;
   }
   window.renderEmbeddedMarketplaceMap?.(sorted);
 }
@@ -3465,7 +3473,7 @@ async function openMarketplaceDetailModal(id, fromOwn = false) {
     body.innerHTML = `
       ${photos.length ? `<div class="mpDetailGallery">${photos.map(src => `<img src="${escapeHtml(src)}" alt="Foto" onclick="openPhotoLightbox(this.src)">`).join("")}</div>` : ""}
       <div class="mpPriceLine">${Number(item.price) > 0 ? `${Number(item.price).toLocaleString("uz-UZ")} so‘m <small>/ ${escapeHtml(item.unit)}</small>` : "Narx kelishiladi"}</div>
-      <p><b>Hamkor:</b> ${escapeHtml(p.brigadeName || item.business)} ${p.identityVerified ? "✅ (Shaxsi tekshirilgan)" : ""}</p>
+      <p><b>Hamkor:</b> ${escapeHtml(p.brigadeName || item.business)} ${p.identityVerified ? "(Shaxsi tekshirilgan)" : ""}</p>
       <p><b>Hudud:</b> ${escapeHtml([item.region, item.city].filter(Boolean).join(" · "))} ${(item.workAreas || []).length ? `(${escapeHtml(item.workAreas.join(", "))})` : ""}</p>
       ${item.listingKind === "service" ? `<p><b>Turi:</b> ${p.masterKind === "brigade" ? `Brigada (${p.teamSize || 4} kishi)` : "Yakka usta"} · <b>Tajriba:</b> ${p.experienceYears || 1} yil</p>` : ""}
       ${item.listingKind === "product" ? `<p><b>Mavjud miqdor:</b> ${item.stock} ${escapeHtml(item.unit)} · <b>Yetkazib berish:</b> ${item.deliveryAvailable ? "Bor" : "Olib ketish"}</p>` : ""}
@@ -3474,8 +3482,8 @@ async function openMarketplaceDetailModal(id, fromOwn = false) {
       ${(item.hashtags || []).length ? `<div class="mpHashtagRow">${item.hashtags.map(t => `<span class="mpHashtag">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
       <p><b>Aloqa:</b> ${phoneLocked ? "+998 •• ••• •• ••" : escapeHtml(item.phone)}</p>
       <div class="adminActionRow">
-        ${phoneLocked ? `<button type="button" class="btn small" onclick="closeMarketplaceDetailModal(); requireRegisteredUser('Telefon raqamini ko‘rish uchun kiring.', 'marketplace-all')">🔓 Telefonni ochish</button>` : ""}
-        ${!fromOwn && currentUser?.role !== "provider" ? `<button type="button" class="btn small" onclick="orderListing('${escapeHtml(item.id)}')">🛒 Buyurtma berish</button>` : ""}
+        ${phoneLocked ? `<button type="button" class="btn small" onclick="closeMarketplaceDetailModal(); requireRegisteredUser('Telefon raqamini ko‘rish uchun kiring.', 'marketplace-all')">Telefonni ochish</button>` : ""}
+        ${!fromOwn && currentUser?.role !== "provider" ? `<button type="button" class="btn small" onclick="orderListing('${escapeHtml(item.id)}')">Buyurtma berish</button>` : ""}
       </div>
     `;
   }

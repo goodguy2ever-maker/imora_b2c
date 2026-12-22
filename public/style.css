@@ -3236,8 +3236,43 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
 }
 
 .marketFilterCard {
-  padding: 14px 16px;
-  margin-bottom: 18px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+}
+
+.mpMiniFilterBar {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.mpMiniFilterBar select,
+.mpAdvancedFilters input,
+.mpAdvancedFilters select {
+  margin: 0;
+}
+
+.mpFilterToggleBtn {
+  height: 40px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.mpFilterToggleBtn.active {
+  background: var(--navy);
+  color: #ffffff;
+  border-color: var(--navy);
+}
+
+.mpAdvancedFilters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
 }
 
 .marketFiltersPro {
@@ -3274,8 +3309,9 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
 }
 
 @media (max-width: 1120px) {
-  .marketFiltersPro {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  .marketFiltersPro,
+  .mpAdvancedFilters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -3283,13 +3319,17 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
   .providerKpiGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .marketFiltersPro {
+  .mpMiniFilterBar,
+  .marketFiltersPro,
+  .mpAdvancedFilters {
     grid-template-columns: 1fr 1fr;
   }
 }
 
 @media (max-width: 520px) {
-  .marketFiltersPro {
+  .mpMiniFilterBar,
+  .marketFiltersPro,
+  .mpAdvancedFilters {
     grid-template-columns: 1fr;
   }
 }
@@ -4618,52 +4658,39 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
   font-size: 13px;
 }
 
-.imoraMapPill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+.imoraMapDot {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
   background: #11182b;
-  color: #ffffff;
-  border: 2px solid #ffffff;
-  border-radius: 999px;
-  padding: 5px 10px;
-  font-size: 12px;
-  font-weight: 800;
-  white-space: nowrap;
-  box-shadow: 0 6px 16px rgba(17, 24, 43, 0.34);
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 3px 10px rgba(17, 24, 43, 0.36);
   cursor: pointer;
-  transform: translate(-50%, -100%);
-  transition: transform 0.14s ease, background-color 0.14s ease;
+  transform: translate(-50%, -50%);
+  transition: transform 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
 }
 
-.imoraMapPill:hover,
-.imoraMapPill.active {
-  transform: translate(-50%, -108%) scale(1.06);
-  background: #0a1020;
-  border-color: #d48024;
+.imoraMapDot.boqMatch {
+  background: #d48024;
+}
+
+.imoraMapDot:hover,
+.imoraMapDot.active {
+  transform: translate(-50%, -50%) scale(1.32);
+  background: #d48024;
+  box-shadow: 0 0 0 4px rgba(212, 128, 36, 0.24), 0 4px 12px rgba(17, 24, 43, 0.42);
   z-index: 9;
 }
 
-.imoraMapPill.boqMatch {
-  background: #d48024;
-  color: #ffffff;
-  border-color: #ffffff;
-}
-
-.imoraHousePin {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+.imoraHouseDot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
   background: #0f766e;
-  color: #ffffff;
-  border: 2.5px solid #ffffff;
-  border-radius: 999px;
-  padding: 6px 12px;
-  font-size: 12.5px;
-  font-weight: 800;
-  white-space: nowrap;
-  box-shadow: 0 8px 20px rgba(15, 118, 110, 0.42);
-  transform: translate(-50%, -100%);
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.22);
+  transform: translate(-50%, -50%);
 }
 
 .mapBottomCard {
