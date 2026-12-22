@@ -1413,16 +1413,18 @@ async function toggleWorkspaceRole() {
   showToast("Ro‘yxatdan o‘tishdagi profilingiz o‘zgarmaydi.", false);
 }
 
+let marketplaceCatalogPending = null;
 async function loadMarketplaceCatalog() {
   if (marketplaceCatalog.categories?.length) return marketplaceCatalog;
-  try {
-    const res = await fetch("/api/marketplace/catalog", { credentials: "same-origin" });
-    const data = await res.json();
-    if (data && Array.isArray(data.categories)) {
-      marketplaceCatalog = data;
-    }
-  } catch (_e) {}
-  return marketplaceCatalog;
+  if (!marketplaceCatalogPending) marketplaceCatalogPending = (async () => {
+    try {
+      const res = await fetch("/api/marketplace/catalog", { credentials: "same-origin" });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.categories)) marketplaceCatalog = data;
+    } catch (_e) {}
+    return marketplaceCatalog;
+  })().finally(() => { marketplaceCatalogPending = null; });
+  return marketplaceCatalogPending;
 }
 
 function adaptProviderSidebarAndTabs() {
@@ -1600,9 +1602,11 @@ async function loadPartnerDashboard() {
   if (typeof loadServiceInbox === 'function') loadServiceInbox();
   if (!currentUser) return;
   providerDataFetchedAt = Date.now();
-  await loadMarketplaceCatalog();
   try {
-    const data = await requestJson("/api/partner/dashboard");
+    const [data] = await Promise.all([
+      requestJson("/api/partner/dashboard"),
+      loadMarketplaceCatalog()
+    ]);
     if (data && !data.error) {
       partnerDashboardState = data;
       if (data.partnerProfile) {
@@ -1660,13 +1664,10 @@ async function enterGuestApp(initialPage = "customer-home", options = {}) {
   updateSwitchRoleButton();
 
   setRoleMode("customer");
-  loadMarketplaceCatalog();
   if (!options.skipRenderExisting && currentPlan?.project) {
     renderResult(currentPlan);
   }
   openPage(initialPage);
-  loadListings();
-  loadVerifiedBuilders();
 }
 
 function handleTopAuthAction() {
@@ -1699,7 +1700,6 @@ async function enterApp() {
   fillSettingsForm();
 
   setRoleMode(currentUser.role || "customer");
-  loadMarketplaceCatalog();
 
   if (isProviderOnly) {
     adaptProviderSidebarAndTabs();
@@ -1710,7 +1710,7 @@ async function enterApp() {
     }
     openProviderTab(activeProviderTab === "listings" ? "overview" : (activeProviderTab || "overview"));
     localStorage.removeItem(STORAGE_GUEST_PLAN_KEY);
-    Promise.allSettled([loadPartnerDashboard(), loadListings()]);
+    loadPartnerDashboard();
     return;
   }
 
@@ -1724,9 +1724,6 @@ async function enterApp() {
   }
 
   const workspaceTask = loadUserWorkspaceData();
-  loadListings();
-  loadVerifiedBuilders();
-  loadOrders();
   if (currentUser.isAdmin) {
     loadMyBuilderProfile();
     loadTendersData();
@@ -1897,13 +1894,15 @@ function openPage(name, options = {}) {
       syncMarketplaceFilterOptions();
       renderMarketplaceActiveTab();
     });
-    if (!currentListings.length) loadListings();
-    else renderMarketplaceActiveTab();
   }
   if (name === "provider") {
     loadPartnerDashboard();
   }
-  if (name === "favorites") renderFavorites();
+  if (name === "favorites") {
+    renderFavorites();
+    loadListings().then(renderFavorites);
+  }
+  if (name === "market" || name === "equipment") loadListings();
   if (name === "settings") {
     fillSettingsForm();
     updateProjectLimitUI();
@@ -3793,6 +3792,7 @@ function resetMarketplaceFilters() {
 }
 
 let marketplaceRenderVersion = 0;
+let marketplaceFetchController = null;
 async function renderMarketplaceActiveTab() {
   const version = ++marketplaceRenderVersion;
   const tab = activeMarketplaceTab;
@@ -3828,19 +3828,27 @@ async function renderMarketplaceActiveTab() {
   if (pMin) params.set("priceMin", pMin);
   if (pMax) params.set("priceMax", pMax);
 
-  let items = currentListings;
+  let items = [];
+  marketplaceFetchController?.abort();
+  const controller = new AbortController();
+  marketplaceFetchController = controller;
+  const directoryTask = getMasterDirectory();
   try {
     const res = await fetch(`/api/listings?${params.toString()}`, {
       headers: authHeaders(),
-      credentials: "same-origin"
+      credentials: "same-origin",
+      signal: controller.signal
     });
     const data = await res.json();
     if (Array.isArray(data.listings)) items = data.listings;
     if (data.groupedCounts) marketplaceCounts = data.groupedCounts;
-  } catch (_e) {}
+  } catch (_e) {
+    if (controller.signal.aborted) return;
+  }
 
-  const directory = await getMasterDirectory();
+  const directory = await directoryTask;
   if (version !== marketplaceRenderVersion || tab !== activeMarketplaceTab) return;
+  currentListings = items;
   const masterTotal = (marketplaceCounts.service || 0) + directory.length;
   setText("mpTabCountService", String(masterTotal));
   setText("mpTabCountProduct", String(marketplaceCounts.product || 0));

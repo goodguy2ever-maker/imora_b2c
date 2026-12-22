@@ -362,15 +362,10 @@ async function loadPartnerBundleForUser(db, userId) {
     .eq("user_id", userId)
     .maybeSingle();
   if (!profile) return null;
-  const { data: services } = await db
-    .from("partner_services")
-    .select("category_id, item_id")
-    .eq("partner_id", profile.id);
-  const { data: userRow } = await db
-    .from("users")
-    .select("id, name, phone, city, telegram_id, telegram_username")
-    .eq("id", userId)
-    .maybeSingle();
+  const [{ data: services }, { data: userRow }] = await Promise.all([
+    db.from("partner_services").select("category_id, item_id").eq("partner_id", profile.id),
+    db.from("users").select("id, name, phone, city, telegram_id, telegram_username").eq("id", userId).maybeSingle()
+  ]);
   return serializePartnerProfile(profile, userRow, services || [], true);
 }
 
@@ -428,6 +423,7 @@ async function attachAuth(req, _res, next) {
 
     if (user && !user.is_blocked) {
       const premiumMap = await getPremiumUsersMap(supabase);
+      req.premiumMap = premiumMap;
       req.user = serializeUser(user, premiumMap);
       req.sessionId = session.id;
       req.sessionExpiresAt = session.expires_at;
@@ -469,7 +465,7 @@ function requireAdmin(req, res, next) {
 }
 
 app.use((req, res, next) => {
-  if (req.method === "GET" && ["/api/master-directory", "/api/service-catalog"].includes(req.path)) return next();
+  if (req.method === "GET" && ["/api/master-directory", "/api/service-catalog", "/api/marketplace/catalog"].includes(req.path)) return next();
   return attachAuth(req, res, next);
 });
 
@@ -1447,7 +1443,7 @@ app.get("/api/auth/me", async (req, res) => {
   const [partnerProfile, premiumMap] = hasSupabase()
     ? await Promise.all([
         loadPartnerBundleForUser(supabase, req.user.id).catch(() => null),
-        getPremiumUsersMap(supabase)
+        Promise.resolve(req.premiumMap || {})
       ])
     : [null, {}];
   const projectLimit = await getUserMonthlyProjectLimit(hasSupabase() ? supabase : null, req.user, premiumMap);
