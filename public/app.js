@@ -3052,7 +3052,10 @@ function renderSuppliers(suppliers) {
   const box = byId("supplierCards");
   if (!box) return;
 
-  if (!Array.isArray(suppliers) || !suppliers.length) {
+  const LEGACY_MOCK_NAMES = new Set(["Orange Build Market", "Farg‘ona Master Beton", "Samarqand House Pro"]);
+  const realSuppliers = (Array.isArray(suppliers) ? suppliers : []).filter(s => s && !LEGACY_MOCK_NAMES.has(s.name));
+
+  if (!realSuppliers.length) {
     box.innerHTML = `
       <div class="emptyState" style="grid-column:1/-1">
         <h3>Tasdiqlangan tadbirkorlar va brigadirlar qo‘shilmoqda</h3>
@@ -3066,7 +3069,7 @@ function renderSuppliers(suppliers) {
     return;
   }
 
-  box.innerHTML = suppliers.slice(0, 6).map(supplier => {
+  box.innerHTML = realSuppliers.slice(0, 6).map(supplier => {
     const locked = !currentUser || supplier.phoneLocked;
     const listingId = escapeHtml(supplier.primaryListingId || supplier.id || "");
     return `
