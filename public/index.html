@@ -455,25 +455,8 @@
     <h1>IMORA</h1>
     <p id="regCardSubtitle">Uy qurish jarayonini AI yordamida rejalashtiruvchi premium platforma.</p>
 
-    <div id="entryGate" class="entryGate">
-      <div class="gateLabel">YO‘NALISHINGIZNI TANLANG</div>
-      <div class="gateCards">
-        <button type="button" class="gateOption customerTrack" onclick="chooseVisitorTrack('customer')">
-          <span class="gateBadge">1 MARTA BEPUL SINOV</span>
-          <div class="gateHead">🏠 Uy quryapman / Smeta va 3D kerak</div>
-          <small>Ro‘yxatdan o‘tmasdan 4 ta qisqa savolga javob bering — AI smeta, 3D model va bozordan darhol foydalaning.</small>
-          <span class="gateAction">So‘rovnomani boshlash →</span>
-        </button>
-
-        <button type="button" class="gateOption providerTrack" onclick="showPartnerTypeChooser()">
-          <span class="gateBadge dark">HAMKOR BO‘LISH</span>
-          <div class="gateHead">🤝 Hamkor sifatida kirish</div>
-          <small>Usta, brigada, qurilish materiallari do‘koni yoki texnika ijarasi hamkori sifatida qo‘shiling.</small>
-          <span class="gateAction">Hamkor bo‘lish →</span>
-        </button>
-      </div>
-
-      <div id="partnerTypeChooser" class="partnerChooserBox hidden">
+    <div id="entryGate" class="entryGate hidden">
+      <div id="partnerTypeChooser" class="partnerChooserBox">
         <div class="gateLabel" style="margin-bottom:8px">HAMKOR TURINI TANLANG</div>
         <div class="gateCards">
           <button type="button" class="gateOption partnerSubOpt" onclick="choosePartnerTrack('master')">
@@ -570,9 +553,10 @@
       </div>
 
       <div class="surveyNav">
-        <button id="surveyPrevBtn" type="button" onclick="prevSurveyStep()" class="btn ghost small">← Ortga</button>
+        <button id="surveyPrevBtn" type="button" onclick="prevSurveyStep()" class="btn ghost small">← Bosh sahifaga</button>
         <button id="surveyNextBtn" type="button" onclick="nextSurveyStep()" class="btn small">Keyingi →</button>
       </div>
+      <button type="button" onclick="openLoginCard('', 'login')" class="gateExistingBtn" style="margin-top:12px">Hisobingiz bormi? Telefon raqam bilan kirish →</button>
     </div>
 
     <div id="tgStepForm" class="hidden">
@@ -612,7 +596,7 @@
         🤖 Telegram botda tezkor registratsiya (Tavsiya etiladi) →
       </a>
       <p class="tgHint">Telefon raqamingizni kiriting — 6 xonali tasdiqlash kodi Telegram botga avtomatik boradi. Telegram va sayt kabineti bitta hamkor profiliga ulanadi.</p>
-      <button id="backToGateBtn" type="button" onclick="backToEntryGate()" class="otpLinkBtn mtGateBack">← Yo‘nalish tanloviga qaytish</button>
+      <button id="backToGateBtn" type="button" onclick="returnFromLoginForm()" class="otpLinkBtn mtGateBack">← Ortga qaytish</button>
     </div>
 
     <div id="tgStepWait" class="tgWaitBox hidden">
@@ -1047,9 +1031,9 @@
     <p>E’lonlar, buyurtmalar va bozor ko‘rinishini boshqaring.</p>
   </div>
   <div class="modules" id="providerModules">
-    <button onclick="openProviderTab('builder')" class="module animUp"><span>01</span><b>Quruvchi Profili &amp; Rasmlar</b><small>Portfolio joylang va operator tasdiqlashidan o‘ting</small></button>
-    <button onclick="openProviderTab('tenders')" class="module animUp delay1"><span>02</span><b>Ochiq Uy Zakazlari</b><small>Mijozlar loyihalariga narx va muddat taklif qiling</small></button>
-    <button onclick="openProviderTab('listings')" class="module animUp delay2"><span>03</span><b>E’lonlar va Buyurtmalar</b><small>Material/texnika e’lonlari va kelgan xabarnomalar</small></button>
+    <button onclick="openProviderTab('profile')" class="module animUp"><span>01</span><b>Hamkor Profili va Hudud</b><small>Ism/kompaniya, xizmat turlari va aloqa ma’lumotlari</small></button>
+    <button onclick="openProviderTab('stats')" class="module animUp delay1"><span>02</span><b>Ko‘rishlar va Statistika</b><small>Har bir e’lon bo‘yicha ko‘rishlar va faollik</small></button>
+    <button onclick="openProviderTab('listings')" class="module animUp delay2"><span>03</span><b>E’lonlar va Xizmatlar</b><small>Xizmat/material/texnika e’lonlarini boshqarish</small></button>
     <button onclick="openPage('marketplace-all')" class="module animUp delay3"><span>04</span><b>Market ko‘rinishi</b><small>Mijozlar e’lonlaringizni qanday ko‘rishini tekshirish</small></button>
   </div>
 </section>

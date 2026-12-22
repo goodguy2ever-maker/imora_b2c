@@ -377,7 +377,33 @@ function showLogin(event, directLogin = false, reason = "") {
     openLoginCard(reason, wantsLogova ? "logova" : "login");
     return;
   }
-  backToEntryGate();
+  if (guestTrialUsed && currentPlan?.project) {
+    preferredAuthRole = "customer";
+    enterGuestApp("result");
+    showToast("Sizning bepul sinov loyihangiz tiklandi. Yuklab olish yoki yangi hisob uchun ro‘yxatdan o‘ting.");
+    return;
+  }
+  byId("landingPage")?.classList.add("hidden");
+  byId("app")?.classList.add("hidden");
+  const registerPage = byId("registerPage");
+  registerPage?.classList.remove("hidden");
+  chooseVisitorTrack("customer");
+  registerPage?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function openPartnerGate(event) {
+  if (event) event.preventDefault();
+  cancelTelegramAuth();
+  preferredAuthRole = "provider";
+  preferredPartnerType = "";
+  pendingAuthReturnPage = "";
+  byId("guestSurveyBox")?.classList.add("hidden");
+  byId("tgStepForm")?.classList.add("hidden");
+  byId("tgStepWait")?.classList.add("hidden");
+  byId("tgStepOnboarding")?.classList.add("hidden");
+  byId("authGateBanner")?.classList.add("hidden");
+  byId("entryGate")?.classList.remove("hidden");
+  byId("partnerTypeChooser")?.classList.remove("hidden");
   byId("landingPage")?.classList.add("hidden");
   byId("app")?.classList.add("hidden");
   const registerPage = byId("registerPage");
@@ -385,10 +411,16 @@ function showLogin(event, directLogin = false, reason = "") {
   registerPage?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function openPartnerGate(event) {
-  if (event) event.preventDefault();
+function returnFromLoginForm() {
+  if (preferredAuthRole === "provider") {
+    openPartnerGate();
+    return;
+  }
+  if (guestTrialUsed || currentUser) {
+    backToLanding();
+    return;
+  }
   showLogin(null, false);
-  showPartnerTypeChooser();
 }
 
 function showPartnerTypeChooser() {
@@ -522,13 +554,13 @@ function renderSurveyStep() {
 
   const prevBtn = byId("surveyPrevBtn");
   const nextBtn = byId("surveyNextBtn");
-  if (prevBtn) prevBtn.textContent = currentSurveyStep === 1 ? "← Tanlovga" : "← Ortga";
+  if (prevBtn) prevBtn.textContent = currentSurveyStep === 1 ? "← Bosh sahifaga" : "← Ortga";
   if (nextBtn) nextBtn.textContent = currentSurveyStep === 4 ? "📊 Natija va 3D modelni ko‘rish →" : "Keyingi →";
 }
 
 function prevSurveyStep() {
   if (currentSurveyStep <= 1) {
-    backToEntryGate();
+    backToLanding();
     return;
   }
   currentSurveyStep -= 1;
