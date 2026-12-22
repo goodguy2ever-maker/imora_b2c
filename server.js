@@ -21,6 +21,8 @@ import {
   notifyAdminsNewBuilder,
   notifyAdminsNewListing,
   notifyAdminsNewOrder,
+  notifyAdminsPremiumRequest,
+  notifyUserPremiumStatus,
   notifyBuildersNewTender,
   processUpdate,
   sendBotMessage,
@@ -218,9 +220,80 @@ function clearSessionCookie(req, res) {
   );
 }
 
-function serializeUser(row) {
+const MONTHLY_FREE_PROJECT_LIMIT = 5;
+const MANAGER_TELEGRAM = (process.env.MANAGER_TELEGRAM || "nazarov_df").replace(/^@/, "").trim();
+const MANAGER_PHONE = (process.env.MANAGER_PHONE || "+998338988017").trim();
+
+function getManagerContact() {
+  return { telegram: MANAGER_TELEGRAM, phone: MANAGER_PHONE };
+}
+
+function getCurrentMonthStartIso() {
+  const nowTashkent = new Date(Date.now() + 5 * 3600 * 1000);
+  return new Date(Date.UTC(nowTashkent.getUTCFullYear(), nowTashkent.getUTCMonth(), 1, -5, 0, 0)).toISOString();
+}
+
+async function getPremiumUsersMap(db = supabase) {
+  if (!hasSupabase() || !db) return {};
+  try {
+    const { data } = await db
+      .from("imora_settings")
+      .select("value")
+      .eq("key", "premium_users")
+      .maybeSingle();
+    return data?.value && typeof data.value === "object" ? data.value : {};
+  } catch (_e) {
+    return {};
+  }
+}
+
+async function setUserPremiumStatus(db, userId, enabled, adminId = null) {
+  const current = await getPremiumUsersMap(db);
+  const next = { ...current };
+  const key = String(userId);
+  if (enabled) {
+    next[key] = { grantedAt: new Date().toISOString(), grantedBy: adminId || null };
+  } else {
+    delete next[key];
+  }
+  const { error } = await db.from("imora_settings").upsert({
+    key: "premium_users",
+    value: next,
+    updated_at: new Date().toISOString()
+  });
+  if (error) throw error;
+  return next;
+}
+
+async function getUserMonthlyProjectLimit(db, user, premiumMap = null) {
+  const isAdmin = Boolean(user?.isAdmin || user?.role === "admin" || isAdminTelegramId(user?.telegramId || user?.telegram_id));
+  const map = premiumMap || (await getPremiumUsersMap(db));
+  const isPremium = Boolean(map[String(user?.id)]);
+  const isUnlimited = isAdmin || isPremium;
+  let used = 0;
+  if (db && user?.id) {
+    try {
+      const { count } = await db
+        .from("projects")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id)
+        .gte("created_at", getCurrentMonthStartIso());
+      used = Number(count || 0);
+    } catch (_e) {}
+  }
+  return {
+    limit: MONTHLY_FREE_PROJECT_LIMIT,
+    used,
+    remaining: isUnlimited ? null : Math.max(0, MONTHLY_FREE_PROJECT_LIMIT - used),
+    isPremium,
+    isUnlimited
+  };
+}
+
+function serializeUser(row, premiumMap = {}) {
   if (!row) return null;
   const isAdmin = row.role === "admin" || isAdminTelegramId(row.telegram_id);
+  const isPremium = Boolean(premiumMap && premiumMap[String(row.id)]);
   return {
     id: row.id,
     telegramId: row.telegram_id,
@@ -230,6 +303,7 @@ function serializeUser(row) {
     city: row.city || "Toshkent",
     role: row.role || "customer",
     isAdmin,
+    isPremium,
     isBlocked: Boolean(row.is_blocked),
     profileCompleted: Boolean(row.profile_completed)
   };
@@ -341,7 +415,8 @@ async function attachAuth(req, _res, next) {
       .maybeSingle();
 
     if (user && !user.is_blocked) {
-      req.user = serializeUser(user);
+      const premiumMap = await getPremiumUsersMap(supabase);
+      req.user = serializeUser(user, premiumMap);
       req.sessionId = session.id;
       req.sessionExpiresAt = session.expires_at;
       req.rawSessionToken = token;
@@ -965,11 +1040,18 @@ async function issueUserSession(req, res, db, userRow) {
   });
   if (sessionErr) throw sessionErr;
   setSessionCookie(req, res, rawToken);
-  const partnerProfile = await loadPartnerBundleForUser(db, userRow.id);
+  const [partnerProfile, premiumMap] = await Promise.all([
+    loadPartnerBundleForUser(db, userRow.id),
+    getPremiumUsersMap(db)
+  ]);
+  const serialized = serializeUser(userRow, premiumMap);
+  const projectLimit = await getUserMonthlyProjectLimit(db, serialized, premiumMap);
   return {
     token: rawToken,
-    user: serializeUser(userRow),
-    partnerProfile
+    user: { ...serialized, projectLimit },
+    partnerProfile,
+    projectLimit,
+    managerContact: getManagerContact()
   };
 }
 
@@ -1347,10 +1429,18 @@ app.get("/api/auth/me", async (req, res) => {
   if (req.rawSessionToken) {
     setSessionCookie(req, res, req.rawSessionToken);
   }
-  const partnerProfile = hasSupabase() ? await loadPartnerBundleForUser(supabase, req.user.id).catch(() => null) : null;
+  const [partnerProfile, premiumMap] = hasSupabase()
+    ? await Promise.all([
+        loadPartnerBundleForUser(supabase, req.user.id).catch(() => null),
+        getPremiumUsersMap(supabase)
+      ])
+    : [null, {}];
+  const projectLimit = await getUserMonthlyProjectLimit(hasSupabase() ? supabase : null, req.user, premiumMap);
   res.json({
-    user: req.user,
+    user: { ...req.user, projectLimit },
     partnerProfile,
+    projectLimit,
+    managerContact: getManagerContact(),
     sessionExpiresAt: req.sessionExpiresAt
   });
 });
@@ -1398,8 +1488,11 @@ app.post("/api/auth/switch-role", requireAuth, async (req, res) => {
     if (targetRole === "provider" && partnerType) {
       await ensurePartnerProfileForUser(db, updatedUser, partnerType);
     }
-    const partnerProfile = await loadPartnerBundleForUser(db, updatedUser.id);
-    res.json({ user: serializeUser(updatedUser), partnerProfile });
+    const [partnerProfile, premiumMap] = await Promise.all([
+      loadPartnerBundleForUser(db, updatedUser.id),
+      getPremiumUsersMap(db)
+    ]);
+    res.json({ user: serializeUser(updatedUser, premiumMap), partnerProfile });
   } catch (e) {
     console.error(e);
     res.status(e.status || 500).json({ error: e.status ? e.message : "Rolni almashtirishda xatolik" });
@@ -1454,8 +1547,11 @@ app.put("/api/auth/profile", requireAuth, async (req, res) => {
     if (nextRole === "provider" && partnerType) {
       await ensurePartnerProfileForUser(db, data, partnerType, { displayName: name, phone, city });
     }
-    const partnerProfile = await loadPartnerBundleForUser(db, data.id);
-    res.json({ user: serializeUser(data), partnerProfile });
+    const [partnerProfile, premiumMap] = await Promise.all([
+      loadPartnerBundleForUser(db, data.id),
+      getPremiumUsersMap(db)
+    ]);
+    res.json({ user: serializeUser(data, premiumMap), partnerProfile });
   } catch (e) {
     console.error(e);
     res.status(e.status || 500).json({ error: e.status ? e.message : "Profilni saqlashda xatolik" });
@@ -1493,7 +1589,8 @@ app.get("/api/projects", requireAuth, async (req, res) => {
       createdAt: row.created_at,
       plan: row.plan_data
     }));
-    res.json({ projects });
+    const projectLimit = await getUserMonthlyProjectLimit(db, req.user);
+    res.json({ projects, projectLimit, managerContact: getManagerContact() });
   } catch (e) {
     console.error(e);
     res.status(e.status || 500).json({ error: e.status ? e.message : "Prayektlarni yuklashda xatolik" });
@@ -1503,6 +1600,15 @@ app.get("/api/projects", requireAuth, async (req, res) => {
 app.post("/api/projects", requireAuth, async (req, res) => {
   try {
     const db = requireSupabase();
+    const limitInfo = await getUserMonthlyProjectLimit(db, req.user);
+    if (!limitInfo.isUnlimited && limitInfo.used >= MONTHLY_FREE_PROJECT_LIMIT) {
+      return res.status(403).json({
+        error: `Oylik ${MONTHLY_FREE_PROJECT_LIMIT} ta bepul loyiha limiti tugadi. Yana loyiha yaratish uchun Premium oling.`,
+        monthlyLimitReached: true,
+        projectLimit: limitInfo,
+        managerContact: getManagerContact()
+      });
+    }
     const title = cleanText(req.body.title, "Uy loyihasi");
     const plan = req.body.plan;
     if (!plan || typeof plan !== "object") {
@@ -1520,6 +1626,12 @@ app.post("/api/projects", requireAuth, async (req, res) => {
       .single();
     if (error) throw error;
 
+    const nextUsed = limitInfo.used + 1;
+    const nextProjectLimit = {
+      ...limitInfo,
+      used: nextUsed,
+      remaining: limitInfo.isUnlimited ? null : Math.max(0, MONTHLY_FREE_PROJECT_LIMIT - nextUsed)
+    };
     res.status(201).json({
       project: {
         id: `PR-${data.id}`,
@@ -1528,11 +1640,28 @@ app.post("/api/projects", requireAuth, async (req, res) => {
         city: data.plan_data?.project?.city || req.user.city,
         createdAt: data.created_at,
         plan: data.plan_data
-      }
+      },
+      projectLimit: nextProjectLimit
     });
   } catch (e) {
     console.error(e);
     res.status(e.status || 500).json({ error: e.status ? e.message : "Prayektni saqlashda xatolik" });
+  }
+});
+
+app.post("/api/premium/request", requireAuth, async (req, res) => {
+  try {
+    const db = hasSupabase() ? supabase : null;
+    const limitInfo = await getUserMonthlyProjectLimit(db, req.user);
+    await notifyAdminsPremiumRequest(req.user, limitInfo);
+    res.json({
+      ok: true,
+      message: "Premium so‘rovingiz menejerga yuborildi. Tez orada siz bilan bog‘lanamiz!",
+      managerContact: getManagerContact(),
+      projectLimit: limitInfo
+    });
+  } catch (e) {
+    res.status(500).json({ error: "So‘rov yuborishda xatolik" });
   }
 });
 
@@ -1596,6 +1725,18 @@ app.post("/api/plan", aiLimiter, async (req,res)=>{
         guestTrialCount: currentGuestCount,
         guestTrialLimit: GUEST_TRIAL_LIMIT
       });
+    }
+    let currentUserProjectLimit = null;
+    if (req.user) {
+      currentUserProjectLimit = await getUserMonthlyProjectLimit(hasSupabase() ? supabase : null, req.user);
+      if (!currentUserProjectLimit.isUnlimited && currentUserProjectLimit.used >= MONTHLY_FREE_PROJECT_LIMIT) {
+        return res.status(403).json({
+          error: `Oylik ${MONTHLY_FREE_PROJECT_LIMIT} ta bepul loyiha limiti tugadi. Yana loyiha yaratish uchun Premium oling.`,
+          monthlyLimitReached: true,
+          projectLimit: currentUserProjectLimit,
+          managerContact: getManagerContact()
+        });
+      }
     }
     const project = normalizeProject(req.body);
     const {prompt,area,floors,rooms,budget,city,style,user,wallType,foundationType,roofType,seismicZone}=project;
@@ -1710,7 +1851,9 @@ app.post("/api/plan", aiLimiter, async (req,res)=>{
       aiProvider: aiResult.provider,
       aiModel: aiResult.model,
       guestTrialCount: nextGuestCount,
-      guestTrialLimit: GUEST_TRIAL_LIMIT
+      guestTrialLimit: GUEST_TRIAL_LIMIT,
+      projectLimit: currentUserProjectLimit,
+      managerContact: getManagerContact()
     });
   }catch(e){console.error(e);res.status(e.status || 500).json({error:e.status ? e.message : "Plan yaratishda xatolik"})}
 });
@@ -2210,9 +2353,12 @@ app.put("/api/partner/profile", requireAuth, async (req, res) => {
       selectedServices = svcRows || [];
     }
 
-    const { data: freshUser } = await db.from("users").select("*").eq("id", req.user.id).single();
+    const [{ data: freshUser }, premiumMap] = await Promise.all([
+      db.from("users").select("*").eq("id", req.user.id).single(),
+      getPremiumUsersMap(db)
+    ]);
     res.json({
-      user: serializeUser(freshUser || userRow),
+      user: serializeUser(freshUser || userRow, premiumMap),
       partnerProfile: serializePartnerProfile(saved, freshUser || userRow, selectedServices, true),
       message: "Hamkor profili saqlandi!"
     });
@@ -2954,13 +3100,24 @@ app.delete("/api/admin/listings/:id", requireAdmin, async (req, res) => {
 app.get("/api/admin/users", requireAdmin, async (_req, res) => {
   try {
     const db = requireSupabase();
-    const { data, error } = await db
-      .from("users")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(200);
-    if (error) throw error;
-    res.json({ users: (data || []).map(serializeUser) });
+    const [usersRes, premiumMap, monthProjectsRes] = await Promise.all([
+      db.from("users").select("*").order("created_at", { ascending: false }).limit(200),
+      getPremiumUsersMap(db),
+      db.from("projects").select("user_id").gte("created_at", getCurrentMonthStartIso())
+    ]);
+    if (usersRes.error) throw usersRes.error;
+    const monthCounts = new Map();
+    for (const p of monthProjectsRes.data || []) {
+      const uid = Number(p.user_id);
+      if (uid) monthCounts.set(uid, (monthCounts.get(uid) || 0) + 1);
+    }
+    res.json({
+      users: (usersRes.data || []).map(row => ({
+        ...serializeUser(row, premiumMap),
+        monthlyUsed: monthCounts.get(Number(row.id)) || 0,
+        monthlyLimit: MONTHLY_FREE_PROJECT_LIMIT
+      }))
+    });
   } catch (e) {
     res.status(500).json({ error: "Foydalanuvchilarni yuklashda xatolik" });
   }
@@ -2987,7 +3144,15 @@ app.patch("/api/admin/users/:id", requireAdmin, async (req, res) => {
       .select("*")
       .single();
     if (error) throw error;
-    res.json({ user: serializeUser(data) });
+
+    let premiumMap = await getPremiumUsersMap(db);
+    if (typeof req.body?.isPremium === "boolean") {
+      premiumMap = await setUserPremiumStatus(db, userId, req.body.isPremium, req.user?.id);
+      if (data?.telegram_id) {
+        notifyUserPremiumStatus(data.telegram_id, req.body.isPremium).catch(() => {});
+      }
+    }
+    res.json({ user: serializeUser(data, premiumMap) });
   } catch (e) {
     res.status(500).json({ error: "Foydalanuvchini yangilashda xatolik" });
   }

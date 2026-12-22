@@ -1066,9 +1066,172 @@ function currentUserLabel() {
   if (!currentUser) return "";
   const handle = currentUser.telegramUsername ? `@${currentUser.telegramUsername}` : currentUser.phone || "";
   const roleLabel = currentUser.isAdmin ? "Logova" : (currentUser.role === "provider" ? "E’lon beruvchi" : "Uy quruvchi");
-  return [currentUser.name, handle, currentUser.city, roleLabel]
+  const premLabel = currentUser.isPremium ? "💎 Premium" : "";
+  return [currentUser.name, handle, currentUser.city, roleLabel, premLabel]
     .filter(Boolean)
     .join(" · ");
+}
+
+let managerContactInfo = { telegram: "nazarov_df", phone: "+998338988017" };
+
+function syncUserProjectLimit(limitInfo, managerInfo) {
+  if (managerInfo && (managerInfo.telegram || managerInfo.phone)) {
+    managerContactInfo = {
+      telegram: String(managerInfo.telegram || "nazarov_df").replace(/^@/, ""),
+      phone: String(managerInfo.phone || "+998338988017")
+    };
+  }
+  if (currentUser && limitInfo && typeof limitInfo === "object") {
+    currentUser.projectLimit = limitInfo;
+    currentUser.isPremium = Boolean(limitInfo.isPremium ?? currentUser.isPremium);
+    try {
+      localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+    } catch (_e) {}
+  }
+  updateProjectLimitUI();
+}
+
+function getEffectiveProjectLimit() {
+  if (!currentUser) return null;
+  const info = currentUser.projectLimit || {};
+  const isUnlimited = Boolean(currentUser.isAdmin || currentUser.isPremium || info.isUnlimited);
+  const limit = Number(info.limit || 5);
+  const used = Number.isFinite(Number(info.used)) ? Number(info.used) : 0;
+  const remaining = isUnlimited ? null : Math.max(0, limit - used);
+  return { limit, used, remaining, isPremium: Boolean(currentUser.isPremium || info.isPremium), isUnlimited };
+}
+
+function isMonthlyProjectLimitReached() {
+  const info = getEffectiveProjectLimit();
+  return Boolean(info && !info.isUnlimited && info.used >= info.limit);
+}
+
+function updateProjectLimitUI() {
+  const info = getEffectiveProjectLimit();
+  const homeBadge = byId("homeProjectLimitBadge");
+  const projBadge = byId("projectsLimitBadge");
+  const setBadge = byId("settingsPlanBadge");
+  const setDesc = byId("settingsPlanDesc");
+  const setBtn = byId("settingsPremiumBtn");
+
+  if (!info) {
+    homeBadge?.classList.add("hidden");
+    projBadge?.classList.add("hidden");
+    return;
+  }
+
+  const labelText = info.isUnlimited
+    ? (currentUser?.isAdmin ? "🛡 Logova · Cheksiz" : "💎 Premium · Cheksiz loyiha")
+    : `Oylik limit: ${info.used} / ${info.limit} ta loyiha`;
+  const badgeCls = info.isUnlimited
+    ? "badge premiumPill"
+    : (info.used >= info.limit ? "badge limitWarn" : "badge");
+
+  if (homeBadge) {
+    homeBadge.textContent = labelText;
+    homeBadge.className = badgeCls;
+  }
+  if (projBadge) {
+    projBadge.textContent = labelText;
+    projBadge.className = badgeCls;
+  }
+  if (setBadge) {
+    setBadge.textContent = info.isUnlimited ? "Tarif: 💎 IMORA Premium (Cheksiz)" : `Tarif: Bepul (${info.used} / ${info.limit} loyiha)`;
+    setBadge.className = info.isUnlimited ? "badge premiumPill" : "badge";
+  }
+  if (setDesc) {
+    setDesc.textContent = info.isUnlimited
+      ? `Hisobingizda cheksiz loyiha yaratish imkoniyati yoqilgan (ushbu oyda ${info.used} ta loyiha yaratilgan).`
+      : `Ushbu oyda ${info.used} / ${info.limit} ta bepul loyiha ishlatdingiz. Qolgani: ${info.remaining} ta. Cheksiz loyiha uchun menejer orqali Premium oling.`;
+  }
+  if (setBtn) {
+    setBtn.classList.toggle("hidden", info.isUnlimited);
+  }
+  setText("userMini", currentUserLabel());
+}
+
+function startNewProjectOrLimit() {
+  if (isMonthlyProjectLimitReached()) {
+    openPremiumLimitModal(false);
+    return;
+  }
+  openPage("planner");
+}
+
+function openPremiumLimitModal(showManagerImmediately = false) {
+  const modal = byId("premiumLimitModal");
+  if (!modal) return;
+  const info = getEffectiveProjectLimit();
+  const badge = byId("premiumModalBadge");
+  if (badge && info) {
+    badge.textContent = `Oylik limit · ${info.used} / ${info.limit}`;
+  }
+  const tgLink = byId("premiumMgrTgLink");
+  if (tgLink) {
+    const tg = managerContactInfo.telegram || "nazarov_df";
+    tgLink.href = `https://t.me/${encodeURIComponent(tg)}`;
+    tgLink.textContent = `✈️ Telegram (@${tg})`;
+  }
+  const phLink = byId("premiumMgrPhoneLink");
+  if (phLink) {
+    const ph = managerContactInfo.phone || "+998338988017";
+    phLink.href = `tel:${ph.replace(/\s+/g, "")}`;
+    phLink.textContent = `📞 ${ph}`;
+  }
+  const reqBtn = byId("premiumReqBtn");
+  if (reqBtn) {
+    reqBtn.disabled = false;
+    reqBtn.textContent = "📲 Menejerga so‘rov yuborish";
+  }
+  byId("premiumManagerBox")?.classList.toggle("hidden", !showManagerImmediately);
+  byId("premiumPrimaryActions")?.classList.toggle("hidden", Boolean(showManagerImmediately));
+  modal.classList.remove("hidden");
+}
+
+function revealPremiumManagerContact() {
+  byId("premiumManagerBox")?.classList.remove("hidden");
+  byId("premiumPrimaryActions")?.classList.add("hidden");
+}
+
+function closePremiumLimitModal() {
+  byId("premiumLimitModal")?.classList.add("hidden");
+}
+
+async function sendPremiumRequestToManager() {
+  if (!currentUser) {
+    closePremiumLimitModal();
+    requireRegisteredUser("Menejerga so‘rov yuborish uchun tizimga kiring.", "customer-home");
+    return;
+  }
+  const btn = byId("premiumReqBtn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Yuborilmoqda...";
+  }
+  try {
+    const data = await postJson("/api/premium/request", {});
+    if (data.error) {
+      showToast(data.error, false);
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "📲 Menejerga so‘rov yuborish";
+      }
+      return;
+    }
+    if (data.managerContact || data.projectLimit) {
+      syncUserProjectLimit(data.projectLimit, data.managerContact);
+    }
+    showToast(data.message || "So‘rovingiz menejerga yuborildi!");
+    if (btn) {
+      btn.textContent = "✅ So‘rov menejerga yuborildi";
+    }
+  } catch (_e) {
+    showToast("Tarmoq xatoligi. Qayta urinib ko‘ring.", false);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "📲 Menejerga so‘rov yuborish";
+    }
+  }
 }
 
 function escapeHtml(value) {
@@ -1115,6 +1278,9 @@ async function loadUserWorkspaceData() {
       if (Array.isArray(projData.projects)) {
         savedProjects = dedupeSavedProjects(projData.projects);
         localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(savedProjects));
+      }
+      if (projData.projectLimit || projData.managerContact) {
+        syncUserProjectLimit(projData.projectLimit, projData.managerContact);
       }
     }
     if (favRes.ok) {
@@ -1194,6 +1360,7 @@ async function pingSessionKeepalive(silent = true) {
       if (data.user) {
         currentUser = data.user;
         localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+        syncUserProjectLimit(data.projectLimit || data.user.projectLimit, data.managerContact);
       }
       recordSessionMeta(data.sessionExpiresAt);
       if (!silent) showToast("Seans yana 365 kunga uzaytirildi.");
@@ -1614,6 +1781,7 @@ async function init() {
       if (data.user) {
         currentUser = data.user;
         localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+        syncUserProjectLimit(data.projectLimit || data.user.projectLimit, data.managerContact);
         if (data.partnerProfile) {
           currentPartnerProfile = data.partnerProfile;
           localStorage.setItem("imora_partner_profile", JSON.stringify(currentPartnerProfile));
@@ -1744,7 +1912,10 @@ function openPage(name, options = {}) {
     loadPartnerDashboard();
   }
   if (name === "favorites") renderFavorites();
-  if (name === "settings") fillSettingsForm();
+  if (name === "settings") {
+    fillSettingsForm();
+    updateProjectLimitUI();
+  }
   if (name === "admin") loadAdminAll();
 
   if (typeof window.onPageOpen === "function") {
@@ -1850,6 +2021,10 @@ async function createPlan() {
     );
     return null;
   }
+  if (currentUser && isMonthlyProjectLimitReached()) {
+    openPremiumLimitModal(false);
+    return null;
+  }
 
   setText("aiText", "AI hisob-kitob tayyorlayapti...");
   openPage("result");
@@ -1866,6 +2041,14 @@ async function createPlan() {
 
   setAiLoadingState(false);
   if (data.error) {
+    if (data.projectLimit || data.managerContact) {
+      syncUserProjectLimit(data.projectLimit, data.managerContact);
+    }
+    if (data.monthlyLimitReached) {
+      openPage("customer-home");
+      openPremiumLimitModal(false);
+      return null;
+    }
     if (data.guestTrialUsed) {
       guestTrialCount = data.guestTrialCount ?? guestTrialLimit;
       guestTrialUsed = true;
@@ -1876,6 +2059,9 @@ async function createPlan() {
     }
     setText("aiText", data.error);
     return null;
+  }
+  if (data.projectLimit || data.managerContact) {
+    syncUserProjectLimit(data.projectLimit, data.managerContact);
   }
 
   if (window.__imoraPlan2D) {
@@ -2459,6 +2645,13 @@ async function saveProjectSnapshot(data) {
 
   try {
     const res = await postJson("/api/projects", { title, plan: data });
+    if (res.projectLimit || res.managerContact) {
+      syncUserProjectLimit(res.projectLimit, res.managerContact);
+    }
+    if (res.monthlyLimitReached || res.error) {
+      if (res.monthlyLimitReached) openPremiumLimitModal(false);
+      return { saved: false, monthlyLimitReached: Boolean(res.monthlyLimitReached), error: res.error };
+    }
     if (res.project) item = res.project;
   } catch (_e) {}
 
@@ -2497,10 +2690,11 @@ function projectCard(project, index, compact = false) {
 }
 
 function newProjectCard() {
+  const limited = isMonthlyProjectLimitReached();
   return `
-    <button class="projectCard newProject" onclick="openPage('planner')">
-      <span class="plus">＋</span>
-      <b>Yangi prayekt yaratish</b>
+    <button class="projectCard newProject" onclick="startNewProjectOrLimit()">
+      <span class="plus">${limited ? "💎" : "＋"}</span>
+      <b>${limited ? "Limit tugadi · Premium olish" : "Yangi prayekt yaratish"}</b>
     </button>
   `;
 }
@@ -4744,23 +4938,38 @@ async function updateAdminOrderStatus(dbId, status) {
 function renderAdminUsers() {
   const tbody = byId("adminUsersBody");
   if (!tbody) return;
-  tbody.innerHTML = adminState.users.map(u => `
-    <tr>
-      <td><b>${escapeHtml(u.name)}</b><br><small>${u.telegramUsername ? `@${escapeHtml(u.telegramUsername)}` : `ID: ${u.telegramId}`}</small></td>
-      <td>${escapeHtml(u.phone || "-")}</td>
-      <td>${escapeHtml(u.city)}</td>
-      <td>
-        <select class="miniSelectInline" onchange="updateAdminUser(${u.id}, { role: this.value })">
-          ${["customer", "provider", "admin"].map(r => `<option value="${r}" ${u.role === r ? "selected" : ""}>${r}</option>`).join("")}
-        </select>
-      </td>
-      <td>
-        <button class="ord ${u.isBlocked ? "" : "danger"}" onclick="updateAdminUser(${u.id}, { isBlocked: ${!u.isBlocked} })">
-          ${u.isBlocked ? "Faollashtirish" : "Bloklash"}
-        </button>
-      </td>
-    </tr>
-  `).join("");
+  tbody.innerHTML = adminState.users.map(u => {
+    const used = Number(u.monthlyUsed || 0);
+    const limit = Number(u.monthlyLimit || 5);
+    const isUnlimited = Boolean(u.isAdmin || u.isPremium);
+    return `
+      <tr>
+        <td><b>${escapeHtml(u.name)}</b><br><small>${u.telegramUsername ? `@${escapeHtml(u.telegramUsername)}` : `ID: ${u.telegramId}`}</small></td>
+        <td>${escapeHtml(u.phone || "-")}</td>
+        <td>${escapeHtml(u.city)}</td>
+        <td>
+          <select class="miniSelectInline" onchange="updateAdminUser(${u.id}, { role: this.value })">
+            ${["customer", "provider", "admin"].map(r => `<option value="${r}" ${u.role === r ? "selected" : ""}>${r}</option>`).join("")}
+          </select>
+        </td>
+        <td>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span class="badge ${u.isPremium ? "premiumPill" : ""}">${u.isAdmin ? "Admin (∞)" : (u.isPremium ? "💎 Premium (∞)" : `Bepul · ${used}/${limit}`)}</span>
+            ${u.isAdmin ? "" : `
+              <button class="ord ${u.isPremium ? "" : "primary"}" onclick="updateAdminUser(${u.id}, { isPremium: ${!u.isPremium} })">
+                ${u.isPremium ? "Premiumni olish" : "💎 Premium berish"}
+              </button>
+            `}
+          </div>
+        </td>
+        <td>
+          <button class="ord ${u.isBlocked ? "" : "danger"}" onclick="updateAdminUser(${u.id}, { isBlocked: ${!u.isBlocked} })">
+            ${u.isBlocked ? "Faollashtirish" : "Bloklash"}
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join("");
 }
 
 async function updateAdminUser(userId, patch) {

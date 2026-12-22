@@ -280,6 +280,67 @@ async function run() {
     const badBody = await badMedia.text();
     assert.ok(!badBody.includes("bot") && !badBody.includes("AAH"));
 
+    // Monthly 5-project free limit + Manager Premium request + Logova Admin Premium grant/revoke
+    for (let i = 1; i <= 5; i++) {
+      const pr = await apiJson("/api/projects", {
+        method: "POST",
+        token: otherToken,
+        body: { title: `Limit Test ${i}`, plan: { project: { area: 100 + i, floors: 1, rooms: 3, city: "Samarqand", style: "Modern" }, costs: { totalCost: 300000000 } } }
+      });
+      assert.equal(pr.status, 201, `Project ${i}/5 should succeed`);
+      assert.equal(pr.data.projectLimit.used, i);
+      assert.equal(pr.data.projectLimit.remaining, 5 - i);
+    }
+    const sixthProj = await apiJson("/api/projects", {
+      method: "POST",
+      token: otherToken,
+      body: { title: "Limit Test 6", plan: { project: { area: 150, floors: 1, rooms: 4, city: "Samarqand", style: "Modern" }, costs: { totalCost: 350000000 } } }
+    });
+    assert.equal(sixthProj.status, 403, "6th project in same month must be blocked");
+    assert.equal(sixthProj.data.monthlyLimitReached, true);
+
+    const sixthPlan = await apiJson("/api/plan", {
+      method: "POST",
+      token: otherToken,
+      body: { area: 120, floors: 1, rooms: 4, city: "Samarqand", style: "Modern", wallType: "brick", foundationType: "strip", roofType: "metal", seismicZone: 8 }
+    });
+    assert.equal(sixthPlan.status, 403, "6th AI plan in same month must be blocked");
+    assert.equal(sixthPlan.data.monthlyLimitReached, true);
+
+    const premReq = await apiJson("/api/premium/request", { method: "POST", token: otherToken, body: {} });
+    assert.equal(premReq.status, 200);
+    assert.ok(premReq.data.managerContact?.telegram);
+
+    const grantPrem = await apiJson(`/api/admin/users/${otherUser.id}`, {
+      method: "PATCH",
+      token: adminToken,
+      body: { isPremium: true }
+    });
+    assert.equal(grantPrem.status, 200);
+    assert.equal(grantPrem.data.user.isPremium, true);
+
+    const admUsersAfter = await apiJson("/api/admin/users", { token: adminToken });
+    assert.equal(admUsersAfter.status, 200);
+    const matchedOther = (admUsersAfter.data.users || []).find(u => u.id === otherUser.id);
+    assert.equal(matchedOther?.isPremium, true);
+    assert.equal(matchedOther?.monthlyUsed, 5);
+
+    const sixthWithPrem = await apiJson("/api/projects", {
+      method: "POST",
+      token: otherToken,
+      body: { title: "Premium Unlimited 6", plan: { project: { area: 150, floors: 1, rooms: 4, city: "Samarqand", style: "Modern" }, costs: { totalCost: 350000000 } } }
+    });
+    assert.equal(sixthWithPrem.status, 201, "Premium user must bypass 5/month limit");
+    assert.equal(sixthWithPrem.data.projectLimit.isUnlimited, true);
+
+    const revokePrem = await apiJson(`/api/admin/users/${otherUser.id}`, {
+      method: "PATCH",
+      token: adminToken,
+      body: { isPremium: false }
+    });
+    assert.equal(revokePrem.status, 200);
+    assert.equal(revokePrem.data.user.isPremium, false);
+
     console.log("ALL_PARTNERS_MARKETPLACE_E2E_CHECKS_PASSED");
   } finally {
     // Cleanup temporary test rows so production Supabase DB stays clean
@@ -291,6 +352,7 @@ async function run() {
         await db.from("listings").delete().in("id", createdListingIds);
       }
       if (createdUserIds.length) {
+        await db.from("projects").delete().in("user_id", createdUserIds);
         await db.from("telegram_notifications").delete().in("user_id", createdUserIds);
         const { data: pIds } = await db.from("partner_profiles").select("id").in("user_id", createdUserIds);
         const ids = (pIds || []).map(x => x.id);

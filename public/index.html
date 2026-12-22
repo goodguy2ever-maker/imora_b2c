@@ -755,7 +755,7 @@
         <span>◎ 3D / AR model</span>
         <span>◎ Bosqichma-bosqich yo‘riqnoma</span>
       </div>
-      <button class="dashBtn orangeBtn" onclick="openPage('planner')">Prayektga o‘tish</button>
+      <button class="dashBtn orangeBtn" onclick="startNewProjectOrLimit()">Prayektga o‘tish</button>
       <div class="dashArt">🏠</div>
     </div>
 
@@ -774,7 +774,10 @@
   </section>
 
   <div class="projects-head">
-    <h2>Mening proyektlarim</h2>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <h2>Mening proyektlarim</h2>
+      <span id="homeProjectLimitBadge" class="badge hidden"></span>
+    </div>
     <button onclick="openPage('projects')">Hammasini ko‘rish ›</button>
   </div>
   <section class="projects" id="homeProjects"></section>
@@ -782,7 +785,14 @@
 
 <section id="page-projects" class="page">
   <button type="button" class="back" onclick="goBackWorkspace()">← Ortga</button>
-  <div class="pageHead"><span class="badge">Proyektlar</span><h2>Saqlangan uy proyektlari</h2><p>Oldin hisoblangan smeta xarajatlari va AI xulosani shu yerdan ochasiz.</p></div>
+  <div class="pageHead">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <span class="badge">Proyektlar</span>
+      <span id="projectsLimitBadge" class="badge hidden"></span>
+    </div>
+    <h2>Saqlangan uy proyektlari</h2>
+    <p>Oldin hisoblangan smeta xarajatlari va AI xulosani shu yerdan ochasiz.</p>
+  </div>
   <div class="projectsPageGrid" id="savedProjects"></div>
 </section>
 
@@ -956,6 +966,34 @@
   </div>
 </div>
 
+<div id="premiumLimitModal" class="nearbyMapBackdrop hidden" onclick="if(event.target===this) closePremiumLimitModal()">
+  <div class="premiumModalCard glass">
+    <button type="button" class="sideCloseBtn" style="display:inline-flex;position:absolute;top:14px;right:14px" onclick="closePremiumLimitModal()" aria-label="Yopish">✕</button>
+    <span id="premiumModalBadge" class="badge">Oylik limit · 5 / 5</span>
+    <h2 style="margin:10px 0 6px">Oylik bepul loyiha limiti tugadi</h2>
+    <p style="margin:0 0 14px;color:var(--muted)">
+      Oddiy foydalanuvchilar oyiga <b>5 ta</b> yangi loyiha yaratishi mumkin. Yana loyiha yaratish uchun <b>IMORA Premium</b> oling — to‘lov qismisiz, menejer orqali tez faollashtiriladi.
+    </p>
+    <div class="premiumPerksList">
+      <div>✓ Oylik cheksiz uy loyihasi va AI smeta hisoblash</div>
+      <div>✓ Barcha 2D chizma va Bill of Quantities hisobotlari</div>
+      <div>✓ Menejer tomonidan tezkor Premium statusi berilishi</div>
+    </div>
+    <div id="premiumManagerBox" class="premiumManagerBox hidden">
+      <p style="margin:0 0 10px"><b>Menejer bilan bog‘lanish:</b> so‘rov yuboring yoki Telegram / telefon orqali bog‘laning — hisobingizga Premium statusi darhol beriladi.</p>
+      <div class="premiumContactActions">
+        <button id="premiumReqBtn" type="button" class="btn small" onclick="sendPremiumRequestToManager()">📲 Menejerga so‘rov yuborish</button>
+        <a id="premiumMgrTgLink" href="https://t.me/nazarov_df" target="_blank" rel="noopener" class="btn ghost small">✈️ Telegram orqali yozish</a>
+        <a id="premiumMgrPhoneLink" href="tel:+998338988017" class="btn ghost small">📞 Menejer telefoni</a>
+      </div>
+    </div>
+    <div id="premiumPrimaryActions" class="premiumContactActions" style="margin-top:16px">
+      <button type="button" class="btn" onclick="revealPremiumManagerContact()">💎 Premium olish</button>
+      <button type="button" class="btn ghost" onclick="closePremiumLimitModal()">Bekor qilish</button>
+    </div>
+  </div>
+</div>
+
 <section id="page-tenders" class="page">
   <button type="button" class="back" onclick="goBackWorkspace()">← Ortga</button>
   <div class="pageHead">
@@ -1043,6 +1081,16 @@
     <label>Telefon raqam</label><input id="setPhone" placeholder="+998 90 123 45 67">
     <label>Shahar</label><select id="setCity"><option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Namangan</option><option>Qo‘qon</option><option>Nukus</option><option>Urganch</option><option>Qarshi</option><option>Navoiy</option></select>
     <button onclick="saveSettings()" class="btn full">Saqlash</button>
+  </div>
+  <div class="glass mt sessionInfoBox" style="margin-bottom:14px">
+    <div class="canvasHead">
+      <div>
+        <span id="settingsPlanBadge" class="badge">Tarif: Bepul (oyiga 5 ta loyiha)</span>
+        <h3 style="margin:6px 0 0">Loyiha yaratish limiti</h3>
+      </div>
+      <button id="settingsPremiumBtn" type="button" class="btn small" onclick="openPremiumLimitModal(true)">💎 Premium olish</button>
+    </div>
+    <p id="settingsPlanDesc" style="margin:0;color:var(--muted)">Ushbu oyda 0 / 5 ta loyiha yaratildi. Cheksiz loyiha uchun menejer bilan bog‘laning.</p>
   </div>
   <div class="glass mt sessionInfoBox">
     <div class="canvasHead">
@@ -1704,7 +1752,7 @@
   <div id="atab-users" class="aTabPanel hidden">
     <div class="tableBox">
       <table>
-        <thead><tr><th>Ism / Telegram</th><th>Telefon</th><th>Shahar</th><th>Rol</th><th>Holat</th></tr></thead>
+        <thead><tr><th>Ism / Telegram</th><th>Telefon</th><th>Shahar</th><th>Rol</th><th>Tarif / Oylik</th><th>Holat</th></tr></thead>
         <tbody id="adminUsersBody"></tbody>
       </table>
     </div>
