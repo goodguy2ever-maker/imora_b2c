@@ -1207,8 +1207,14 @@ textarea { min-height: 135px; resize: vertical; }
 
 .sideCloseBtn {
   display: none;
-  width: 32px;
-  height: 32px;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-left: auto;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  line-height: 1;
   border-radius: 10px;
   border: 1px solid var(--line);
   background: var(--bg);
@@ -3620,6 +3626,53 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+}
+
+.res2dFloorBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.res2dFloorPills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.res2dFloorBtn {
+  border: 1px solid var(--line);
+  background: #F8FAFC;
+  color: var(--navy);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.res2dFloorBtn.active {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #FFFFFF;
+}
+
+.stampedSideScroll {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-bottom: 6px;
+  max-width: 100%;
+}
+
+.stampedSheetSlide {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
 }
 
 .resVisualCard {
@@ -4718,7 +4771,217 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
   display: none;
 }
 
+.marketPageHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.marketPageHeader h2 {
+  margin: 6px 0 0;
+}
+
+.nearbyMapBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(11, 17, 32, 0.56);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.nearbyMapShell {
+  width: min(1240px, 100%);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 22px;
+  background: #FFFFFF;
+}
+
+.nearbyTopBar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.nearbyTopControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.nearbyTopControls select {
+  width: auto;
+  margin: 0;
+}
+
+.nearbyFilterStrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.nearbyBookingGrid {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: 14px;
+  min-height: 520px;
+}
+
+.nearbyListPane {
+  max-height: 560px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+}
+
+.nearbyListItem {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  background: #F8FAFC;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+}
+
+.nearbyListItem:hover,
+.nearbyListItem.active {
+  border-color: var(--orange);
+  background: #FFFFFF;
+  box-shadow: 0 8px 20px rgba(17, 24, 43, 0.08);
+}
+
+.nearbyListItem h4 {
+  margin: 6px 0 3px;
+  font-size: 14.5px;
+  color: var(--navy);
+}
+
+.nearbyListBiz {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.nearbyListHead,
+.nearbyListFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nearbyCanvasPane {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  min-height: 520px;
+}
+
+.nearby2gisCanvas {
+  width: 100%;
+  height: 560px;
+  background: #e9eff7;
+}
+
+.imoraVecChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.imoraVecChip.kind-material {
+  background: rgba(17, 24, 43, 0.09);
+  color: var(--navy);
+}
+
+.imoraVecChip.kind-master {
+  background: rgba(212, 128, 36, 0.14);
+  color: #9A4E0B;
+}
+
+.imoraVecChip.kind-rental {
+  background: rgba(30, 95, 116, 0.14);
+  color: #154E61;
+}
+
+.imoraVecPin {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50% 50% 50% 0;
+  transform: translate(-50%, -100%) rotate(-45deg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 6px 16px rgba(17, 24, 43, 0.34);
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.14s ease;
+}
+
+.imoraVecPin svg {
+  transform: rotate(45deg);
+}
+
+.imoraVecPin.pin-material { background: #11182B; }
+.imoraVecPin.pin-master { background: #D48024; }
+.imoraVecPin.pin-rental { background: #1E5F74; }
+
+.imoraVecPin:hover,
+.imoraVecPin.active {
+  transform: translate(-50%, -106%) rotate(-45deg) scale(1.16);
+  z-index: 10;
+  box-shadow: 0 0 0 4px rgba(212, 128, 36, 0.28), 0 8px 20px rgba(17, 24, 43, 0.42);
+}
+
+.imoraUserVecPin {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #0F766E;
+  color: #ffffff;
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 6px rgba(15, 118, 110, 0.24);
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+}
+
 @media (max-width: 980px) {
+  .nearbyBookingGrid {
+    grid-template-columns: 1fr;
+  }
+  .nearbyCanvasPane,
+  .nearby2gisCanvas {
+    min-height: 320px;
+    height: 320px;
+    order: -1;
+  }
+  .nearbyListPane {
+    max-height: 220px;
+  }
   .mpSplitContainer[data-view="split"] {
     grid-template-columns: 1fr;
   }

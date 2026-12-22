@@ -336,7 +336,7 @@ const ROLE_PAGES = {
     "projects",
     "tenders",
     "marketplace-all",
-    "ready-projects",
+    // "ready-projects",
     // "messages",
     // "favorites",
     "settings",
@@ -353,7 +353,7 @@ const ROLE_PAGES = {
     "projects",
     "tenders",
     "marketplace-all",
-    "ready-projects",
+    // "ready-projects",
     // "messages",
     // "favorites",
     "settings",
@@ -502,8 +502,8 @@ function openLoginCard(reason = "", track = "login") {
 
   const bannerMsg = reason || (isProvider
     ? (preferredPartnerType === "business"
-      ? "🏪 Biznes hamkor sifatida kirish (Material sotish va/yoki Texnika ijarasi). Telegram botda yoki telefon orqali kiring."
-      : "👷 Usta / Brigada sifatida kirish. Telegram botda bosqichma-bosqich ro‘yxatdan o‘tish eng oson yo‘l.")
+      ? "Biznes hamkor sifatida kirish (Material sotish va/yoki Texnika ijarasi). Telegram botda yoki telefon orqali kiring."
+      : "Usta / Brigada sifatida kirish. Telegram botda bosqichma-bosqich ro‘yxatdan o‘tish eng oson yo‘l.")
     : "");
   if (banner) {
     if (bannerMsg) {
@@ -1253,42 +1253,11 @@ document.addEventListener("visibilitychange", () => {
 
 function updateSwitchRoleButton() {
   const btn = byId("switchRoleBtn");
-  if (!btn || !currentUser || currentUser.isAdmin) {
-    btn?.classList.add("hidden");
-    return;
-  }
-  btn.classList.remove("hidden");
-  btn.textContent = currentUser.role === "provider" ? "🏠 Mijoz paneli" : "🤝 Hamkor kabineti";
+  btn?.classList.add("hidden");
 }
 
 async function toggleWorkspaceRole() {
-  if (!currentUser || currentUser.isAdmin) return;
-  const targetRole = currentUser.role === "provider" ? "customer" : "provider";
-  const partnerType = targetRole === "provider"
-    ? (currentPartnerProfile?.partnerType || preferredPartnerType || "master")
-    : "";
-  try {
-    const data = await requestJson("/api/auth/switch-role", {
-      method: "POST",
-      body: JSON.stringify({ role: targetRole, partnerType })
-    });
-    if (data.error) {
-      showToast(data.error, false);
-      return;
-    }
-    if (data.user) {
-      currentUser = data.user;
-      localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
-    }
-    if (data.partnerProfile) {
-      currentPartnerProfile = data.partnerProfile;
-      localStorage.setItem("imora_partner_profile", JSON.stringify(currentPartnerProfile));
-    }
-    await enterApp();
-    showToast(targetRole === "provider" ? "Hamkor kabineti ochildi." : "Mijoz paneliga o‘tildi.");
-  } catch (_e) {
-    showToast("Rejimni almashtirishda xatolik.", false);
-  }
+  showToast("Ro‘yxatdan o‘tishdagi profilingiz o‘zgarmaydi.", false);
 }
 
 async function loadMarketplaceCatalog() {
@@ -1799,7 +1768,7 @@ function canOpenPage(name) {
       "market",
       "equipment",
       "marketplace-all",
-      "ready-projects",
+      // "ready-projects",
       // "messages",
       // "favorites",
       "projects"
@@ -1936,7 +1905,166 @@ async function createPlan() {
   return data;
 }
 
-function buildStampedBlueprintSvg(rawSvg, planData) {
+let activeBlueprintFloorIndex = 0;
+
+function generateUpperFloorSchematicSvg(floorData, floorNumber, totalFloors, project) {
+  const flArea = Math.max(36, Math.round(Number(floorData?.floorAreaM2 || project?.area || 80)));
+  const ratio = 1.25;
+  const widthM = +(Math.sqrt(flArea * ratio)).toFixed(2);
+  const depthM = +(flArea / widthM).toFixed(2);
+  const padX = 150;
+  const padY = 100;
+  const drawW = 700;
+  const drawH = Math.max(340, Math.min(500, Math.round(drawW * (depthM / widthM))));
+  const rooms = Array.isArray(floorData?.rooms) && floorData.rooms.length ? floorData.rooms : null;
+  const walls = Array.isArray(floorData?.walls) && floorData.walls.length ? floorData.walls : null;
+  const openings = Array.isArray(floorData?.openings) ? floorData.openings : [];
+  const stairs = Array.isArray(floorData?.stairs) ? floorData.stairs : [];
+
+  let bodySvg = "";
+  if (rooms && walls) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    walls.forEach(w => {
+      minX = Math.min(minX, Number(w.x1 || 0), Number(w.x2 || 0));
+      maxX = Math.max(maxX, Number(w.x1 || 0), Number(w.x2 || 0));
+      minY = Math.min(minY, Number(w.y1 || 0), Number(w.y2 || 0));
+      maxY = Math.max(maxY, Number(w.y1 || 0), Number(w.y2 || 0));
+    });
+    const spanX = Math.max(2, maxX - minX);
+    const spanY = Math.max(2, maxY - minY);
+    const scale = Math.min(drawW / spanX, drawH / spanY);
+    const ox = padX + (drawW - spanX * scale) / 2;
+    const oy = padY + (drawH - spanY * scale) / 2;
+    const sx = x => +(ox + (Number(x || 0) - minX) * scale).toFixed(1);
+    const sy = y => +(oy + (Number(y || 0) - minY) * scale).toFixed(1);
+
+    const roomsMarkup = rooms.map(r => {
+      const fill = r.zoneTone === "wet" ? "#dbeafe" : (r.zoneTone === "outdoor" ? "#f1f5f9" : "#eef6ff");
+      if (Array.isArray(r.polygon) && r.polygon.length >= 3) {
+        const pts = r.polygon.map(p => `${sx(p.x)},${sy(p.y)}`).join(" ");
+        const cx = r.polygon.reduce((s, p) => s + Number(p.x || 0), 0) / r.polygon.length;
+        const cy = r.polygon.reduce((s, p) => s + Number(p.y || 0), 0) / r.polygon.length;
+        const areaVal = Math.abs(r.polygon.reduce((acc, p, idx) => {
+          const n = r.polygon[(idx + 1) % r.polygon.length];
+          return acc + (Number(p.x) * Number(n.y) - Number(n.x) * Number(p.y));
+        }, 0) / 2).toFixed(1);
+        return `<polygon points="${pts}" fill="${fill}" stroke="none"/><text x="${sx(cx)}" y="${sy(cy) - 4}" text-anchor="middle" font-size="13" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${escapeHtml(r.label || r.name || "Xona")}</text><text x="${sx(cx)}" y="${sy(cy) + 14}" text-anchor="middle" font-size="12" font-weight="700" font-family="Arial,sans-serif" fill="#475569">${areaVal} m²</text>`;
+      }
+      return "";
+    }).join("");
+
+    const stairsMarkup = stairs.map(st => {
+      const x = sx(st.x || minX + spanX * 0.42);
+      const y = sy(st.y || minY + 0.4);
+      const w = Math.max(46, Number(st.widthM || 1.2) * scale);
+      const h = Math.max(85, Number(st.lengthM || 2.8) * scale);
+      const treads = Array.from({ length: 8 }, (_, k) => {
+        const ty = y + (h / 8) * (k + 1);
+        return `<line x1="${x}" y1="${ty}" x2="${x + w}" y2="${ty}" stroke="#334155" stroke-width="1"/>`;
+      }).join("");
+      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#ffffff" stroke="#11182B" stroke-width="1.6"/>${treads}<line x1="${x + w / 2}" y1="${y + h - 8}" x2="${x + w / 2}" y2="${y + 8}" stroke="#11182B" stroke-width="1.4"/>`;
+    }).join("");
+
+    const wallsMarkup = walls.map(w => {
+      const sw = w.kind === "exterior" ? 11 : 6;
+      return `<line x1="${sx(w.x1)}" y1="${sy(w.y1)}" x2="${sx(w.x2)}" y2="${sy(w.y2)}" stroke="#11182B" stroke-width="${sw}" stroke-linecap="square"/>`;
+    }).join("");
+
+    const opMarkup = openings.map(op => {
+      const x = sx(op.cx);
+      const y = sy(op.cy);
+      if (op.kind === "window") {
+        return `<rect x="${x - 16}" y="${y - 5}" width="32" height="10" fill="#ffffff" stroke="#11182B" stroke-width="1.6"/><line x1="${x - 16}" y1="${y}" x2="${x + 16}" y2="${y}" stroke="#64748b" stroke-width="1.2"/>`;
+      }
+      return `<circle cx="${x}" cy="${y}" r="8" fill="#ffffff" stroke="#D48024" stroke-width="1.5"/>`;
+    }).join("");
+
+    const wM = spanX.toFixed(2).replace(".", ",");
+    const hM = spanY.toFixed(2).replace(".", ",");
+    const rightX = ox + spanX * scale;
+    const botY = oy + spanY * scale;
+    bodySvg = `
+      ${roomsMarkup}
+      ${stairsMarkup}
+      ${wallsMarkup}
+      ${opMarkup}
+      <line x1="${ox - 34}" y1="${oy}" x2="${ox - 34}" y2="${botY}" stroke="#11182B" stroke-width="1.8"/>
+      <circle cx="${ox - 34}" cy="${oy}" r="4" fill="#11182B"/><circle cx="${ox - 34}" cy="${botY}" r="4" fill="#11182B"/>
+      <text x="${ox - 48}" y="${(oy + botY) / 2}" text-anchor="middle" transform="rotate(-90 ${ox - 48} ${(oy + botY) / 2})" font-size="18" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">${hM} m</text>
+      <line x1="${ox}" y1="${botY + 34}" x2="${rightX}" y2="${botY + 34}" stroke="#11182B" stroke-width="1.8"/>
+      <circle cx="${ox}" cy="${botY + 34}" r="4" fill="#11182B"/><circle cx="${rightX}" cy="${botY + 34}" r="4" fill="#11182B"/>
+      <text x="${(ox + rightX) / 2}" y="${botY + 58}" text-anchor="middle" font-size="18" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">${wM} m</text>
+    `;
+  } else {
+    const x0 = 160, y0 = 100, w = 680, h = 440;
+    const bedrooms = floorNumber === totalFloors && totalFloors >= 3
+      ? [
+          { lbl: "Yotoqxona 1", x: x0, y: y0, w: 290, h: 220, a: (flArea * 0.30).toFixed(1) },
+          { lbl: "Zina / Xoll", x: x0 + 290, y: y0, w: 120, h: 440, a: (flArea * 0.14).toFixed(1) },
+          { lbl: "Master yotoqxona", x: x0 + 410, y: y0, w: 270, h: 250, a: (flArea * 0.34).toFixed(1) },
+          { lbl: "Sanuzel", x: x0, y: y0 + 220, w: 290, h: 220, a: (flArea * 0.10).toFixed(1), wet: true },
+          { lbl: "Garderob / Balkon", x: x0 + 410, y: y0 + 250, w: 270, h: 190, a: (flArea * 0.12).toFixed(1) }
+        ]
+      : [
+          { lbl: "Yotoqxona A", x: x0, y: y0, w: 280, h: 220, a: (flArea * 0.28).toFixed(1) },
+          { lbl: "Zina / Koridor", x: x0 + 280, y: y0, w: 120, h: 440, a: (flArea * 0.16).toFixed(1) },
+          { lbl: "Yotoqxona B", x: x0 + 400, y: y0, w: 280, h: 230, a: (flArea * 0.28).toFixed(1) },
+          { lbl: "Sanuzel", x: x0, y: y0 + 220, w: 280, h: 220, a: (flArea * 0.11).toFixed(1), wet: true },
+          { lbl: "Kabinet / Bolalar xonasi", x: x0 + 400, y: y0 + 230, w: 280, h: 210, a: (flArea * 0.17).toFixed(1) }
+        ];
+    bodySvg = bedrooms.map(r => `
+      <rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="${r.wet ? "#dbeafe" : "#eef6ff"}" stroke="#11182B" stroke-width="5"/>
+      <text x="${r.x + r.w / 2}" y="${r.y + r.h / 2 - 6}" text-anchor="middle" font-size="14" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${r.lbl}</text>
+      <text x="${r.x + r.w / 2}" y="${r.y + r.h / 2 + 14}" text-anchor="middle" font-size="13" font-weight="700" font-family="Arial,sans-serif" fill="#475569">${r.a} m²</text>
+    `).join("") + `
+      <rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="none" stroke="#11182B" stroke-width="11"/>
+      <text x="${x0 + w / 2}" y="${y0 + h + 52}" text-anchor="middle" font-size="18" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">${widthM.toFixed(2).replace(".", ",")} m</text>
+      <text x="${x0 - 46}" y="${y0 + h / 2}" text-anchor="middle" transform="rotate(-90 ${x0 - 46} ${y0 + h / 2})" font-size="18" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">${depthM.toFixed(2).replace(".", ",")} m</text>
+    `;
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 700">
+    <rect x="0" y="0" width="1000" height="700" fill="#FFFFFF"/>
+    <text x="500" y="42" text-anchor="middle" font-size="20" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">${floorNumber}-QAVAT ARXITEKTURA REJASI (${flArea} m²)</text>
+    ${bodySvg}
+  </svg>`;
+}
+
+function buildBlueprintSheetsForPlan(planData) {
+  const project = planData?.project || {};
+  const floors = Math.max(1, Number(project.floors || 1));
+  const rawSvg = planData?.plan2dSvg || window.__imoraPlan2DSvg || "";
+  const plan2dFloors = Array.isArray(planData?.plan2d?.floors)
+    ? planData.plan2d.floors
+    : (Array.isArray(window.__imoraPlan2D?.floors) ? window.__imoraPlan2D.floors : []);
+
+  const sheets = [];
+  for (let i = 0; i < floors; i++) {
+    const floorObj = plan2dFloors[i] || plan2dFloors[0] || null;
+    const baseSvg = (i === 0 && rawSvg)
+      ? rawSvg
+      : generateUpperFloorSchematicSvg(floorObj, i + 1, floors, project);
+    const stamped = buildStampedBlueprintSvg(baseSvg, planData, i + 1, floors);
+    if (stamped) {
+      sheets.push({ floorNum: i + 1, label: `${i + 1}-qavat`, svg: stamped });
+    }
+  }
+  return sheets;
+}
+
+function scrollToBlueprintFloor(idx) {
+  activeBlueprintFloorIndex = Math.max(0, Number(idx || 0));
+  document.querySelectorAll(".res2dFloorBtn").forEach(b => {
+    b.classList.toggle("active", Number(b.dataset.floor) === activeBlueprintFloorIndex);
+  });
+  const track = byId("res2dSideScroll");
+  const slide = track?.querySelector(`[data-floor-idx="${activeBlueprintFloorIndex}"]`);
+  if (slide && track) {
+    track.scrollTo({ left: slide.offsetLeft, behavior: "smooth" });
+  }
+}
+
+function buildStampedBlueprintSvg(rawSvg, planData, sheetNum = 1, totalSheets = 1) {
   const clean = sanitizeSvgMarkup(rawSvg);
   if (!clean) return "";
 
@@ -2021,7 +2149,7 @@ function buildStampedBlueprintSvg(rawSvg, planData) {
     <text x="10" y="165" font-size="11" font-family="Arial,sans-serif" fill="#334155">Sana</text>
     <text x="100" y="165" font-size="11" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${todayStr}</text>
 
-    <text x="407" y="30" text-anchor="middle" font-size="15" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">${floors} qavatli ${style} turar-joy loyihasi</text>
+    <text x="407" y="30" text-anchor="middle" font-size="15" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">${floors} qavatli ${style} turar-joy · ${sheetNum}-qavat rejasi</text>
     <text x="407" y="70" text-anchor="middle" font-size="13" font-weight="700" font-family="Arial,sans-serif" fill="#334155">${city} sh. · H = ${floorHeight} m</text>
     <text x="327" y="108" text-anchor="middle" font-size="12" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">Umumiy maydon: ${totalArea} m²</text>
     <text x="327" y="126" text-anchor="middle" font-size="12" font-family="Arial,sans-serif" fill="#334155">Devor: ${wallLabel}</text>
@@ -2030,7 +2158,7 @@ function buildStampedBlueprintSvg(rawSvg, planData) {
     <text x="471" y="102" text-anchor="middle" font-size="10" font-family="Arial,sans-serif" fill="#64748B">Masshtab</text>
     <text x="471" y="124" text-anchor="middle" font-size="13" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">1:100</text>
     <text x="524" y="102" text-anchor="middle" font-size="10" font-family="Arial,sans-serif" fill="#64748B">Varaq</text>
-    <text x="524" y="124" text-anchor="middle" font-size="13" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">1</text>
+    <text x="524" y="124" text-anchor="middle" font-size="13" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">${sheetNum}/${Math.max(1, totalSheets)}</text>
     <text x="577" y="102" text-anchor="middle" font-size="10" font-family="Arial,sans-serif" fill="#64748B">Bosqich</text>
     <text x="577" y="124" text-anchor="middle" font-size="13" font-weight="800" font-family="Arial,sans-serif" fill="#D48024">EP</text>
     <text x="524" y="161" text-anchor="middle" font-size="13" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">imoraspace.uz</text>
@@ -2040,12 +2168,13 @@ function buildStampedBlueprintSvg(rawSvg, planData) {
 
 function downloadStampedBlueprint(format = "png") {
   if (!requireRegisteredUser("Burchak shtampli 2D arxitektura chizmasini yuklab olish uchun ro‘yxatdan o‘ting.", "result")) return;
-  const rawSvg = currentPlan?.plan2dSvg || window.__imoraPlan2DSvg;
-  if (!rawSvg) {
+  const sheets = buildBlueprintSheetsForPlan(currentPlan);
+  const chosen = sheets[activeBlueprintFloorIndex] || sheets[0];
+  if (!chosen?.svg) {
     showToast("Avval 2D reja yarating.", false);
     return;
   }
-  const stamped = buildStampedBlueprintSvg(rawSvg, currentPlan);
+  const stamped = chosen.svg;
   const totalArea = Math.round(currentPlan?.boq?.geometrySummary?.totalFloorAreaM2 || (Number(currentPlan?.project?.area || 0) * Number(currentPlan?.project?.floors || 1)) || 160);
 
   if (format === "pdf") {
@@ -2164,7 +2293,7 @@ function getPlanValidation(data) {
     ],
     basisOfEstimate: {
       scopeBasis: has2D ? "2D Studio vektor rejasi (devor, deraza/eshik, nam va quruq zonalar)" : "Umumiy maydon va qavatlar normativi",
-      pricingBasis: data?.marketPricing?.summaryLabel || "SHNK va Logova bozor bazaviy narxlari",
+      pricingBasis: data?.marketPricing?.summaryLabel || "SHNK bozor bazaviy narxlari",
       assumptions: [`Devor: ${wallMap[project.wallType] || "Pishiq g‘isht"}`, `Seysmika: ${project.seismicZone || 8} ball`, `Shahar: ${city}`],
       allowances: "Beton +3%, Devor/Sement +5%, Tom +6–14%, Armatura +10%, Kabel/Truba +12%",
       exclusions: "Yer uchastkasi qiymati, tashqi kommunal tarmoqlarga ulanish (TU), mebel va landshaft ishlari kiritilmagan."
@@ -2576,8 +2705,12 @@ function renderProjectOutput(data) {
   const scaleRatio = displayCost / baseTotal;
   const totalStageSum = Math.max(1, stageCosts.reduce((s, st) => s + Number(st.cost || 0), 0));
   const rawSvg = data.plan2dSvg || window.__imoraPlan2DSvg || "";
-  const stampedSvg = rawSvg ? buildStampedBlueprintSvg(rawSvg, data) : "";
-  const floors = Number(project.floors || 1);
+  const floors = Math.max(1, Number(project.floors || 1));
+  const blueprintSheets = buildBlueprintSheetsForPlan({ ...data, plan2dSvg: rawSvg });
+  activeBlueprintFloorIndex = 0;
+  const floorViewButtonsHtml = Array.from({ length: Math.min(5, floors) }, (_, idx) =>
+    `<button type="button" class="res3dBtn" data-view="floor${idx + 1}" onclick="set3DFloorView('floor${idx + 1}')">${idx + 1}-qavat</button>`
+  ).join("");
   window.__imoraExpectedFloors = floors;
   if (data.plan2d && Array.isArray(data.plan2d.floors) && data.plan2d.floors.length) {
     window.__imoraPlan2D = data.plan2d;
@@ -2599,18 +2732,18 @@ function renderProjectOutput(data) {
       <div class="resExecLeft">
         <h2 class="resExecTitle">${floors} qavatli ${escapeHtml(project.style || "Modern")} uy · ${totalArea} m² · ${escapeHtml(project.city || guestCity || "Toshkent")}</h2>
         <div class="resExecPills">
-          <span class="resKpiPill gold">💰 Umumiy smeta: <b>${compactMillion(displayCost)} so‘m</b></span>
-          <span class="resKpiPill">⏱ Muddat: <b>${prediction.months || 6} oy</b></span>
-          <span class="resKpiPill">👷 Brigada: <b>${prediction.workers || 5} usta</b></span>
-          <span class="resKpiPill ${val.estimateClass === "Class 3" ? "ok" : "warn"}" title="${escapeHtml(val.classDesc || "")}">🎯 <b>${escapeHtml(val.estimateClass)}</b> (${escapeHtml(val.accuracyRange)})</span>
-          <span class="resKpiPill ${val.benchmark.status === "passed" ? "ok" : "warn"}" title="${escapeHtml(val.benchmark.note || "")}">${val.benchmark.status === "passed" ? "✅" : "⚠️"} <b>${escapeHtml(val.benchmark.badgeText)}</b></span>
-          <span class="resKpiPill" title="Smeta narx manbasi">📊 ${escapeHtml(data.marketPricing?.summaryLabel || "SHNK va Logova bozor bazaviy narxlari")}</span>
+          <span class="resKpiPill gold">Umumiy smeta: <b>${compactMillion(displayCost)} so‘m</b></span>
+          <span class="resKpiPill">Muddat: <b>${prediction.months || 6} oy</b></span>
+          <span class="resKpiPill">Brigada: <b>${prediction.workers || 5} usta</b></span>
+          <span class="resKpiPill ${val.estimateClass === "Class 3" ? "ok" : "warn"}" title="${escapeHtml(val.classDesc || "")}"><b>${escapeHtml(val.estimateClass)}</b> (${escapeHtml(val.accuracyRange)})</span>
+          <span class="resKpiPill ${val.benchmark.status === "passed" ? "ok" : "warn"}" title="${escapeHtml(val.benchmark.note || "")}"><b>${escapeHtml(val.benchmark.badgeText)}</b></span>
+          <span class="resKpiPill" title="Smeta narx manbasi">${escapeHtml(String(data.marketPricing?.summaryLabel || "SHNK bozor bazaviy narxlari").replace(/\s+va\s+Logova/gi, "").replace(/\s*\/\s*Logova/gi, ""))}</span>
         </div>
       </div>
       <div class="resExecActions">
-        <button type="button" class="btn ghost small" onclick="openMapPage('boq')">🗺️ 2GIS Xarita</button>
-        <button type="button" class="btn ghost small" onclick="saveCurrentProjectManually()">💾 Saqlash</button>
-        <button type="button" class="btn small" onclick="downloadProjectEstimate()">📥 Chop etish / PDF</button>
+        <button type="button" class="btn ghost small" onclick="openMapPage('boq')">2GIS Xarita</button>
+        <button type="button" class="btn ghost small" onclick="saveCurrentProjectManually()">Saqlash</button>
+        <button type="button" class="btn small" onclick="downloadProjectEstimate()">Chop etish / PDF</button>
       </div>
     </div>
 
@@ -2634,11 +2767,10 @@ function renderProjectOutput(data) {
               </div>
               <div class="res3dControls">
                 <button type="button" class="res3dBtn active" data-view="all" onclick="set3DFloorView('all')">Fasad</button>
-                <button type="button" class="res3dBtn" data-view="floor1" onclick="set3DFloorView('floor1')">1-qavat</button>
-                ${floors >= 2 ? `<button type="button" class="res3dBtn" data-view="floor2" onclick="set3DFloorView('floor2')">2-qavat</button>` : ""}
+                ${floorViewButtonsHtml}
                 <button type="button" class="res3dBtn" data-view="cutaway" onclick="set3DFloorView('cutaway')">Tomni yechish</button>
-                <button type="button" class="res3dBtn" id="res3dSunBtn" onclick="toggleResSunPopover()">☀️ Quyosh</button>
-                <button type="button" class="res3dBtn" onclick="handleDownload3DSnapshot()">📸 Snapshot</button>
+                <button type="button" class="res3dBtn" id="res3dSunBtn" onclick="toggleResSunPopover()">Quyosh</button>
+                <button type="button" class="res3dBtn" onclick="handleDownload3DSnapshot()">Snapshot</button>
                 <button type="button" class="res3dBtn" onclick="openPage('ai3d')">AR</button>
               </div>
             </div>
@@ -2649,14 +2781,22 @@ function renderProjectOutput(data) {
           <div class="res2dTopBar">
             <span class="badge">2D Arxitektura chizmasi · GOST / SHNK</span>
             <div class="resExportMenu">
-              <button type="button" class="btn small" onclick="downloadStampedBlueprint('pdf')">📄 PDF (A3)</button>
-              <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('png')">🖼️ HD PNG</button>
-              <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('svg')">📐 SVG</button>
+              <button type="button" class="btn small" onclick="downloadStampedBlueprint('pdf')">PDF (A3)</button>
+              <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('png')">HD PNG</button>
+              <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('svg')">SVG</button>
             </div>
           </div>
-          ${stampedSvg
-            ? `<div class="stampedPreviewWrap">${stampedSvg}</div>`
-            : `<div class="emptyState"><p>2D chizma hali yuklanmadi. Planner orqali qayta yarating.</p></div>`
+          ${blueprintSheets.length > 1
+            ? `<div class="res2dFloorBar">
+                <div class="res2dFloorPills">${blueprintSheets.map((sh, idx) => `<button type="button" class="res2dFloorBtn ${idx === 0 ? "active" : ""}" data-floor="${idx}" onclick="scrollToBlueprintFloor(${idx})">${escapeHtml(sh.label)}</button>`).join("")}</div>
+                <small style="color:var(--muted)">Yon tomonga surib barcha ${blueprintSheets.length} qavat rejasini ko‘ring →</small>
+              </div>
+              <div id="res2dSideScroll" class="stampedSideScroll">
+                ${blueprintSheets.map((sh, idx) => `<div class="stampedSheetSlide" data-floor-idx="${idx}"><div class="stampedPreviewWrap">${sh.svg}</div></div>`).join("")}
+              </div>`
+            : (blueprintSheets[0]?.svg
+                ? `<div class="stampedPreviewWrap">${blueprintSheets[0].svg}</div>`
+                : `<div class="emptyState"><p>2D chizma hali yuklanmadi. Planner orqali qayta yarating.</p></div>`)
           }
         </div>
       </div>
@@ -2705,9 +2845,9 @@ function renderProjectOutput(data) {
           <div class="resCtaGroup">
             <button type="button" class="resMarketCta" onclick="openPage('market')">To‘liq Material (Bill of Quantities) va Brigada tanlash →</button>
             <div class="resSubActions">
-              <button type="button" class="btn ghost small" onclick="openMapPage('boq')">🗺️ Eng yaqin do‘konlar</button>
-              <button type="button" class="btn ghost small" onclick="openTenderFromPlan()">👷 Brigadalardan taklif</button>
-              <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('png')">📐 2D Chizma (PNG)</button>
+              <button type="button" class="btn ghost small" onclick="openMapPage('boq')">Eng yaqin do‘konlar</button>
+              <button type="button" class="btn ghost small" onclick="openTenderFromPlan()">Brigadalardan taklif</button>
+              <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('png')">2D Chizma (PNG)</button>
             </div>
           </div>
         </div>
@@ -2781,18 +2921,23 @@ function renderNeedsList(materials) {
   `).join("");
 }
 
-function renderMaterialsTable(materials, supplier) {
+function renderMaterialsTable(materials, _supplier) {
   const tableBody = byId("materialsBody");
   if (!tableBody) return;
 
   tableBody.innerHTML = materials.map((material, index) => {
     const offers = Array.isArray(material.marketOffers) ? material.marketOffers : [];
     const bestOffer = offers[0] || null;
-    const stock = bestOffer ? Number(bestOffer.stock || 0) : (supplier?.stock?.[material.key] || 0);
-    const hasEnoughStock = stock >= material.qty;
+    const stock = bestOffer ? Number(bestOffer.stock || 0) : 0;
+    const hasEnoughStock = Boolean(bestOffer && stock >= material.qty);
     const src = material.priceSource;
-    const isLiveSrc = src && (src.sourceType === "city-market" || src.sourceType === "national-market");
-    const srcLabel = src?.sourceLabel || "SHNK / Logova bazaviy narxi";
+    const isLiveSrc = Boolean(bestOffer && src && (src.sourceType === "city-market" || src.sourceType === "national-market"));
+    const srcLabel = bestOffer
+      ? String(src?.sourceLabel || "Marketplace do‘koni").replace(/\s*\/\s*Logova/gi, "")
+      : "SHNK bazaviy hisobi (Bozorda hali yo‘q)";
+    const liveTotal = bestOffer
+      ? money(Math.round(Number(bestOffer.normalizedPrice || material.unitPrice || 0) * Number(material.qty || 1)))
+      : "— so‘m";
 
     return `
       <tr>
@@ -2803,15 +2948,25 @@ function renderMaterialsTable(materials, supplier) {
         </td>
         <td>${material.qty.toLocaleString("uz-UZ")} ${escapeHtml(material.unit)}</td>
         <td><b>${escapeHtml(material.packLabel || "-")}</b>${material.wastePct ? `<br><small>+${material.wastePct}% zaxira</small>` : ""}</td>
-        <td><b>${money(material.total)}</b></td>
+        <td><b>${liveTotal}</b></td>
         <td>
           ${bestOffer
-            ? `<b>🏪 ${escapeHtml(bestOffer.business)}</b><br><small>${money(bestOffer.normalizedPrice)} / ${escapeHtml(material.unit)} · Ombor: ${stock.toLocaleString("uz-UZ")}</small><br><button type="button" class="marketChooseBtn" onclick="openMaterialOffersModal(${index})">Do‘kon tanlash (${offers.length})</button>`
-            : `${escapeHtml(supplier?.name || "-")}<br><small>Ombor: ${stock.toLocaleString("uz-UZ")}</small>`
+            ? `<b>${escapeHtml(bestOffer.business)}</b><br><small>${money(bestOffer.normalizedPrice)} / ${escapeHtml(material.unit)} · Ombor: ${stock.toLocaleString("uz-UZ")}</small><br><button type="button" class="marketChooseBtn" onclick="openMaterialOffersModal(${index})">Yetkazib beruvchilar (${offers.length})</button>`
+            : `<span style="color:var(--muted)">Marketda hali yo‘q</span>`
           }
         </td>
-        <td><span class="status ${hasEnoughStock ? "ok" : "bad"}">${hasEnoughStock ? "Bor" : "Yetmaydi"}</span></td>
-        <td><button class="ord" id="ord${index}" onclick="${offers.length ? `openMaterialOffersModal(${index})` : `orderMaterial(${index})`}">${offers.length ? "Tanlash" : "Buyurtma"}</button></td>
+        <td>
+          ${bestOffer
+            ? `<span class="status ${hasEnoughStock ? "ok" : "warn"}">${hasEnoughStock ? "Bor" : "Kam qolgan"}</span>`
+            : `<span class="status warn">Tez orada qo‘shiladi</span>`
+          }
+        </td>
+        <td>
+          ${offers.length
+            ? `<button type="button" class="ord" id="ord${index}" onclick="openMaterialOffersModal(${index})">Yetkazib beruvchini ko‘rish</button>`
+            : `<span class="muted" style="font-size:12px">Tez orada</span>`
+          }
+        </td>
       </tr>
     `;
   }).join("");
@@ -2897,20 +3052,43 @@ function renderSuppliers(suppliers) {
   const box = byId("supplierCards");
   if (!box) return;
 
-  box.innerHTML = suppliers.slice(0, 3).map((supplier, index) => {
+  if (!Array.isArray(suppliers) || !suppliers.length) {
+    box.innerHTML = `
+      <div class="emptyState" style="grid-column:1/-1">
+        <h3>Tasdiqlangan tadbirkorlar va brigadirlar qo‘shilmoqda</h3>
+        <p>Hozircha hududingizda bu materiallar bo‘yicha tasdiqlangan e’lonlar kam. Marketplace bo‘limidan mavjud e’lonlarni ko‘ring yoki hamkor sifatida qo‘shiling.</p>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+          <button type="button" class="btn small" onclick="openPage('marketplace-all')">Marketplace ochish</button>
+          <button type="button" class="btn ghost small" onclick="openPartnerGate()">Hamkor bo‘lish</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  box.innerHTML = suppliers.slice(0, 6).map(supplier => {
     const locked = !currentUser || supplier.phoneLocked;
+    const listingId = escapeHtml(supplier.primaryListingId || supplier.id || "");
     return `
-    <div class="itemCard">
-      <h3>${escapeHtml(supplier.name)}</h3>
-      <p>${escapeHtml(supplier.city)} · ${supplier.rating} reyting · ${escapeHtml(supplier.delivery)}</p>
-      <p><b>Status:</b> ${escapeHtml(supplier.status)}</p>
-      <p><b>Ombor mosligi:</b> ${supplier.inventoryFit}%</p>
-      <span class="status ${statusClass(supplier.score)}">${statusText(supplier.score)} · ${supplier.score}%</span>
-      <p><b>Telefon:</b> ${locked ? "+998 •• ••• •• ••" : escapeHtml(supplier.phone)}</p>
-      ${locked ? `<button type="button" class="unlockPhoneBtn" onclick="requireRegisteredUser('Sotuvchi raqamini ko‘rish uchun ro‘yxatdan o‘ting.', 'market')">🔓 Raqamni ko‘rish</button>` : ""}
-      <button class="ord wide" id="sup${index}" onclick="orderSupplier(${index})">Shu sotuvchidan buyurtma</button>
-    </div>
-  `;
+      <div class="itemCard">
+        <div class="mpCardTopRow">
+          <span class="status ok">${escapeHtml(supplier.partnerRoleLabel || "Tasdiqlangan hamkor")}</span>
+          <span class="badge">${escapeHtml(supplier.city || "")}</span>
+        </div>
+        <h3 style="margin-top:8px">${escapeHtml(supplier.name)}</h3>
+        <p>${escapeHtml(supplier.delivery || "Kelishiladi")} · ${supplier.listingCount || 1} ta tasdiqlangan e’lon</p>
+        ${Array.isArray(supplier.sampleTitles) && supplier.sampleTitles.length
+          ? `<p><small>${escapeHtml(supplier.sampleTitles.join(", "))}</small></p>`
+          : ""}
+        <p><b>Telefon:</b> ${locked ? "+998 •• ••• •• ••" : escapeHtml(supplier.phone)}</p>
+        <div class="adminActionRow">
+          ${listingId
+            ? `<button type="button" class="btn small" onclick="openMarketplaceDetailModal('${listingId}')">Yetkazib beruvchini ko‘rish</button>`
+            : `<button type="button" class="btn small" onclick="openPage('marketplace-all')">Marketplace’da ko‘rish</button>`}
+          ${locked ? `<button type="button" class="unlockPhoneBtn" onclick="requireRegisteredUser('Hamkor raqamini ko‘rish uchun ro‘yxatdan o‘ting.', 'market')">Raqam</button>` : ""}
+        </div>
+      </div>
+    `;
   }).join("");
 }
 
@@ -3521,6 +3699,11 @@ function renderListings() {
   renderFavorites();
 }
 
+window.syncListingsFromMap = function syncListingsFromMap(items) {
+  if (!Array.isArray(items) || !items.length) return;
+  if (!currentListings.length) currentListings = items;
+};
+
 window.getImoraMapBridgeState = function getImoraMapBridgeState() {
   return {
     listings: currentListings || [],
@@ -3531,11 +3714,14 @@ window.getImoraMapBridgeState = function getImoraMapBridgeState() {
 };
 
 window.openMapPage = function openMapPage(mode = "marketplace") {
+  if (mode === "boq" && typeof window.openNearbyBookingMap === "function") {
+    window.openNearbyBookingMap({ mode: "boq" });
+    return;
+  }
   window.__imoraRequestedBoqFocus = mode === "boq";
   openPage("marketplace-all");
-  const isMobile = window.innerWidth <= 980;
   setTimeout(() => {
-    window.setMarketplaceView?.(isMobile ? "map" : "split", mode === "boq");
+    window.setMarketplaceView?.("map", mode === "boq");
   }, 40);
 };
 
@@ -4834,7 +5020,7 @@ async function submitTenderFromForm() {
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "👷 Zakazni e’lon qilish (Brigadalarga yuborish)";
+      btn.textContent = "Zakazni e’lon qilish (Brigadalarga yuborish)";
     }
   }
 }

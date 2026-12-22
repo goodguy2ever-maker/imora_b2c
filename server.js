@@ -383,14 +383,8 @@ function requireAdmin(req, res, next) {
 
 app.use(attachAuth);
 
-const suppliers = [
-  {name:"Orange Build Market", city:"Toshkent", status:"Verified", rating:4.9, trust:96, delivery:"1 kun", phone:"+998 90 111 22 33",
-   stock:{cement:1300, brick:70000, rebar:15, concrete:220, sand:160, gravel:150, roof:450, windows:95, excavator:3, mixer:4, truck:7, crane:2, tools:25}},
-  {name:"Farg‘ona Master Beton", city:"Farg‘ona", status:"Verified", rating:4.7, trust:88, delivery:"2 kun", phone:"+998 91 222 44 55",
-   stock:{cement:800, brick:32000, rebar:6, concrete:110, sand:100, gravel:90, roof:200, windows:45, excavator:1, mixer:2, truck:3, crane:0, tools:14}},
-  {name:"Samarqand House Pro", city:"Samarqand", status:"Moderation", rating:4.5, trust:76, delivery:"2-3 kun", phone:"+998 93 333 66 77",
-   stock:{cement:500, brick:23000, rebar:3, concrete:75, sand:65, gravel:60, roof:130, windows:28, excavator:1, mixer:1, truck:2, crane:0, tools:9}}
-];
+// Bozor hamkorlari faqat Supabase listings (Published) jadvalidan olinadi — statik mock ro‘yxat ishlatilmaydi
+const suppliers = [];
 
 const defaultPrices = {
   cement: 68000,
@@ -688,15 +682,56 @@ function buildBudgetTiers({totalCost, totalArea, wallType = "brick", materials =
     make("premium", "Premium", premCost, marketSpreadCount ? "Yuqori segment (P75) materiallar va to‘liq dizayn pardoz" : "Kuchaytirilgan izolyatsiya, premium fasad va to‘liq dizayn pardoz")
   ];
 }
-function matchSuppliers(materials, tools, city){
-  return suppliers.map(s=>{
-    let ok=0,total=0;
-    for(const m of materials){total++; if((s.stock[m.key]||0)>=m.qty) ok++}
-    for(const t of tools){total++; if((s.stock[t.key]||0)>=t.qty) ok++}
-    const inventoryFit=Math.round(ok/total*100);
-    const score=Math.min(100, Math.round(inventoryFit*.55 + s.trust*.35 + (s.city===city?10:0)));
-    return {...s,inventoryFit,score};
-  }).sort((a,b)=>b.score-a.score);
+function matchSuppliers(materials, tools, city, publishedListings = []) {
+  const byPartner = new Map();
+  const needKeys = new Set([
+    ...(materials || []).map(m => String(m.catalogKey || m.key || "")),
+    ...(tools || []).map(t => String(t.key || ""))
+  ]);
+
+  for (const item of publishedListings || []) {
+    const biz = String(item.business || "").trim();
+    if (!biz) continue;
+    const key = `${item.userId || item.partnerId || biz.toLowerCase()}::${item.city || ""}`;
+    if (!byPartner.has(key)) {
+      byPartner.set(key, {
+        id: String(item.id),
+        primaryListingId: String(item.id),
+        name: biz,
+        city: item.city || city || "Toshkent",
+        status: "Tasdiqlangan hamkor",
+        partnerRoleLabel: item.listingKind === "service"
+          ? "Brigada / Usta"
+          : (item.listingKind === "rental" ? "Texnika hamkori" : "Tadbirkor (Material)"),
+        delivery: item.deliveryAvailable ? "Yetkazib berish bor" : "Kelishiladi",
+        phone: item.phone || "",
+        listingIds: [],
+        coveredKeys: new Set(),
+        sampleTitles: []
+      });
+    }
+    const entry = byPartner.get(key);
+    entry.listingIds.push(String(item.id));
+    if (entry.sampleTitles.length < 3 && item.title) entry.sampleTitles.push(item.title);
+    const k = String(item.catalogKey || item.key || "");
+    if (k && needKeys.has(k)) entry.coveredKeys.add(k);
+  }
+
+  return Array.from(byPartner.values())
+    .map(p => {
+      const coveredCount = p.coveredKeys.size || Math.min(needKeys.size, p.listingIds.length);
+      const inventoryFit = Math.min(100, Math.round((coveredCount / Math.max(1, needKeys.size)) * 100));
+      const sameCity = String(p.city || "").toLowerCase() === String(city || "").toLowerCase();
+      const score = Math.min(100, Math.round(inventoryFit * 0.65 + (sameCity ? 35 : 15)));
+      return {
+        ...p,
+        listingCount: p.listingIds.length,
+        inventoryFit,
+        score
+      };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 6);
 }
 function prediction({area,floors}){
   const totalArea=Number(area)*Number(floors);
@@ -737,7 +772,8 @@ function imoraAssessment({project,materials,tools,pred,materialTotal,totalCost,s
   if(project.foundationType === "slab" || project.foundationType === "pile") riskFlags.push(`${foundation} uchun geologiya xulosasi va grunt ko‘rsatkichlari ayniqsa muhim.`);
   if(project.roofType === "flat") riskFlags.push("Yassi tomda gidroizolyatsiya, suv chiqarish va ekspluatatsiya qatlamlari alohida tekshiriladi.");
   if(budgetGap < 0) riskFlags.push("Kiritilgan budjet dastlabki hisobdan past; scope yoki material variantlarini qayta tanlash kerak.");
-  if(topSupplier?.inventoryFit < 75) riskFlags.push("Eng mos ta’minotchida ham material/texnika to‘liq yetmasligi mumkin.");
+  if(suppliersMatched.length && topSupplier?.inventoryFit < 75) riskFlags.push("Eng mos hamkorda ham barcha material/texnika to‘liq jamlanmagan bo‘lishi mumkin.");
+  else if(!suppliersMatched.length) riskFlags.push("Tanlangan shaharda tasdiqlangan bozor hamkorlari hali qo‘shilmoqda.");
   const missingInputs = [
     "yer uchastkasi o‘lchami va chegaralari",
     "geologiya xulosasi",
@@ -1619,7 +1655,7 @@ app.post("/api/plan", aiLimiter, async (req,res)=>{
         marketOffers: maskOffers(pricing.offersByKey[k])
       };
     });
-    const suppliersMatched=matchSuppliers(materials,tools,city);
+    const suppliersMatched=matchSuppliers(materials,tools,city,publishedListings);
     const pred=prediction({area,floors});
     const materialTotal=materials.reduce((s,m)=>s+m.total,0);
     const rentCost=tools.reduce((s,t)=>s+t.total,0);          // texnika ijarasi (itemlangan)

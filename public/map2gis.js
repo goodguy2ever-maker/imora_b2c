@@ -348,7 +348,7 @@
   };
 
   window.setMarketplaceView = function setMarketplaceView(view = "list", enableBoq = false) {
-    activeView = ["list", "split", "map"].includes(view) ? view : "list";
+    activeView = view === "map" ? "map" : "list";
     if (enableBoq || window.__imoraRequestedBoqFocus) {
       boqFocusEnabled = true;
       window.__imoraRequestedBoqFocus = false;
@@ -438,6 +438,278 @@
   window.closeMapBottomCard = function closeMapBottomCard() {
     selectedListingId = "";
     renderBottomCard(null);
+  };
+
+  /* ===== DEDICATED BOOKING-STYLE NEARBY 2GIS MAP ===== */
+  let nearbyMap = null;
+  let nearbyMarkers = [];
+  let nearbyUserMarker = null;
+  let nearbyCenter = null;
+  let nearbyKindFilter = "all";
+  let nearbySelectedId = "";
+  let nearbyAllListings = [];
+
+  function vectorIconSvg(kind) {
+    if (kind === "service") {
+      // Precision architect/builder helmet + square vector icon
+      return `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a8 8 0 0 1 16 0"/><path d="M2 14h20"/><path d="M12 6v4"/><path d="M8 17l4 3 4-3"/></svg>`;
+    }
+    if (kind === "rental") {
+      // Precision gear / machinery vector icon
+      return `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M19.4 15a1.65 1.65 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.65 1.65 0 0 0-1.8-.3 1.65 1.65 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.65 1.65 0 0 0-1-1.5 1.65 1.65 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.65 1.65 0 0 0 .3-1.8 1.65 1.65 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.65 1.65 0 0 0 1.5-1 1.65 1.65 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.65 1.65 0 0 0 1.8.3H9a1.65 1.65 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.65 1.65 0 0 0 1 1.5 1.65 1.65 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.65 1.65 0 0 0-.3 1.8V9c.3.6.8 1 1.5 1H21a2 2 0 1 1 0 4h-.1a1.65 1.65 0 0 0-1.5 1z"/></svg>`;
+    }
+    // Isometric cube / construction material supply vector icon
+    return `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`;
+  }
+
+  function clearNearbyMarkers() {
+    nearbyMarkers.forEach(m => { try { m.destroy(); } catch (_e) {} });
+    nearbyMarkers = [];
+    if (nearbyUserMarker) {
+      try { nearbyUserMarker.destroy(); } catch (_e) {}
+      nearbyUserMarker = null;
+    }
+  }
+
+  async function ensureNearbyListingsLoaded() {
+    const state = typeof window.getImoraMapBridgeState === "function" ? window.getImoraMapBridgeState() : {};
+    if (Array.isArray(state.listings) && state.listings.length) {
+      nearbyAllListings = state.listings;
+      return;
+    }
+    try {
+      const res = await fetch("/api/listings", { credentials: "same-origin" });
+      const data = await res.json();
+      if (Array.isArray(data.listings)) {
+        nearbyAllListings = data.listings;
+        window.syncListingsFromMap?.(data.listings);
+      }
+    } catch (_e) {}
+  }
+
+  function getFilteredNearbyItems() {
+    const state = typeof window.getImoraMapBridgeState === "function" ? window.getImoraMapBridgeState() : {};
+    return (nearbyAllListings || [])
+      .filter(item => {
+        if (!Number.isFinite(Number(item.lat)) || !Number.isFinite(Number(item.lng))) return false;
+        const kind = item.listingKind || (item.type === "service" ? "service" : (item.type === "equipment" ? "rental" : "product"));
+        return nearbyKindFilter === "all" || kind === nearbyKindFilter;
+      })
+      .map(item => ({
+        ...item,
+        _kind: item.listingKind || (item.type === "service" ? "service" : (item.type === "equipment" ? "rental" : "product")),
+        boqMatch: matchListingAgainstBoq(item, state.plan),
+        distanceKm: nearbyCenter ? haversineKm(nearbyCenter, { lat: item.lat, lng: item.lng }) : null
+      }))
+      .sort((a, b) => {
+        if (a.distanceKm !== null && b.distanceKm !== null) return a.distanceKm - b.distanceKm;
+        return (b.boqMatch ? 1 : 0) - (a.boqMatch ? 1 : 0);
+      });
+  }
+
+  function renderNearbyBottomCard(item) {
+    const card = el("nearbyBottomCard");
+    if (!card) return;
+    if (!item) {
+      card.classList.add("hidden");
+      card.innerHTML = "";
+      return;
+    }
+    const priceText = Number(item.price) > 0
+      ? `${Number(item.price).toLocaleString("uz-UZ")} so‘m / ${esc(item.unit || "dona")}`
+      : "Kelishiladi";
+    const kindName = item._kind === "service" ? "Usta / Brigada" : (item._kind === "rental" ? "Texnika ijarasi" : "Material do‘koni");
+    card.classList.remove("hidden");
+    card.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+        <div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px">
+            <span class="badge">${kindName}</span>
+            ${item.distanceKm !== null ? `<span class="badge">${item.distanceKm} km masofada</span>` : ""}
+            <span style="font-size:12px;color:var(--muted)">${esc(item.city)}${item.address ? ` · ${esc(item.address)}` : ""}</span>
+          </div>
+          <h4 style="margin:2px 0;font-size:15px">${esc(item.title)} — <span style="color:#d48024">${priceText}</span></h4>
+          <p style="margin:0;font-size:12.5px;color:var(--muted)">Hamkor: <b>${esc(item.business)}</b> · Tel: <b>${esc(item.phone || "+998 •• ••• •• ••")}</b></p>
+        </div>
+        <button type="button" class="sideCloseBtn" style="display:inline-flex" onclick="closeNearbyBottomCard()">✕</button>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button type="button" class="btn small" onclick="openMarketplaceDetailModal('${esc(item.id)}')">Yetkazib beruvchini ko‘rish</button>
+      </div>
+    `;
+  }
+
+  window.closeNearbyBottomCard = function closeNearbyBottomCard() {
+    nearbySelectedId = "";
+    renderNearbyBottomCard(null);
+    renderNearbyBookingView();
+  };
+
+  function renderNearbyBookingView() {
+    const items = getFilteredNearbyItems();
+    const listBox = el("nearbyMapList");
+    const badge = el("nearbySummaryBadge");
+    if (badge) badge.textContent = `${items.length} ta nuqta`;
+
+    if (listBox) {
+      listBox.innerHTML = items.length
+        ? items.map(item => {
+            const selected = String(item.id) === String(nearbySelectedId);
+            const kindClass = item._kind === "service" ? "kind-master" : (item._kind === "rental" ? "kind-rental" : "kind-material");
+            const priceText = Number(item.price) > 0
+              ? `${Number(item.price).toLocaleString("uz-UZ")} so‘m / ${esc(item.unit || "dona")}`
+              : "Kelishiladi";
+            return `
+              <div class="nearbyListItem ${selected ? "active" : ""}" onclick="focusNearbyItem('${esc(item.id)}')">
+                <div class="nearbyListHead">
+                  <span class="imoraVecChip ${kindClass}">${vectorIconSvg(item._kind)}<span>${esc(item._kind === "service" ? "Usta" : (item._kind === "rental" ? "Texnika" : "Material"))}</span></span>
+                  ${item.distanceKm !== null ? `<span class="badge">${item.distanceKm} km</span>` : `<span class="badge">${esc(item.city)}</span>`}
+                </div>
+                <h4>${esc(item.title)}</h4>
+                <p class="nearbyListBiz">${esc(item.business)} · ${esc(item.city)}</p>
+                <div class="nearbyListFoot">
+                  <b>${priceText}</b>
+                  <button type="button" class="miniBtn" onclick="event.stopPropagation(); openMarketplaceDetailModal('${esc(item.id)}')">Ko‘rish</button>
+                </div>
+              </div>
+            `;
+          }).join("")
+        : `<div class="emptyState" style="margin:12px"><h3>Bu hudud atrofida hali e’lonlar yo‘q</h3><p>Shahar tanlovini o‘zgartiring yoki «Barchasi» tabini ko‘ring.</p></div>`;
+    }
+
+    if (!nearbyMap || !window.mapgl) return;
+    clearNearbyMarkers();
+
+    if (nearbyCenter) {
+      nearbyUserMarker = new window.mapgl.HtmlMarker(nearbyMap, {
+        coordinates: [nearbyCenter.lng, nearbyCenter.lat],
+        html: `<div class="imoraUserVecPin" title="Sizning joylashuvingiz / tanlangan shahar"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg></div>`
+      });
+    }
+
+    items.forEach(item => {
+      const lng = Number(item.lng);
+      const lat = Number(item.lat);
+      if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
+      const isSelected = String(item.id) === String(nearbySelectedId);
+      const kindCls = item._kind === "service" ? "pin-master" : (item._kind === "rental" ? "pin-rental" : "pin-material");
+      const marker = new window.mapgl.HtmlMarker(nearbyMap, {
+        coordinates: [lng, lat],
+        html: `<button type="button" class="imoraVecPin ${kindCls} ${isSelected ? "active" : ""}" title="${esc(item.title)} — ${esc(item.business)}">${vectorIconSvg(item._kind)}</button>`
+      });
+      marker.getContent?.()?.addEventListener("click", ev => {
+        ev.stopPropagation();
+        window.focusNearbyItem(String(item.id));
+      });
+      nearbyMarkers.push(marker);
+    });
+  }
+
+  window.focusNearbyItem = function focusNearbyItem(id) {
+    nearbySelectedId = String(id);
+    const items = getFilteredNearbyItems();
+    const item = items.find(i => String(i.id) === nearbySelectedId);
+    renderNearbyBookingView();
+    if (item) {
+      renderNearbyBottomCard(item);
+      if (nearbyMap && Number.isFinite(Number(item.lng)) && Number.isFinite(Number(item.lat))) {
+        nearbyMap.setCenter([Number(item.lng), Number(item.lat)], { animate: true });
+      }
+    }
+  };
+
+  window.setNearbyKindFilter = function setNearbyKindFilter(kind) {
+    nearbyKindFilter = kind || "all";
+    document.querySelectorAll("#nearbyKindTabs [data-nkind]").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.nkind === nearbyKindFilter);
+    });
+    renderNearbyBookingView();
+  };
+
+  window.onNearbyCityChange = async function onNearbyCityChange() {
+    const city = el("nearbyCitySelect")?.value || "Toshkent";
+    const cfg = await ensureMapConfig();
+    if (cfg.cityCenters?.[city]) {
+      nearbyCenter = { ...cfg.cityCenters[city] };
+      if (nearbyMap) {
+        nearbyMap.setCenter([nearbyCenter.lng, nearbyCenter.lat], { animate: true });
+        nearbyMap.setZoom(12);
+      }
+    }
+    renderNearbyBookingView();
+  };
+
+  window.locateNearbyUser = function locateNearbyUser() {
+    if (!navigator.geolocation) {
+      toast("Brauzer geolokatsiyani qo‘llamaydi.", false);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        nearbyCenter = { lat: Number(pos.coords.latitude.toFixed(6)), lng: Number(pos.coords.longitude.toFixed(6)) };
+        if (nearbyMap) {
+          nearbyMap.setCenter([nearbyCenter.lng, nearbyCenter.lat], { animate: true });
+          nearbyMap.setZoom(13);
+        }
+        renderNearbyBookingView();
+        toast("Joriy joylashuvingiz aniqlandi.");
+      },
+      () => toast("Joylashuvga ruxsat berilmadi.", false),
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
+
+  window.openNearbyBookingMap = async function openNearbyBookingMap() {
+    const modal = el("nearbyMapModal");
+    if (!modal) return;
+    modal.classList.remove("hidden");
+
+    const state = typeof window.getImoraMapBridgeState === "function" ? window.getImoraMapBridgeState() : {};
+    const city = state.plan?.project?.city || state.city || "Toshkent";
+    if (el("nearbyCitySelect")) el("nearbyCitySelect").value = city;
+
+    await Promise.all([ensureMapConfig(), ensureNearbyListingsLoaded()]);
+    const cfg = await ensureMapConfig();
+    if (!nearbyCenter && cfg.cityCenters?.[city]) {
+      nearbyCenter = { ...cfg.cityCenters[city] };
+    }
+    const centerObj = nearbyCenter || { lat: 41.2995, lng: 69.2401 };
+    const fallbackEl = el("nearbyMapFallback");
+
+    try {
+      const mapgl = await loadMapGlSdk();
+      fallbackEl?.classList.add("hidden");
+      if (!nearbyMap) {
+        nearbyMap = new mapgl.Map("nearby2gisCanvas", {
+          center: [Number(centerObj.lng), Number(centerObj.lat)],
+          zoom: 12,
+          key: cfg.apiKey
+        });
+        nearbyMap.on("click", () => {
+          nearbySelectedId = "";
+          renderNearbyBottomCard(null);
+          renderNearbyBookingView();
+        });
+      } else {
+        setTimeout(() => {
+          try {
+            nearbyMap.invalidateSize();
+            nearbyMap.setCenter([Number(centerObj.lng), Number(centerObj.lat)], { animate: true });
+          } catch (_e) {}
+        }, 60);
+      }
+    } catch (err) {
+      if (fallbackEl) {
+        fallbackEl.classList.remove("hidden");
+        fallbackEl.innerHTML = `<p><b>2GIS xaritasi yuklanmadi:</b> ${esc(err.message || "Tarmoq xatoligi")}</p>`;
+      }
+    }
+
+    renderNearbyBookingView();
+  };
+
+  window.closeNearbyBookingMap = function closeNearbyBookingMap() {
+    el("nearbyMapModal")?.classList.add("hidden");
   };
 
   window.useCurrentCoordsForListing = function useCurrentCoordsForListing() {

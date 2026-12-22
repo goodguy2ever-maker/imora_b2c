@@ -822,19 +822,21 @@ window.formatSunHour = function (h) {
 };
 
 window.sync3DControlButtons = function () {
-  const activeFloorsCount = three?.floorGroups?.length || Number(window.__imoraExpectedFloors || planner.floors || 1);
-  if (activeFloorsCount < 2 && floorViewMode === "floor2") {
+  const activeFloorsCount = Math.max(1, three?.floorGroups?.length || Number(window.__imoraExpectedFloors || planner.floors || 1));
+  const m = String(floorViewMode).match(/^floor(\d+)$/);
+  if (m && Number(m[1]) > activeFloorsCount) {
     floorViewMode = "all";
   }
   document.querySelectorAll(".res3dBtn[data-view]").forEach(btn => {
-    if (btn.dataset.view === "floor2") {
-      btn.classList.toggle("hidden", activeFloorsCount < 2);
+    const bm = String(btn.dataset.view || "").match(/^floor(\d+)$/);
+    if (bm) {
+      btn.classList.toggle("hidden", Number(bm[1]) > activeFloorsCount);
     }
     btn.classList.toggle("active", btn.dataset.view === floorViewMode);
   });
   const cutBtn = document.getElementById("cutawayBtn");
-  if (cutBtn) cutBtn.textContent = floorViewMode === "cutaway" ? "🏠 Tomni ko‘rsatish" : "◫ Ichki reja (tomni yechish)";
-  const sunText = sunHour >= 18.75 ? "🌙 Kechki" : sunHour >= 16.5 || sunHour < 7.5 ? "🌇 Shom" : "☀️ Kunduzi";
+  if (cutBtn) cutBtn.textContent = floorViewMode === "cutaway" ? "Tomni ko‘rsatish" : "Ichki reja (tomni yechish)";
+  const sunText = sunHour >= 18.75 ? "Kechki" : sunHour >= 16.5 || sunHour < 7.5 ? "Shom" : "Kunduzi";
   const lightBtn = document.getElementById("lightingBtn");
   if (lightBtn) lightBtn.textContent = sunText;
   const resSunBtn = document.getElementById("res3dSunBtn");
@@ -853,18 +855,22 @@ window.sync3DControlButtons = function () {
 window.set3DFloorView = function (mode) {
   floorViewMode = mode || "all";
   cutawayMode = floorViewMode === "cutaway";
+  const m = String(floorViewMode).match(/^floor(\d+)$/);
+  const targetFloorIdx = m ? Math.max(0, Number(m[1]) - 1) : -1;
   if (three?.floorGroups?.length) {
     three.floorGroups.forEach((fg, idx) => {
-      if (floorViewMode === "floor1") fg.visible = idx === 0;
-      else if (floorViewMode === "floor2") fg.visible = idx <= 1;
-      else fg.visible = true;
+      if (targetFloorIdx >= 0) {
+        fg.visible = targetFloorIdx === 0 ? idx === 0 : idx <= targetFloorIdx;
+      } else {
+        fg.visible = true;
+      }
     });
   }
   const showRoof = floorViewMode === "all";
   if (three?.roofGroup) three.roofGroup.visible = showRoof;
   if (three?.topCeilings) three.topCeilings.visible = showRoof;
   if (three?.controls && three?.meta) {
-    const targetY = floorViewMode === "floor1" ? 1.5 : three.meta.topY / 2;
+    const targetY = targetFloorIdx >= 0 ? Math.min(three.meta.topY, targetFloorIdx * 3.0 + 1.5) : three.meta.topY / 2;
     three.controls.target.set(0, targetY, 0);
   }
   window.sync3DControlButtons();
