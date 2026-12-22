@@ -43,7 +43,7 @@ function waitForFresh2DPlan(timeoutMs = 2800) {
 let aiLoadingElapsedTimer = null;
 const AI_LOAD_TIPS = [
   "Maslahat: Smeta tayyor bo‘lgach 3D modelda tomni yechib ichki xonalarni tekshirishingiz mumkin.",
-  "Maslahat: Hududiy narxlar (Toshkent va viloyatlar) BOQ jadvaliga avtomatik tatbiq etiladi.",
+  "Maslahat: Hududiy narxlar (Toshkent va viloyatlar) Bill of Quantities jadvaliga avtomatik tatbiq etiladi.",
   "Maslahat: Natija tayyor bo‘lgach «Chop etish / PDF» tugmasi orqali to‘liq smetani saqlab oling."
 ];
 
@@ -89,7 +89,7 @@ function setAiLoadingState(active) {
     aiLoadingTimers.push(setTimeout(() => {
       updateAiStepPills(2);
       if (bar) bar.style.width = "58%";
-      if (sub) sub.textContent = "2/3 · SHNK me’yorlari va hududiy narxlar asosida QTO + BOQ hisoblanmoqda...";
+      if (sub) sub.textContent = "2/3 · SHNK me’yorlari va hududiy narxlar asosida QTO + Bill of Quantities hisoblanmoqda...";
       if (tip) tip.textContent = AI_LOAD_TIPS[1];
     }, 1600));
     aiLoadingTimers.push(setTimeout(() => {
@@ -1869,7 +1869,7 @@ function downloadProjectEstimate() {
       <div class="box"><b>Sof devor &amp; Proyomlar:</b><br>${boq.geometrySummary.extNetWallAreaM2} m² · ${boq.geometrySummary.windowsCount} deraza (${boq.geometrySummary.windowsAreaM2} m²)</div>
       <div class="box"><b>Tom &amp; Nam zona:</b><br>Tom ${boq.geometrySummary.roofProjAreaM2} m² · Sanuzel ${boq.geometrySummary.wetAreaM2} m²</div>
     </div>` : "";
-  const html = `<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>IMORA BOQ Smeta — ${totalArea} m²</title>
+  const html = `<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>IMORA Bill of Quantities Smeta — ${totalArea} m²</title>
 <style>body{font-family:Segoe UI,Arial,sans-serif;max-width:980px;margin:28px auto;padding:0 20px;color:#11182B}
 h1,h2{color:#11182B;border-bottom:3px solid #D48024;padding-bottom:8px}table{width:100%;border-collapse:collapse;margin:18px 0}
 th,td{border:1px solid #DCE4EF;padding:9px 12px;text-align:left;vertical-align:top}th{background:#11182B;color:#fff}
@@ -1884,14 +1884,14 @@ small{color:#526079}
 .ai{white-space:pre-line;background:#F4F8FC;padding:14px;border-radius:10px;border:1px solid #DCE4EF}
 .sheetBreak{margin-top:28px;page-break-before:always}
 .svgBox{border:1px solid #DCE4EF;border-radius:10px;overflow:hidden;background:#fff}</style></head>
-<body><h1>IMORA — Muhandislik BOQ va Qurilish Smeta Vedomosti</h1>
-<p><b>Buyurtmachi:</b> ${escapeHtml(currentUser?.name || "")} (${escapeHtml(currentUser?.phone || "")}) · <b>Shahar:</b> ${escapeHtml(project.city)} · <b>Usul:</b> ${escapeHtml(boq?.methodLabel || "BOQ")}</p>
+<body><h1>IMORA — Muhandislik Bill of Quantities va Qurilish Smeta Vedomosti</h1>
+<p><b>Buyurtmachi:</b> ${escapeHtml(currentUser?.name || "")} (${escapeHtml(currentUser?.phone || "")}) · <b>Shahar:</b> ${escapeHtml(project.city)} · <b>Usul:</b> ${escapeHtml(boq?.methodLabel || "Bill of Quantities")}</p>
 <div class="kpi"><div class="box"><b>Maydon:</b><br>${totalArea} m² (${project.floors} qavat)</div>
 <div class="box"><b>Jami smeta:</b><br>${money(costs.totalCost || 0)}</div>
 <div class="box"><b>Materiallar:</b><br>${money(costs.materialTotal || 0)}</div></div>
 ${boeHtml}
 ${boqGeoHtml}
-<table><thead><tr><th>Material va asos (QTO)</th><th>Miqdor</th><th>Qadoq / Zakup (BOQ)</th><th>Summasi</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+<table><thead><tr><th>Material va asos (QTO)</th><th>Miqdor</th><th>Qadoq / Zakup (Bill of Quantities)</th><th>Summasi</th></tr></thead><tbody>${rowsHtml}</tbody></table>
 <h3>AI Xulosa</h3><div class="ai">${escapeHtml(aiText)}</div>${stampedSvgHtml}</body></html>`;
 
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
@@ -2349,7 +2349,7 @@ function renderProjectOutput(data) {
           </div>
 
           <div class="resCtaGroup">
-            <button type="button" class="resMarketCta" onclick="openPage('market')">To‘liq Material (BOQ) va Brigada tanlash →</button>
+            <button type="button" class="resMarketCta" onclick="openPage('market')">To‘liq Material (Bill of Quantities) va Brigada tanlash →</button>
             <div class="resSubActions">
               <button type="button" class="btn ghost small" onclick="openTenderFromPlan()">👷 Brigadalardan taklif</button>
               <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('png')">📐 2D Chizma (PNG)</button>
@@ -2374,7 +2374,7 @@ function renderProjectOutput(data) {
           </div>
           <div class="resValFoot">
             <span>Basis of Estimate PDF hisobotga kiritilgan</span>
-            <button type="button" class="btn ghost small" onclick="downloadProjectEstimate()">📄 BOE / PDF</button>
+            <button type="button" class="btn ghost small" onclick="downloadProjectEstimate()">📄 Basis of Estimate / PDF</button>
           </div>
         </div>
       </div>

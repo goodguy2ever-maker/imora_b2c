@@ -1,12 +1,12 @@
-# IMORA — Architectural AI, 2D/3D Planner & Construction BOQ Platform
+# IMORA — Architectural AI, 2D/3D Planner & Construction Bill of Quantities Platform
 
-> IMORA (`https://www.imoraspace.uz/`) is an AI-powered construction planning, architectural 2D/3D design, engineering BOQ estimation, and B2B/B2C building marketplace platform tailored for Uzbekistan.
+> IMORA (`https://www.imoraspace.uz/`) is an AI-powered construction planning, architectural 2D/3D design, engineering Bill of Quantities estimation, and B2B/B2C building marketplace platform tailored for Uzbekistan.
 
 ## Core Capabilities
 
 - **2D Blueprint Studio (`/studio2d/`):** Generates parametric residential floor plans (`FloorPlanDocument` JSON) from text descriptions (Uzbek, Russian, English via Gemini AI + local parser) or guided controls (`1–3` floors, `35–600 m²`, `L-shape` / `rectangle` / `square`, `1–6` bedrooms, `1–4` bathrooms, terrace, study, wardrobe, boiler room, garage). Exports to `PNG`, `SVG`, `DXF (AutoCAD)`, and `JSON`.
 - **3D & WebXR AR Digital Twin:** Builds real-time WebGL 3D architectural models directly from the 2D `FloorPlanDocument` (extruded polygon slabs, wall openings, interior furniture, staircases, terrace columns, flat/gable roofs, cutaway mode, day/night lighting, and WebXR AR placement).
-- **Engineering QTO & BOQ Calculator (`/api/plan`):** Calculates material volumes from actual 2D wall lengths, deducted window/door areas, wet/dry/outdoor room zones, slab type (`monolith` or precast `PK`), foundation depth, and `7–9` seismic zone factors. Outputs exact procurement packages (`7 m³` concrete mixers, `11.7 m` A500C rebar bars, `400`-brick / `40`-block pallets, roofing sheet lengths, tile boxes, cable/pipe meters) across three budget tiers (`Ekonom ×0.84`, `Standart ×1.00`, `Premium ×1.24`).
+- **Engineering QTO & Bill of Quantities Calculator (`/api/plan`):** Calculates material volumes from actual 2D wall lengths, deducted window/door areas, wet/dry/outdoor room zones, slab type (`monolith` or precast `PK`), foundation depth, and `7–9` seismic zone factors. Outputs exact procurement packages (`7 m³` concrete mixers, `11.7 m` A500C rebar bars, `400`-brick / `40`-block pallets, roofing sheet lengths, tile boxes, cable/pipe meters) across three budget tiers (`Ekonom ×0.84`, `Standart ×1.00`, `Premium ×1.24`).
 - **Construction Marketplace & Verified Builders:** Searchable catalog of construction materials, heavy equipment rentals, and operator-verified construction brigades filterable by category, price range, status, and city.
 - **Home-Building Tender Exchange & Telegram Auth:** Authenticated homeowners post construction tenders; verified brigades submit bids. Seamless authentication and notifications via `@ImoraSpace_bot`.
 
