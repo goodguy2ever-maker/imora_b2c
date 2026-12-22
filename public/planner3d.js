@@ -822,7 +822,14 @@ window.formatSunHour = function (h) {
 };
 
 window.sync3DControlButtons = function () {
+  const activeFloorsCount = three?.floorGroups?.length || Number(window.__imoraExpectedFloors || planner.floors || 1);
+  if (activeFloorsCount < 2 && floorViewMode === "floor2") {
+    floorViewMode = "all";
+  }
   document.querySelectorAll(".res3dBtn[data-view]").forEach(btn => {
+    if (btn.dataset.view === "floor2") {
+      btn.classList.toggle("hidden", activeFloorsCount < 2);
+    }
     btn.classList.toggle("active", btn.dataset.view === floorViewMode);
   });
   const cutBtn = document.getElementById("cutawayBtn");
@@ -1275,8 +1282,8 @@ window.build3D = function (targetId) {
   sun.position.set(isNight ? -22 : isGolden ? 34 : 26, isNight ? 30 : isGolden ? 20 : 38, isGolden ? 22 : 24);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -0.0005;
-  sun.shadow.normalBias = 0.025;
+  sun.shadow.bias = -0.0008;
+  sun.shadow.normalBias = 0.045;
   sun.shadow.camera.near = 2;
   sun.shadow.camera.far = 140;
   const d = 32;
@@ -1330,9 +1337,10 @@ window.build3D = function (targetId) {
   const matPlinth = new THREE.MeshStandardMaterial({ color: 0x2d3544, roughness: 0.85, side: THREE.DoubleSide });
   const matTrim = new THREE.MeshStandardMaterial({ color: 0x1c2434, roughness: 0.42, metalness: 0.35, side: THREE.DoubleSide });
   const matSill = new THREE.MeshStandardMaterial({ color: 0xdce1e8, roughness: 0.55 });
-  const matFloor = new THREE.MeshStandardMaterial({ map: woodFloorTexture(), roughness: 0.75, side: THREE.DoubleSide });
-  const matFloorTile = new THREE.MeshStandardMaterial({ color: 0xe6edf5, roughness: 0.55, side: THREE.DoubleSide });
-  const matTerrace = new THREE.MeshStandardMaterial({ map: paverTexture(), roughness: 0.85, side: THREE.DoubleSide });
+  const matFloor = new THREE.MeshStandardMaterial({ map: woodFloorTexture(), roughness: 0.78, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const matFloorTile = new THREE.MeshStandardMaterial({ color: 0xe6edf5, roughness: 0.58, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const matTerrace = new THREE.MeshStandardMaterial({ map: paverTexture(), roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const matWalnut = new THREE.MeshStandardMaterial({ color: 0x7c4824, roughness: 0.62 });
   const glassProps = {
     color: isNight ? 0xffd58f : isGolden ? 0xaad4eb : 0x8fc6e8,
     emissive: (isNight || isGolden) ? 0xffa642 : 0x0e1a2b,
@@ -1381,7 +1389,7 @@ window.build3D = function (targetId) {
   );
   ground.name = "imoraGround";
   ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.02;
+  ground.position.y = -0.06;
   ground.receiveShadow = true;
   house.add(ground);
 
@@ -1519,11 +1527,12 @@ window.build3D = function (targetId) {
 
   const roofMatSet = roofTextureSet(planner.roofType);
   const matRoof = new THREE.MeshStandardMaterial({
+    color: planner.style === "Milliy" ? 0xb45638 : 0xffffff,
     map: roofMatSet.map,
     bumpMap: roofMatSet.bumpMap || undefined,
     bumpScale: roofMatSet.bumpScale || 0,
-    roughness: planner.roofType === "metal" ? 0.36 : 0.82,
-    metalness: planner.roofType === "metal" ? 0.52 : 0.05,
+    roughness: planner.style === "Milliy" ? 0.76 : (planner.roofType === "metal" ? 0.36 : 0.82),
+    metalness: planner.style === "Milliy" ? 0.08 : (planner.roofType === "metal" ? 0.52 : 0.05),
     side: THREE.DoubleSide
   });
 
@@ -1534,9 +1543,9 @@ window.build3D = function (targetId) {
     const flCount = activeDocFloors.length;
     const baseFloor = activeDocFloors[0];
     if (baseFloor?.footprintPolygon?.length >= 3) {
-      const plinthMesh = extrudePlanPolygon(baseFloor.footprintPolygon, X, Z, plinthH, matPlinth);
+      const plinthMesh = extrudePlanPolygon(baseFloor.footprintPolygon, X, Z, Math.max(0.28, plinthH - 0.05), matPlinth);
       if (plinthMesh) {
-        plinthMesh.position.y = 0;
+        plinthMesh.position.y = 0.02;
         house.add(plinthMesh);
       }
     }
@@ -1555,14 +1564,14 @@ window.build3D = function (targetId) {
 
       if (poly && poly.length >= 3) {
         const slabMat = fi === 0 ? matFloorTile : matTrim;
-        const slabMesh = extrudePlanPolygon(poly, X, Z, 0.14, slabMat);
+        const slabMesh = extrudePlanPolygon(poly, X, Z, 0.1, slabMat);
         if (slabMesh) {
-          slabMesh.position.y = fi === 0 ? baseY - 0.12 : baseY - 0.07;
+          slabMesh.position.y = baseY - 0.115;
           fg.add(slabMesh);
         }
       }
 
-      // Xonalar pol qoplamasi
+      // Xonalar pol qoplamasi (Z-fighting siz: slab top dan yuqorida)
       (floor.rooms || []).forEach(r => {
         const roomMat = r.zoneTone === "outdoor"
           ? matTerrace
@@ -1570,14 +1579,14 @@ window.build3D = function (targetId) {
             ? matFloorTile
             : matFloor;
         if (Array.isArray(r.polygon) && r.polygon.length >= 3) {
-          const rMesh = extrudePlanPolygon(r.polygon, X, Z, 0.025, roomMat);
+          const rMesh = extrudePlanPolygon(r.polygon, X, Z, 0.03, roomMat);
           if (rMesh) {
-            rMesh.position.y = baseY + 0.02;
+            rMesh.position.y = baseY + 0.008;
             fg.add(rMesh);
           }
         } else {
-          const rMesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.2, r.width), 0.025, Math.max(0.2, r.depth)), roomMat);
-          rMesh.position.set(X(r.x + r.width / 2), baseY + 0.032, Z(r.y + r.depth / 2));
+          const rMesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.2, r.width), 0.03, Math.max(0.2, r.depth)), roomMat);
+          rMesh.position.set(X(r.x + r.width / 2), baseY + 0.023, Z(r.y + r.depth / 2));
           rMesh.receiveShadow = true;
           fg.add(rMesh);
         }
@@ -1729,6 +1738,88 @@ window.build3D = function (targetId) {
       currentTopY += floorH;
     });
 
+    // Arxitektura uslubi bo'yicha real fasad va ayvon detallari (Modern / Minimal / Classic / Milliy)
+    const archStyle = planner.style || "Modern";
+    const styleGroup = new THREE.Group();
+    styleGroup.name = "imoraStyleDetails";
+    if (floorGroups[0]) {
+      floorGroups[0].add(styleGroup);
+      const fBaseY = plinthH;
+      const frontZ = Z(b.maxY);
+      const backZ = Z(b.minY);
+      const leftX = X(b.minX);
+      const rightX = X(b.maxX);
+
+      if (archStyle === "Milliy") {
+        // O'zbekona o'ymakor yog'och ayvon (ustunlar + to'sin + panjara)
+        const ayvanD = 1.65;
+        const ayvanW = Math.min(bw * 0.72, 8.4);
+        const ayvanDeck = new THREE.Mesh(new THREE.BoxGeometry(ayvanW, 0.24, ayvanD), matTerrace);
+        ayvanDeck.position.set(0, 0.14, frontZ + ayvanD / 2);
+        ayvanDeck.receiveShadow = true;
+        styleGroup.add(ayvanDeck);
+
+        const colCount = Math.max(3, Math.round(ayvanW / 2.2) + 1);
+        for (let ci = 0; ci < colCount; ci++) {
+          const px = -ayvanW / 2 + 0.35 + (ci * (ayvanW - 0.7)) / Math.max(1, colCount - 1);
+          const ped = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.32), matSill);
+          ped.position.set(px, fBaseY - 0.04, frontZ + ayvanD - 0.24);
+          styleGroup.add(ped);
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.105, fh - 0.26, 14), matWalnut);
+          col.position.set(px, fBaseY + (fh - 0.26) / 2, frontZ + ayvanD - 0.24);
+          col.castShadow = true;
+          styleGroup.add(col);
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.28), matWalnut);
+          cap.position.set(px, fBaseY + fh - 0.18, frontZ + ayvanD - 0.24);
+          styleGroup.add(cap);
+        }
+        const ayvanBeam = new THREE.Mesh(new THREE.BoxGeometry(ayvanW + 0.3, 0.22, ayvanD + 0.35), matWalnut);
+        ayvanBeam.position.set(0, fBaseY + fh - 0.04, frontZ + ayvanD / 2);
+        ayvanBeam.castShadow = true;
+        styleGroup.add(ayvanBeam);
+
+        const panjara = new THREE.Mesh(new THREE.BoxGeometry(ayvanW * 0.34, 0.72, 0.07), matWalnut);
+        panjara.position.set(-ayvanW * 0.28, fBaseY + 0.36, frontZ + ayvanD - 0.24);
+        styleGroup.add(panjara);
+        const panjaraR = panjara.clone();
+        panjaraR.position.x = ayvanW * 0.28;
+        styleGroup.add(panjaraR);
+      } else if (archStyle === "Classic") {
+        // Klassik burchak pilastrlar va qavatlararo belbog' karniz
+        [leftX + 0.18, rightX - 0.18].forEach(px => {
+          [frontZ + 0.04, backZ - 0.04].forEach(pz => {
+            const pil = new THREE.Mesh(new THREE.BoxGeometry(0.42, flCount * fh, 0.14), matSill);
+            pil.position.set(px, fBaseY + (flCount * fh) / 2, pz);
+            pil.castShadow = true;
+            styleGroup.add(pil);
+          });
+        });
+        for (let fi = 1; fi <= flCount; fi++) {
+          const by = fBaseY + fi * fh - 0.06;
+          const beltF = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.22, 0.16, 0.14), matSill);
+          beltF.position.set(0, by, frontZ + 0.04);
+          styleGroup.add(beltF);
+          const beltB = beltF.clone();
+          beltB.position.z = backZ - 0.04;
+          styleGroup.add(beltB);
+        }
+      } else if (archStyle === "Modern") {
+        // Modern dekorativ yog'och reyka paneli va soyabon kozerok
+        const slatBandL = new THREE.Mesh(new THREE.BoxGeometry(1.15, flCount * fh * 0.9, 0.08), matWoodSlat);
+        slatBandL.position.set(leftX + 0.9, fBaseY + (flCount * fh) / 2, frontZ + 0.04);
+        styleGroup.add(slatBandL);
+        const slatBandR = slatBandL.clone();
+        slatBandR.position.x = rightX - 0.9;
+        styleGroup.add(slatBandR);
+      } else if (archStyle === "Minimal") {
+        // Minimal: sof quyma kirish portali
+        const portal = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 1.4), matWoodSlat);
+        portal.position.set(0, fBaseY + fh - 0.35, frontZ + 0.7);
+        portal.castShadow = true;
+        styleGroup.add(portal);
+      }
+    }
+
     topY = currentTopY;
     const topFloor = activeDocFloors[flCount - 1];
     const roofPoly = (topFloor?.overhangPolygon && topFloor.overhangPolygon.length >= 3)
@@ -1742,7 +1833,7 @@ window.build3D = function (targetId) {
         topCeilings.add(ceilMesh);
       }
 
-      if (planner.roofType === "flat" || planner.style === "Hi-Tech") {
+      if (planner.roofType === "flat" || planner.style === "Hi-Tech" || planner.style === "Minimal") {
         const deck = extrudePlanPolygon(roofPoly, X, Z, 0.24, matRoof);
         if (deck) {
           deck.position.y = topY + 0.08;

@@ -1,6 +1,7 @@
 
 import dns from "node:dns";
 dns.setDefaultResultOrder("ipv4first");
+import crypto from "node:crypto";
 import fs from "node:fs";
 import "dotenv/config";
 import express from "express";
@@ -143,9 +144,41 @@ app.get(["/", "/logova"], (_req, res) => {
 });
 
 const SESSION_COOKIE = "imora_session";
+const GUEST_TRIAL_COOKIE = "imora_guest_trial";
+const GUEST_TRIAL_LIMIT = 3;
 const SESSION_DAYS = 365;
 const SESSION_SLIDE_THRESHOLD_MS = 350 * 24 * 60 * 60 * 1000;
 const AUTH_CODE_MINUTES = 10;
+
+function guestTrialSecret() {
+  return process.env.SESSION_SECRET || process.env.TELEGRAM_BOT_TOKEN || process.env.SUPABASE_SERVICE_ROLE_KEY || "imora-guest-trial-key";
+}
+
+function signGuestCount(count) {
+  const payload = String(Math.max(0, Math.min(99, Math.round(Number(count) || 0))));
+  const sig = crypto.createHmac("sha256", guestTrialSecret()).update(payload).digest("hex").slice(0, 24);
+  return `${payload}.${sig}`;
+}
+
+function readGuestTrialCount(req) {
+  const cookies = parseCookies(req.headers.cookie);
+  const raw = cookies[GUEST_TRIAL_COOKIE] || "";
+  const [payload, sig] = raw.split(".");
+  if (!payload || !sig) return 0;
+  const expected = crypto.createHmac("sha256", guestTrialSecret()).update(payload).digest("hex").slice(0, 24);
+  if (sig !== expected) return 0;
+  const num = Number(payload);
+  return Number.isInteger(num) && num >= 0 ? num : 0;
+}
+
+function setGuestTrialCookie(req, res, count) {
+  const maxAge = 30 * 24 * 60 * 60;
+  const isSecure = Boolean(process.env.VERCEL) || req.headers["x-forwarded-proto"] === "https";
+  res.append(
+    "Set-Cookie",
+    `${GUEST_TRIAL_COOKIE}=${encodeURIComponent(signGuestCount(count))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isSecure ? "; Secure" : ""}`
+  );
+}
 
 function parseCookies(header = "") {
   const result = {};
@@ -1263,8 +1296,13 @@ app.get("/api/auth/telegram/status", async (req, res) => {
 });
 
 app.get("/api/auth/me", async (req, res) => {
+  const guestTrialCount = readGuestTrialCount(req);
   if (!req.user) {
-    return res.status(401).json({ error: "Tizimga kirilmagan" });
+    return res.status(401).json({
+      error: "Tizimga kirilmagan",
+      guestTrialCount,
+      guestTrialLimit: GUEST_TRIAL_LIMIT
+    });
   }
   if (req.rawSessionToken) {
     setSessionCookie(req, res, req.rawSessionToken);
@@ -1510,6 +1548,15 @@ app.get("/api/knowledge", (req,res)=>{
 
 app.post("/api/plan", aiLimiter, async (req,res)=>{
   try{
+    const currentGuestCount = req.user ? 0 : readGuestTrialCount(req);
+    if (!req.user && currentGuestCount >= GUEST_TRIAL_LIMIT) {
+      return res.status(403).json({
+        error: `Bepul sinov limiti tugadi (${GUEST_TRIAL_LIMIT} ta loyiha). Yangi loyiha hisoblash va yuklab olish uchun ro‘yxatdan o‘ting.`,
+        guestTrialUsed: true,
+        guestTrialCount: currentGuestCount,
+        guestTrialLimit: GUEST_TRIAL_LIMIT
+      });
+    }
     const project = normalizeProject(req.body);
     const {prompt,area,floors,rooms,budget,city,style,user,wallType,foundationType,roofType,seismicZone}=project;
     const region = cityCoef(city);
@@ -1609,6 +1656,11 @@ app.post("/api/plan", aiLimiter, async (req,res)=>{
       ? masters
       : masters.map(m => ({ ...m, phone: maskPhoneForGuest(m.phone), phoneLocked: true }));
 
+    const nextGuestCount = req.user ? 0 : currentGuestCount + 1;
+    if (!req.user) {
+      setGuestTrialCookie(req, res, nextGuestCount);
+    }
+
     res.json({
       project,materials,boq,tools,masters:safeMasters,prediction:pred,suppliers:safeSuppliers,assessment,
       knowledgeRules:assessment.knowledgeRules,stageCosts,tiers,promptAnalysis,validation,
@@ -1616,7 +1668,9 @@ app.post("/api/plan", aiLimiter, async (req,res)=>{
       costs:{materialTotal,workCost,rentCost,transportCost,totalCost},
       aiText: aiResult.text,
       aiProvider: aiResult.provider,
-      aiModel: aiResult.model
+      aiModel: aiResult.model,
+      guestTrialCount: nextGuestCount,
+      guestTrialLimit: GUEST_TRIAL_LIMIT
     });
   }catch(e){console.error(e);res.status(e.status || 500).json({error:e.status ? e.message : "Plan yaratishda xatolik"})}
 });

@@ -291,7 +291,9 @@ let favoriteListingIds = JSON.parse(localStorage.getItem(STORAGE_FAVORITES_KEY) 
 let telegramPollTimer = null;
 let phoneOtpState = { phone: "", requestId: "" };
 let guestCity = "Toshkent";
-let guestTrialUsed = localStorage.getItem(STORAGE_GUEST_TRIAL_KEY) === "1";
+let guestTrialCount = Number(localStorage.getItem("imora_guest_trial_count") || (localStorage.getItem(STORAGE_GUEST_TRIAL_KEY) === "1" ? 1 : 0));
+let guestTrialLimit = 3;
+let guestTrialUsed = guestTrialCount >= guestTrialLimit;
 let guestSessionActive = false;
 let preferredAuthRole = "customer";
 let preferredPartnerType = "";
@@ -309,10 +311,10 @@ let currentSurveyStep = 1;
 let surveyAnswers = {
   city: "Toshkent",
   floors: 2,
-  area: 160,
+  area: 0,
   style: "Modern",
   wallType: "brick",
-  budget: 650,
+  budget: 0,
   prompt: ""
 };
 
@@ -381,19 +383,31 @@ function showLogin(event, directLogin = false, reason = "") {
     openLoginCard(reason, wantsLogova ? "logova" : "login");
     return;
   }
-  if (guestTrialUsed && currentPlan?.project) {
+  if (guestTrialCount >= guestTrialLimit && currentPlan?.project) {
     preferredAuthRole = "customer";
     enterGuestApp("result");
-    showToast("Sizning bepul sinov loyihangiz tiklandi. Yuklab olish yoki yangi hisob uchun ro‘yxatdan o‘ting.");
+    showToast("Bepul sinov loyihalari limiti tugadi (3/3). Yuklab olish yoki yangisi uchun ro‘yxatdan o‘ting.");
     return;
   }
   byId("landingPage")?.classList.add("hidden");
   byId("app")?.classList.add("hidden");
   const registerPage = byId("registerPage");
   registerPage?.classList.remove("hidden");
-  chooseVisitorTrack("customer");
+  chooseVisitorTrack("customer", true);
   registerPage?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
+
+window.startFreshGuestSurvey = function startFreshGuestSurvey() {
+  if (currentUser) {
+    openPage("planner");
+    return;
+  }
+  if (guestTrialCount >= guestTrialLimit) {
+    requireRegisteredUser("Bepul sinov limiti tugadi (3/3). Yangi loyiha hisoblash va yuklab olish uchun ro‘yxatdan o‘ting.", currentActivePage || "result");
+    return;
+  }
+  showLogin(null, false);
+};
 
 function openPartnerGate(event) {
   if (event) event.preventDefault();
@@ -479,6 +493,8 @@ function openLoginCard(reason = "", track = "login") {
   byId("tgStepWait")?.classList.add("hidden");
   byId("tgStepOnboarding")?.classList.add("hidden");
   byId("tgStepForm")?.classList.remove("hidden");
+  byId("phoneRequestStage")?.classList.remove("hidden");
+  byId("phoneOtpPanel")?.classList.add("hidden");
 
   const banner = byId("authGateBanner");
   const isProvider = track === "provider";
@@ -517,16 +533,16 @@ function openLoginCard(reason = "", track = "login") {
   registerPage?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function chooseVisitorTrack(track) {
+function chooseVisitorTrack(track, forceFresh = false) {
   if (track === "provider") {
     openLoginCard("", "provider");
     return;
   }
 
   preferredAuthRole = "customer";
-  if (guestTrialUsed && currentPlan?.project) {
+  if (!forceFresh && guestTrialCount >= guestTrialLimit && currentPlan?.project) {
     enterGuestApp("result");
-    showToast("Sizning bepul sinov loyihangiz tiklandi. Yuklab olish yoki yangi hisob uchun ro‘yxatdan o‘ting.");
+    showToast("Bepul sinov limiti tugadi (3/3). Yuklab olish yoki yangi hisob uchun ro‘yxatdan o‘ting.");
     return;
   }
 
@@ -576,21 +592,37 @@ function prevSurveyStep() {
 }
 
 function nextSurveyStep() {
+  if (currentSurveyStep === 2) {
+    const enteredArea = Number(byId("surveyAreaCustom")?.value || surveyAnswers.area || 0);
+    if (!Number.isFinite(enteredArea) || enteredArea < 30 || enteredArea > 1500) {
+      showToast("Iltimos, uy maydonini kiriting (30–1500 m²).", false);
+      byId("surveyAreaCustom")?.focus();
+      return;
+    }
+    surveyAnswers.area = enteredArea;
+  }
   if (currentSurveyStep < 4) {
     currentSurveyStep += 1;
     renderSurveyStep();
     return;
   }
+  const enteredBudget = Number(byId("surveyBudgetCustom")?.value || surveyAnswers.budget || 0);
+  if (!Number.isFinite(enteredBudget) || enteredBudget < 30 || enteredBudget > 20000) {
+    showToast("Iltimos, mo‘ljallangan byudjetni kiriting (masalan: 650 mln).", false);
+    byId("surveyBudgetCustom")?.focus();
+    return;
+  }
+  surveyAnswers.budget = enteredBudget;
   finishGuestSurvey();
 }
 
 async function finishGuestSurvey() {
-  const customArea = Number(byId("surveyAreaCustom")?.value);
-  if (Number.isFinite(customArea) && customArea >= 40) {
+  const customArea = Number(byId("surveyAreaCustom")?.value || surveyAnswers.area);
+  if (Number.isFinite(customArea) && customArea >= 30) {
     surveyAnswers.area = customArea;
   }
-  const customBudget = Number(byId("surveyBudgetCustom")?.value);
-  if (Number.isFinite(customBudget) && customBudget >= 50) {
+  const customBudget = Number(byId("surveyBudgetCustom")?.value || surveyAnswers.budget);
+  if (Number.isFinite(customBudget) && customBudget >= 30) {
     surveyAnswers.budget = customBudget;
   }
   const promptText = inputValue("surveyPromptInput").trim();
@@ -702,6 +734,8 @@ function cancelTelegramAuth() {
   byId("tgStepOnboarding")?.classList.add("hidden");
   if (byId("entryGate")?.classList.contains("hidden") && byId("guestSurveyBox")?.classList.contains("hidden")) {
     byId("tgStepForm")?.classList.remove("hidden");
+  byId("phoneRequestStage")?.classList.remove("hidden");
+  byId("phoneOtpPanel")?.classList.add("hidden");
   }
   const startBtn = byId("tgStartBtn");
   if (startBtn) startBtn.disabled = false;
@@ -716,6 +750,7 @@ function resetPhoneOtp() {
   showAuthError("");
   byId("phoneOtpPanel")?.classList.add("hidden");
   byId("phoneOtpBotLinkRow")?.classList.add("hidden");
+  byId("phoneRequestStage")?.classList.remove("hidden");
   if (byId("phoneOtpCodeInput")) byId("phoneOtpCodeInput").value = "";
   byId("authPhoneInput")?.focus();
 }
@@ -780,10 +815,11 @@ async function requestPhoneOtp() {
       botLinkRow?.classList.remove("hidden");
     }
 
+    byId("phoneRequestStage")?.classList.add("hidden");
     panel?.classList.remove("hidden");
     if (byId("phoneOtpCodeInput")) {
       byId("phoneOtpCodeInput").value = "";
-      if (data.mode === "sent") byId("phoneOtpCodeInput").focus();
+      byId("phoneOtpCodeInput").focus();
     }
   } catch (_e) {
     showAuthError("Server bilan bog‘lanib bo‘lmadi.");
@@ -1456,7 +1492,14 @@ async function enterGuestApp(initialPage = "customer-home") {
   byId("landingPage")?.classList.add("hidden");
   byId("registerPage")?.classList.add("hidden");
   byId("app")?.classList.remove("hidden");
-  setText("userMini", `Mehmon (${guestCity}) · 1 bepul sinov`);
+  const left = Math.max(0, guestTrialLimit - guestTrialCount);
+  setText("userMini", `Mehmon (${guestCity}) · ${left} ta sinov qoldi`);
+  const bannerSub = byId("guestTrialBannerSub");
+  if (bannerSub) {
+    bannerSub.textContent = left > 0
+      ? `AI smeta, 3D model va bozordan foydalanishingiz mumkin (cookie bo‘yicha yana ${left} ta bepul sinov qoldi). Yuklab olish va sotuvchi raqamlari kirishdan keyin ochiladi.`
+      : `Bepul sinov limiti tugadi (${guestTrialCount}/${guestTrialLimit}). Yangi smeta va yuklab olish uchun ro‘yxatdan o‘ting.`;
+  }
   setText("authActionBtn", "Kirish / Ro‘yxat");
   byId("adminNavBtn")?.classList.add("hidden");
   byId("adminSideBtn")?.classList.add("hidden");
@@ -1607,6 +1650,19 @@ async function init() {
       }
     }
     // Only sign out if server explicitly rejects token/cookie (401/403)
+    if (response.status === 401 || response.status === 403) {
+      try {
+        const guestMeta = await response.json();
+        if (typeof guestMeta.guestTrialCount === "number") {
+          guestTrialCount = guestMeta.guestTrialCount;
+          guestTrialLimit = guestMeta.guestTrialLimit || 3;
+          guestTrialUsed = guestTrialCount >= guestTrialLimit;
+          localStorage.setItem("imora_guest_trial_count", String(guestTrialCount));
+          if (guestTrialUsed) localStorage.setItem(STORAGE_GUEST_TRIAL_KEY, "1");
+          else localStorage.removeItem(STORAGE_GUEST_TRIAL_KEY);
+        }
+      } catch (_e) {}
+    }
     if (response.status !== 401 && response.status !== 403) {
       return;
     }
@@ -1803,9 +1859,9 @@ async function fetchPlan() {
 }
 
 async function createPlan() {
-  if (!currentUser && guestTrialUsed) {
+  if (!currentUser && guestTrialCount >= guestTrialLimit) {
     requireRegisteredUser(
-      "1 martalik bepul AI smeta sinovingiz ishlatildi. Yangi smeta hisoblash va saqlash uchun ro‘yxatdan o‘ting.",
+      `Bepul AI smeta sinov limiti tugadi (${guestTrialCount}/${guestTrialLimit}). Yangi smeta hisoblash va yuklab olish uchun ro‘yxatdan o‘ting.`,
       "planner"
     );
     return null;
@@ -1826,6 +1882,14 @@ async function createPlan() {
 
   setAiLoadingState(false);
   if (data.error) {
+    if (data.guestTrialUsed) {
+      guestTrialCount = data.guestTrialCount ?? guestTrialLimit;
+      guestTrialUsed = true;
+      localStorage.setItem("imora_guest_trial_count", String(guestTrialCount));
+      localStorage.setItem(STORAGE_GUEST_TRIAL_KEY, "1");
+      requireRegisteredUser(data.error, "planner");
+      return null;
+    }
     setText("aiText", data.error);
     return null;
   }
@@ -1839,8 +1903,13 @@ async function createPlan() {
 
   currentPlan = data;
   if (!currentUser) {
-    guestTrialUsed = true;
-    localStorage.setItem(STORAGE_GUEST_TRIAL_KEY, "1");
+    guestTrialCount = Number(data.guestTrialCount ?? (guestTrialCount + 1));
+    guestTrialLimit = Number(data.guestTrialLimit ?? 3);
+    guestTrialUsed = guestTrialCount >= guestTrialLimit;
+    localStorage.setItem("imora_guest_trial_count", String(guestTrialCount));
+    if (guestTrialUsed) localStorage.setItem(STORAGE_GUEST_TRIAL_KEY, "1");
+    const left = Math.max(0, guestTrialLimit - guestTrialCount);
+    setText("userMini", `Mehmon (${guestCity}) · ${left} ta sinov qoldi`);
     try {
       localStorage.setItem(STORAGE_GUEST_PLAN_KEY, JSON.stringify(data));
     } catch (_e) {
