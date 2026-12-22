@@ -3,20 +3,66 @@ let serviceCatalogPromise;
 let serviceInboxType;
 let serviceInboxVersion = 0;
 
-async function loadMasterDirectory() {
-  const box = byId('masterDirectory');
-  if (!box) return;
-  try {
-    const data = await requestJson('/api/master-directory');
-    if (data.error) throw new Error(data.error);
-    box.innerHTML = data.masters?.length ? data.masters.map((m, i) => `
-      <div class="itemCard"><h3>${escapeHtml(m.name)}</h3>
-      <p>${escapeHtml(m.specialty)} · ${escapeHtml(m.region)}</p>
-      <p>${escapeHtml(m.experience)}</p><p>${escapeHtml(m.description)}</p>
-      <button type="button" class="btn ghost small" onclick="showMasterContact(${i})">Telefon</button>
-      <p id="masterContact_${i}"></p></div>`).join('') : '<p>Ustalar hali kiritilmagan.</p>';
-    window.masterDirectoryKeys = (data.masters || []).map(m => m.source_key);
-  } catch (e) { box.textContent = e.message || 'Katalogni yuklab bo‘lmadi.'; }
+let masterDirectoryCache = null;
+let masterDirectoryPending = null;
+function getMasterDirectory() {
+  if (masterDirectoryCache) return Promise.resolve(masterDirectoryCache);
+  if (!masterDirectoryPending) masterDirectoryPending = requestJson('/api/master-directory')
+    .then(data => {
+      if (data.error || !Array.isArray(data.masters)) throw new Error(data.error || 'Katalog yuklanmadi.');
+      masterDirectoryCache = data.masters;
+      window.masterDirectoryKeys = data.masters.map(m => m.source_key);
+      return masterDirectoryCache;
+    }).catch(() => []).finally(() => { masterDirectoryPending = null; });
+  return masterDirectoryPending;
+}
+
+function normalizeMasterText(value) {
+  return String(value || '').toLowerCase().replace(/[‘’ʻ'`]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+function filterMasterDirectory(list, filters) {
+  const { q, city, catId, itemId, pMin, pMax, unit } = filters;
+  const kind = inputValue('mpFilterMasterKind', 'all');
+  const exp = Number(inputValue('mpFilterExp', '0'));
+  const category = (marketplaceCatalog.categories || []).find(c => String(c.id) === String(catId));
+  const item = (marketplaceCatalog.items || []).find(i => String(i.id) === String(itemId));
+  const patterns = {
+    'master-devor-qurish': /gisht|devor|blok|terish|qurilish/,
+    'master-poydevor-beton': /beton|poydevor|fundament|monolit/,
+    'master-santexnika': /santex|quvur|kanalizatsiya/,
+    'master-elektr': /elektr|kabel|yoritish/,
+    'master-tom': /tom|krovlya/,
+    'master-pardozlash': /pardoz|malyar|suvoq|boyash|oboy|shpaklyovka|gipsokarton|laminat/,
+    'master-kafel': /kafel|plitka/,
+    'master-isitish': /isitish|radiator/,
+    'master-deraza-eshik': /deraza|eshik/,
+    'master-ventilyatsiya': /ventilyats|konditsioner/,
+    'master-fasad-tashqi': /fasad|tashqi|travertin/,
+    'master-yogoch': /yogoch|taxta|karkas/
+  };
+  return list.filter(m => {
+    const hay = normalizeMasterText([m.name,m.specialty,m.description,m.region,m.experience].join(' '));
+    if (q && !normalizeMasterText(q).split(' ').every(w => hay.includes(w))) return false;
+    if (city !== 'all' && !normalizeMasterText(m.region).includes(normalizeMasterText(city))) return false;
+    if (kind === 'brigade' || Number((String(m.experience).match(/\d+/) || [0])[0]) < exp) return false;
+    if (pMin || pMax || (unit && unit !== 'all')) return false;
+    if (category && patterns[category.slug] && !patterns[category.slug].test(hay)) return false;
+    if (item && !normalizeMasterText(item.name).split(' ').filter(w => w.length > 3).some(w => hay.includes(w.slice(0, Math.max(4, w.length - 2))))) return false;
+    return true;
+  });
+}
+function renderDirectoryMasterCard(m) {
+  const i = masterDirectoryCache.indexOf(m);
+  const initial = escapeHtml(String(m.name || '?').trim().charAt(0).toUpperCase());
+  return `<article class="directoryMasterCard">
+    <div class="directoryMasterHead"><span class="directoryMasterInitial">${initial}</span>
+      <div><h3>${escapeHtml(m.name)}</h3><div class="directoryMasterRole">${escapeHtml(m.specialty)}</div></div></div>
+    <div class="directoryMasterFacts"><span>${escapeHtml(m.region)}</span><span>${escapeHtml(m.experience)} tajriba</span></div>
+    <p class="directoryMasterDesc">${escapeHtml(m.description)}</p>
+    <div class="directoryMasterFoot"><span class="directoryMasterStatus">Hisob ulanmagan</span>
+      <button type="button" onclick="showMasterContact(${i})">Telefon</button></div>
+    <p id="masterContact_${i}" class="directoryMasterContact" aria-live="polite"></p>
+  </article>`;
 }
 
 async function showMasterContact(i) {

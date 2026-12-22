@@ -1902,7 +1902,6 @@ function openPage(name, options = {}) {
   if (name === "projects") renderSavedProjects();
   if (name === "tenders") loadTendersData();
   if (name === "marketplace-all") {
-    if (typeof loadMasterDirectory === 'function') loadMasterDirectory();
     loadMarketplaceCatalog().then(() => {
       syncMarketplaceFilterOptions();
       renderMarketplaceActiveTab();
@@ -3802,7 +3801,10 @@ function resetMarketplaceFilters() {
   renderMarketplaceActiveTab();
 }
 
+let marketplaceRenderVersion = 0;
 async function renderMarketplaceActiveTab() {
+  const version = ++marketplaceRenderVersion;
+  const tab = activeMarketplaceTab;
   const params = new URLSearchParams();
   params.set("kind", activeMarketplaceTab);
   const q = inputValue("listingSearch").trim();
@@ -3846,7 +3848,10 @@ async function renderMarketplaceActiveTab() {
     if (data.groupedCounts) marketplaceCounts = data.groupedCounts;
   } catch (_e) {}
 
-  setText("mpTabCountService", String(marketplaceCounts.service || 0));
+  const directory = await getMasterDirectory();
+  if (version !== marketplaceRenderVersion || tab !== activeMarketplaceTab) return;
+  const masterTotal = (marketplaceCounts.service || 0) + directory.length;
+  setText("mpTabCountService", String(masterTotal));
   setText("mpTabCountProduct", String(marketplaceCounts.product || 0));
   setText("mpTabCountRental", String(marketplaceCounts.rental || 0));
 
@@ -3861,18 +3866,20 @@ async function renderMarketplaceActiveTab() {
   const hint = byId("marketSearchCrossHint");
   if (hint) {
     if (q) {
-      hint.textContent = `Qidiruv natijasi: Ustalar (${marketplaceCounts.service || 0}) · Materiallar (${marketplaceCounts.product || 0}) · Texnika (${marketplaceCounts.rental || 0})`;
+      hint.textContent = `Qidiruv natijasi: Ustalar (${masterTotal}) · Materiallar (${marketplaceCounts.product || 0}) · Texnika (${marketplaceCounts.rental || 0})`;
       hint.classList.remove("hidden");
     } else {
       hint.classList.add("hidden");
     }
   }
-  setText("marketResultCount", `Topildi: ${sorted.length} ta tasdiqlangan e’lon`);
+  const directoryMatches = tab === 'service' ? filterMasterDirectory(directory, { q, city, catId, itemId, pMin, pMax, unit }) : [];
+  const resultCount = sorted.length + directoryMatches.length;
+  setText("marketResultCount", `Topildi: ${resultCount} ta natija`);
 
   const allBox = byId("allListings");
   if (allBox) {
-    allBox.innerHTML = sorted.length
-      ? sorted.map(item => listingCard(item)).join("")
+    allBox.innerHTML = resultCount
+      ? sorted.map(item => listingCard(item)).join("") + directoryMatches.map(renderDirectoryMasterCard).join("")
       : `<div class="emptyState" style="grid-column:1/-1"><h3>Bu bo‘limda mos tasdiqlangan e’lon topilmadi.</h3><p>Boshqa tabni ko‘ring yoki filtrlarni tozalang.</p><button type="button" class="btn small" onclick="resetMarketplaceFilters()">Tozalash</button></div>`;
   }
   window.renderEmbeddedMarketplaceMap?.(sorted);
