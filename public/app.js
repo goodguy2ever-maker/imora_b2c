@@ -337,8 +337,8 @@ const ROLE_PAGES = {
     "tenders",
     "marketplace-all",
     "ready-projects",
-    "messages",
-    "favorites",
+    // "messages",
+    // "favorites",
     "settings",
     "planner",
     "market",
@@ -354,8 +354,8 @@ const ROLE_PAGES = {
     "tenders",
     "marketplace-all",
     "ready-projects",
-    "messages",
-    "favorites",
+    // "messages",
+    // "favorites",
     "settings",
     "planner",
     "market",
@@ -1800,8 +1800,8 @@ function canOpenPage(name) {
       "equipment",
       "marketplace-all",
       "ready-projects",
-      "messages",
-      "favorites",
+      // "messages",
+      // "favorites",
       "projects"
     ]).has(name);
   }
@@ -3215,7 +3215,7 @@ function renderMaterialCard(item) {
 
   return `
     <div class="itemCard mpCard">
-      ${canOrder ? `<button class="favBtn ${liked ? "active" : ""}" onclick="toggleFavoriteListing('${safeId}')" title="Yoqtirganlarga saqlash">☆</button>` : ""}
+      ${"" /* canOrder ? `<button class="favBtn ${liked ? "active" : ""}" onclick="toggleFavoriteListing('${safeId}')" title="Yoqtirganlarga saqlash">☆</button>` : "" */}
       ${cover ? `<img class="mpCardCoverImg" src="${escapeHtml(cover)}" alt="${escapeHtml(item.title)}">` : ""}
       <span class="status ${item.deliveryAvailable ? "ok" : "warn"}">${item.deliveryAvailable ? "Yetkazib berish bor" : "Olib ketish"}</span>
       <h3 style="margin-top:6px">${escapeHtml(item.title)}</h3>
