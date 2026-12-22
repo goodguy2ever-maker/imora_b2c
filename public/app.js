@@ -330,7 +330,6 @@ const ROLE_PAGES = {
     "projects",
     "tenders",
     "marketplace-all",
-    "map",
     "ready-projects",
     "messages",
     "favorites",
@@ -341,14 +340,13 @@ const ROLE_PAGES = {
     "ai3d",
     "result"
   ]),
-  provider: new Set(["provider", "provider-home", "marketplace-all", "map", "market", "settings"]),
+  provider: new Set(["provider", "provider-home", "marketplace-all", "market", "settings"]),
   admin: new Set([
     "admin",
     "customer-home",
     "projects",
     "tenders",
     "marketplace-all",
-    "map",
     "ready-projects",
     "messages",
     "favorites",
@@ -1661,13 +1659,6 @@ function openPage(name, options = {}) {
     if (!currentListings.length) loadListings();
     else renderMarketplaceActiveTab();
   }
-  if (name === "map") {
-    if (!currentListings.length) {
-      loadListings().then(() => window.initAndRender2GisMap?.());
-    } else {
-      window.initAndRender2GisMap?.();
-    }
-  }
   if (name === "provider") {
     loadPartnerDashboard();
   }
@@ -1699,7 +1690,6 @@ function canOpenPage(name) {
       "market",
       "equipment",
       "marketplace-all",
-      "map",
       "tenders",
       "ready-projects",
       "messages",
@@ -3314,6 +3304,7 @@ async function renderMarketplaceActiveTab() {
       ? sorted.map(item => listingCard(item)).join("")
       : `<div class="emptyState" style="grid-column:1/-1"><h3>Bu bo‘limda mos tasdiqlangan e’lon topilmadi.</h3><p>Boshqa tabni ko‘ring yoki filtrlarni tozalang.</p><button type="button" class="btn small" onclick="resetMarketplaceFilters()">↺ Tozalash</button></div>`;
   }
+  window.renderEmbeddedMarketplaceMap?.(sorted);
 }
 
 async function openMarketplaceDetailModal(id, fromOwn = false) {
@@ -3398,8 +3389,12 @@ window.getImoraMapBridgeState = function getImoraMapBridgeState() {
 };
 
 window.openMapPage = function openMapPage(mode = "marketplace") {
-  window.__imoraRequestedMapMode = mode;
-  openPage("map");
+  window.__imoraRequestedBoqFocus = mode === "boq";
+  openPage("marketplace-all");
+  const isMobile = window.innerWidth <= 980;
+  setTimeout(() => {
+    window.setMarketplaceView?.(isMobile ? "map" : "split", mode === "boq");
+  }, 40);
 };
 
 function renderFavorites() {

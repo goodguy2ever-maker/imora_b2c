@@ -9,12 +9,13 @@
   let mapInstance = null;
   let markerObjects = [];
   let houseMarker = null;
-  let houseCoords = null; // { lat, lng }
-  let activeMode = "marketplace"; // "marketplace" | "boq"
-  let activeKindFilter = "all"; // "all" | "product" | "rental" | "service" | "boq_only"
+  let houseCoords = null;
+  let activeView = "list"; // "list" | "split" | "map"
+  let boqFocusEnabled = false;
   let isNightTheme = false;
   let isPlacingHousePin = false;
   let selectedListingId = "";
+  let latestItems = [];
 
   function esc(v) {
     if (typeof window.escapeHtml === "function") return window.escapeHtml(v);
@@ -94,18 +95,15 @@
     return raw.length > 14 ? `${raw.slice(0, 13)}…` : raw;
   }
 
-  function buildBoqMatchMap(plan) {
+  function matchListingAgainstBoq(item, plan) {
     const materials = Array.isArray(plan?.materials) ? plan.materials : [];
     const tools = Array.isArray(plan?.tools) ? plan.tools : [];
-    return { materials, tools };
-  }
+    if (!materials.length && !tools.length) return null;
 
-  function matchListingAgainstBoq(item, boqInfo) {
-    if (!boqInfo || (!boqInfo.materials.length && !boqInfo.tools.length)) return null;
     const catalogKey = String(item.catalogKey || "").toLowerCase();
     const titleLower = `${item.title || ""} ${item.itemName || ""}`.toLowerCase();
 
-    for (const mat of boqInfo.materials) {
+    for (const mat of materials) {
       const mKey = String(mat.catalogKey || "").toLowerCase();
       const mName = String(mat.name || "").toLowerCase();
       const matched = (catalogKey && mKey && catalogKey === mKey) ||
@@ -123,7 +121,7 @@
     }
 
     if (item.listingKind === "rental") {
-      for (const tool of boqInfo.tools) {
+      for (const tool of tools) {
         const tName = String(tool.name || "").toLowerCase();
         if (tName && (titleLower.includes(tName.split(" ")[0]) || tName.includes(titleLower.split(" ")[0]))) {
           const days = Number(tool.days || 1);
@@ -141,36 +139,31 @@
     return null;
   }
 
-  function enrichMapItems() {
+  function enrichItems(itemsInput) {
     const state = typeof window.getImoraMapBridgeState === "function"
       ? window.getImoraMapBridgeState()
       : { listings: [], plan: null, city: "Toshkent" };
-    const boqInfo = buildBoqMatchMap(state.plan);
-    const items = (state.listings || []).map(item => {
-      const boqMatch = matchListingAgainstBoq(item, boqInfo);
-      const distanceKm = houseCoords ? haversineKm(houseCoords, { lat: item.lat, lng: item.lng }) : null;
-      return { ...item, boqMatch, distanceKm };
-    });
+    const sourceList = Array.isArray(itemsInput) ? itemsInput : (latestItems.length ? latestItems : state.listings || []);
+    const enriched = sourceList.map(item => ({
+      ...item,
+      boqMatch: matchListingAgainstBoq(item, state.plan),
+      distanceKm: houseCoords ? haversineKm(houseCoords, { lat: item.lat, lng: item.lng }) : null
+    }));
 
-    const filtered = items.filter(it => {
-      if (activeKindFilter === "product") return it.listingKind === "product";
-      if (activeKindFilter === "rental") return it.listingKind === "rental";
-      if (activeKindFilter === "service") return it.listingKind === "service";
-      if (activeKindFilter === "boq_only") return Boolean(it.boqMatch);
-      return true;
-    });
+    const displayed = boqFocusEnabled
+      ? enriched.filter(i => i.boqMatch || enriched.every(x => !x.boqMatch))
+      : enriched;
 
-    filtered.sort((a, b) => {
-      if (activeMode === "boq") {
-        const ab = a.boqMatch ? 1 : 0;
-        const bb = b.boqMatch ? 1 : 0;
-        if (ab !== bb) return bb - ab;
+    displayed.sort((a, b) => {
+      if (boqFocusEnabled) {
+        const diff = (b.boqMatch ? 1 : 0) - (a.boqMatch ? 1 : 0);
+        if (diff !== 0) return diff;
       }
       if (a.distanceKm !== null && b.distanceKm !== null) return a.distanceKm - b.distanceKm;
       return 0;
     });
 
-    return { filtered, allCount: items.length, state };
+    return { items: displayed, state };
   }
 
   function clearMapMarkers() {
@@ -184,25 +177,19 @@
     }
   }
 
-  function renderMapBoqBanner(state, filtered) {
+  function renderBoqHintBanner(state, items) {
     const box = el("mapBoqSummaryBanner");
     if (!box) return;
-    if (activeMode !== "boq") {
+    if (!boqFocusEnabled && !houseCoords) {
       box.classList.add("hidden");
       return;
     }
     const plan = state.plan;
-    const boqMatchedCount = filtered.filter(i => i.boqMatch).length;
+    const matched = items.filter(i => i.boqMatch).length;
     box.classList.remove("hidden");
     box.innerHTML = plan?.project
-      ? `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
-          <span><b>🏠 Faol loyiha Bill of Quantities:</b> ${Math.round(Number(plan.project.area || 0) * Number(plan.project.floors || 1))} m² (${esc(plan.project.city || "Toshkent")}) · Mos takliflar: <b>${boqMatchedCount}</b> ta</span>
-          <small style="color:var(--muted)">To‘q sariq markerlar — loyihangizga mos material/texnikalar. Masofa tanlangan uy nuqtasidan hisoblanadi.</small>
-        </div>`
-      : `<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
-          <span><b>🏠 Uy + Bill of Quantities rejimi:</b> Xaritada uy nuqtasini belgilang va eng yaqin do‘konlarni ko‘ring.</span>
-          <button type="button" class="btn ghost small" onclick="openPage('planner')">📐 Loyiha smetasini tuzish</button>
-        </div>`;
+      ? `<b>🏠 Uyim + Bill of Quantities:</b> ${Math.round(Number(plan.project.area || 0) * Number(plan.project.floors || 1))} m² (${esc(plan.project.city || "Toshkent")}) · Smetaga mos: <b>${matched} ta</b> e’lon.${houseCoords ? " Masofalar belgilangan uy nuqtasidan hisoblandi." : ""}`
+      : `<b>📍 Uy joyi belgilandi:</b> Barcha markerlarda uyingizdan bo‘lgan masofa (km) ko‘rsatildi.`;
   }
 
   function renderBottomCard(item) {
@@ -216,67 +203,34 @@
     const priceText = Number(item.price) > 0
       ? `${Number(item.price).toLocaleString("uz-UZ")} so‘m / ${esc(item.unit || "dona")}`
       : "Kelishiladi";
-    const distBadge = item.distanceKm !== null
-      ? `<span class="badge">📍 ${item.distanceKm} km</span>`
-      : "";
+    const distBadge = item.distanceKm !== null ? `<span class="badge">📍 ${item.distanceKm} km</span>` : "";
     const boqHtml = item.boqMatch
-      ? `<p style="margin:6px 0 0;font-size:12.5px;color:#b45309;font-weight:700">🎯 Bill of Quantities: ${esc(item.boqMatch.boqName)} (${item.boqMatch.boqQty} ${esc(item.boqMatch.boqUnit)})${item.boqMatch.estimatedTotal ? ` ≈ ${item.boqMatch.estimatedTotal.toLocaleString("uz-UZ")} so‘m` : ""}</p>`
+      ? `<p style="margin:4px 0 0;font-size:12px;color:#b45309;font-weight:700">🎯 BOQ: ${esc(item.boqMatch.boqName)} (${item.boqMatch.boqQty} ${esc(item.boqMatch.boqUnit)})${item.boqMatch.estimatedTotal ? ` ≈ ${item.boqMatch.estimatedTotal.toLocaleString("uz-UZ")} so‘m` : ""}</p>`
       : "";
 
     card.classList.remove("hidden");
     card.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
         <div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:3px">
             <span class="badge">${kindShortBadge(item)} ${esc(item.typeLabel || "E’lon")}</span>
             ${distBadge}
             <span style="font-size:12px;color:var(--muted)">${esc(item.city)}${item.address ? ` · ${esc(item.address)}` : ""}</span>
           </div>
-          <h4 style="margin:2px 0;font-size:16px">${esc(item.title)} — <span style="color:#d48024">${priceText}</span></h4>
-          <p style="margin:2px 0;font-size:13px;color:var(--muted)">Hamkor: <b>${esc(item.business)}</b> · Tel: <b>${esc(item.phone || "+998 •• ••• •• ••")}</b></p>
+          <h4 style="margin:2px 0;font-size:15px">${esc(item.title)} — <span style="color:#d48024">${priceText}</span></h4>
+          <p style="margin:0;font-size:12.5px;color:var(--muted)">Hamkor: <b>${esc(item.business)}</b> · Tel: <b>${esc(item.phone || "+998 •• ••• •• ••")}</b></p>
           ${boqHtml}
         </div>
         <button type="button" class="sideCloseBtn" style="display:inline-flex" onclick="closeMapBottomCard()">✕</button>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
         <button type="button" class="btn small" onclick="openMarketplaceDetailModal('${esc(item.id)}')">Batafsil</button>
         <button type="button" class="btn ghost small" onclick="orderListing('${esc(item.id)}')">Buyurtma / Aloqa</button>
       </div>
     `;
   }
 
-  function renderSideList(items) {
-    const listBox = el("mapSideList");
-    const countEl = el("mapSideCount");
-    if (countEl) countEl.textContent = `${items.length} ta`;
-    if (!listBox) return;
-
-    if (!items.length) {
-      listBox.innerHTML = `<div class="itemCard"><p style="margin:0;color:var(--muted)">Tanlangan filtr bo‘yicha xaritada tasdiqlangan e’lon topilmadi.</p></div>`;
-      return;
-    }
-
-    listBox.innerHTML = items.map(item => {
-      const activeCls = String(item.id) === String(selectedListingId) ? "border:1.5px solid #d48024;" : "";
-      const priceText = Number(item.price) > 0
-        ? `${Number(item.price).toLocaleString("uz-UZ")} so‘m / ${esc(item.unit)}`
-        : "Kelishiladi";
-      return `
-        <div class="itemCard" style="padding:12px;cursor:pointer;${activeCls}" onclick="focusMapListing('${esc(item.id)}')">
-          <div style="display:flex;justify-content:space-between;gap:6px;align-items:center">
-            <span class="badge">${kindShortBadge(item)} ${esc(item.typeLabel || "E’lon")}</span>
-            ${item.distanceKm !== null ? `<b style="font-size:12px;color:#0f766e">📍 ${item.distanceKm} km</b>` : ""}
-          </div>
-          <h4 style="margin:6px 0 3px;font-size:14.5px">${esc(item.title)}</h4>
-          <p style="margin:0;font-size:12.5px;color:var(--muted)">${esc(item.business)} · ${esc(item.city)}</p>
-          <p style="margin:4px 0 0;font-size:13px;font-weight:800;color:#11182b">${priceText}</p>
-          ${item.boqMatch ? `<small style="display:block;margin-top:4px;color:#b45309;font-weight:700">⭐ BOQ mos: ${item.boqMatch.boqQty} ${esc(item.boqMatch.boqUnit)}</small>` : ""}
-        </div>
-      `;
-    }).join("");
-  }
-
-  function renderMapMarkers(items) {
+  function renderMarkers(items) {
     if (!mapInstance || !window.mapgl) return;
     clearMapMarkers();
 
@@ -293,8 +247,8 @@
       if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
       const isBoq = Boolean(item.boqMatch);
       const isSelected = String(item.id) === String(selectedListingId);
-      const pillText = item.distanceKm !== null && isBoq
-        ? `⭐ ${item.distanceKm} km · ${compactPrice(item.price)}`
+      const pillText = item.distanceKm !== null
+        ? `${isBoq ? "⭐" : kindShortBadge(item)} ${item.distanceKm} km · ${compactPrice(item.price)}`
         : `${kindShortBadge(item)} ${shortLabel(item)} · ${compactPrice(item.price)}`;
 
       const marker = new window.mapgl.HtmlMarker(mapInstance, {
@@ -307,7 +261,7 @@
           e.stopPropagation();
           selectedListingId = String(item.id);
           renderBottomCard(item);
-          renderSideList(items);
+          renderMarkers(items);
           mapInstance.setCenter([lng, lat], { animate: true });
         });
       }
@@ -315,43 +269,27 @@
     });
   }
 
-  function refreshMapView() {
-    const { filtered, state } = enrichMapItems();
-    renderMapBoqBanner(state, filtered);
-    renderSideList(filtered);
-    renderMapMarkers(filtered);
-    const selected = filtered.find(i => String(i.id) === String(selectedListingId));
-    if (selected) renderBottomCard(selected);
-  }
+  async function ensureAndRenderMap(itemsInput) {
+    if (activeView === "list") return;
+    const pane = el("mpMapPane");
+    const container = el("imora2gisMap");
+    const fallbackEl = el("mapFallbackOverlay");
+    if (!pane || !container) return;
 
-  window.initAndRender2GisMap = async function initAndRender2GisMap() {
-    if (window.__imoraRequestedMapMode) {
-      activeMode = window.__imoraRequestedMapMode;
-      window.__imoraRequestedMapMode = "";
-    }
-    el("mapModeAllBtn")?.classList.toggle("active", activeMode !== "boq");
-    el("mapModeBoqBtn")?.classList.toggle("active", activeMode === "boq");
+    pane.classList.remove("hidden");
+    const { items, state } = enrichItems(itemsInput);
+    renderBoqHintBanner(state, items);
 
-    const { filtered, state } = enrichMapItems();
     const cfg = await ensureMapConfig();
     const cityName = state.plan?.project?.city || state.city || "Toshkent";
-    const citySelect = el("mapCityJump");
-    if (citySelect && cfg.cityCenters?.[cityName]) {
-      citySelect.value = cityName;
-    }
-
-    if (activeMode === "boq" && !houseCoords && cfg.cityCenters?.[cityName]) {
+    if (boqFocusEnabled && !houseCoords && cfg.cityCenters?.[cityName]) {
       houseCoords = { ...cfg.cityCenters[cityName] };
     }
 
-    const centerObj = houseCoords ||
-      (filtered[0] ? { lat: filtered[0].lat, lng: filtered[0].lng } : null) ||
-      cfg.cityCenters?.[cityName] ||
-      { lat: 41.2995, lng: 69.2401 };
-
-    const container = el("imora2gisMap");
-    const fallbackEl = el("mapFallbackOverlay");
-    if (!container) return;
+    const first = items.find(i => Number.isFinite(Number(i.lng)) && Number.isFinite(Number(i.lat)));
+    const centerObj = first
+      ? { lat: first.lat, lng: first.lng }
+      : (houseCoords || cfg.cityCenters?.[cityName] || { lat: 41.2995, lng: 69.2401 });
 
     try {
       const mapgl = await loadMapGlSdk();
@@ -369,12 +307,11 @@
               lat: Number(ev.lngLat[1].toFixed(6))
             };
             isPlacingHousePin = false;
-            activeMode = "boq";
+            boqFocusEnabled = true;
             el("mapPinHintBanner")?.classList.add("hidden");
-            el("mapModeAllBtn")?.classList.remove("active");
-            el("mapModeBoqBtn")?.classList.add("active");
-            refreshMapView();
-            toast("🏠 Qurilish joyi xaritada belgilandi! Masofalar hisoblandi.");
+            el("mapBoqFilterBtn")?.classList.add("active");
+            refreshEmbeddedMap();
+            toast("🏠 Qurilish joyi belgilandi! Masofalar hisoblandi.");
             return;
           }
           selectedListingId = "";
@@ -382,53 +319,88 @@
         });
       } else {
         setTimeout(() => {
-          try { mapInstance.invalidateSize(); } catch (_e) {}
-        }, 80);
+          try {
+            mapInstance.invalidateSize();
+            if (first) mapInstance.setCenter([Number(first.lng), Number(first.lat)], { animate: true });
+          } catch (_e) {}
+        }, 70);
       }
     } catch (err) {
       if (fallbackEl) {
         fallbackEl.classList.remove("hidden");
-        fallbackEl.innerHTML = `<p><b>2GIS xaritasi yuklanmadi:</b> ${esc(err.message || "Tarmoq cheklovi")}</p><p style="color:var(--muted)">O‘ng tarafdagi do‘kon va texnika ro‘yxatidan foydalanishingiz mumkin.</p>`;
+        fallbackEl.innerHTML = `<p><b>2GIS xaritasi yuklanmadi:</b> ${esc(err.message || "Tarmoq xatoligi")}</p>`;
       }
     }
 
-    refreshMapView();
+    refreshEmbeddedMap();
+  }
+
+  function refreshEmbeddedMap() {
+    const { items, state } = enrichItems(latestItems);
+    renderBoqHintBanner(state, items);
+    renderMarkers(items);
+    const sel = items.find(i => String(i.id) === String(selectedListingId));
+    if (sel) renderBottomCard(sel);
+  }
+
+  window.renderEmbeddedMarketplaceMap = function renderEmbeddedMarketplaceMap(filteredItems = []) {
+    latestItems = Array.isArray(filteredItems) ? filteredItems : [];
+    if (activeView !== "list") {
+      ensureAndRenderMap(latestItems);
+    }
   };
 
-  window.setMapMode = function setMapMode(mode = "marketplace") {
-    activeMode = mode === "boq" ? "boq" : "marketplace";
-    el("mapModeAllBtn")?.classList.toggle("active", activeMode !== "boq");
-    el("mapModeBoqBtn")?.classList.toggle("active", activeMode === "boq");
-    if (activeMode === "boq" && !houseCoords && mapConfig?.cityCenters) {
-      const city = el("mapCityJump")?.value || "Toshkent";
+  window.setMarketplaceView = function setMarketplaceView(view = "list", enableBoq = false) {
+    activeView = ["list", "split", "map"].includes(view) ? view : "list";
+    if (enableBoq || window.__imoraRequestedBoqFocus) {
+      boqFocusEnabled = true;
+      window.__imoraRequestedBoqFocus = false;
+      el("mapBoqFilterBtn")?.classList.add("active");
+    }
+
+    const container = el("mpSplitContainer");
+    const pane = el("mpMapPane");
+    if (container) container.setAttribute("data-view", activeView);
+    pane?.classList.toggle("hidden", activeView === "list");
+
+    document.querySelectorAll("#mpViewSwitch [data-mpview]").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.mpview === activeView);
+    });
+
+    const fab = el("mpMobileMapFab");
+    if (fab) {
+      fab.textContent = activeView === "map" ? "📋 Ro‘yxatni ko‘rish" : "🗺️ Xarita";
+    }
+
+    if (activeView !== "list") {
+      const state = typeof window.getImoraMapBridgeState === "function"
+        ? window.getImoraMapBridgeState()
+        : { listings: [] };
+      if (!latestItems.length && state.listings?.length) latestItems = state.listings;
+      ensureAndRenderMap(latestItems);
+    }
+  };
+
+  window.toggleMobileMarketplaceMap = function toggleMobileMarketplaceMap() {
+    window.setMarketplaceView(activeView === "map" ? "list" : "map");
+  };
+
+  window.toggleMapBoqHighlight = function toggleMapBoqHighlight() {
+    boqFocusEnabled = !boqFocusEnabled;
+    el("mapBoqFilterBtn")?.classList.toggle("active", boqFocusEnabled);
+    if (boqFocusEnabled && !houseCoords && mapConfig?.cityCenters) {
+      const state = typeof window.getImoraMapBridgeState === "function" ? window.getImoraMapBridgeState() : {};
+      const city = state.plan?.project?.city || state.city || "Toshkent";
       if (mapConfig.cityCenters[city]) houseCoords = { ...mapConfig.cityCenters[city] };
     }
-    refreshMapView();
-  };
-
-  window.setMapKindFilter = function setMapKindFilter(kind = "all") {
-    activeKindFilter = kind;
-    document.querySelectorAll("#mapKindChips [data-mapkind]").forEach(btn => {
-      btn.classList.toggle("active", btn.dataset.mapkind === kind);
-    });
-    if (kind === "boq_only") activeMode = "boq";
-    el("mapModeAllBtn")?.classList.toggle("active", activeMode !== "boq");
-    el("mapModeBoqBtn")?.classList.toggle("active", activeMode === "boq");
-    refreshMapView();
-  };
-
-  window.jumpMapToCity = function jumpMapToCity(city) {
-    const center = mapConfig?.cityCenters?.[city];
-    if (center && mapInstance) {
-      mapInstance.setCenter([center.lng, center.lat], { animate: true });
-      mapInstance.setZoom(12);
-    }
+    refreshEmbeddedMap();
   };
 
   window.toggleHousePinPlacement = function toggleHousePinPlacement(forceVal) {
     isPlacingHousePin = typeof forceVal === "boolean" ? forceVal : !isPlacingHousePin;
     el("mapPinHintBanner")?.classList.toggle("hidden", !isPlacingHousePin);
     if (isPlacingHousePin) {
+      if (activeView === "list") window.setMarketplaceView("split", true);
       toast("Xaritadan uy qurilayotgan joy ustiga bosing.");
     }
   };
@@ -444,15 +416,15 @@
           lat: Number(pos.coords.latitude.toFixed(6)),
           lng: Number(pos.coords.longitude.toFixed(6))
         };
-        activeMode = "boq";
-        el("mapModeAllBtn")?.classList.remove("active");
-        el("mapModeBoqBtn")?.classList.add("active");
+        boqFocusEnabled = true;
+        el("mapBoqFilterBtn")?.classList.add("active");
+        if (activeView === "list") window.setMarketplaceView("split", true);
         if (mapInstance) {
           mapInstance.setCenter([houseCoords.lng, houseCoords.lat], { animate: true });
           mapInstance.setZoom(13);
         }
-        refreshMapView();
-        toast("📡 Joriy joylashuvingiz qurilish nuqtasi sifatida belgilandi.");
+        refreshEmbeddedMap();
+        toast("📡 Joriy joylashuv belgilandi.");
       },
       () => toast("Joylashuvga ruxsat berilmadi.", false),
       { enableHighAccuracy: true, timeout: 8000 }
@@ -463,21 +435,7 @@
     isNightTheme = !isNightTheme;
     el("imora2gisMap")?.classList.toggle("mapNightMode", isNightTheme);
     const btn = el("mapThemeToggleBtn");
-    if (btn) btn.textContent = isNightTheme ? "☀️ Yorug‘ xarita" : "🌙 Tungi xarita";
-  };
-
-  window.focusMapListing = function focusMapListing(id) {
-    const { filtered } = enrichMapItems();
-    const item = filtered.find(x => String(x.id) === String(id));
-    if (!item) return;
-    selectedListingId = String(item.id);
-    if (mapInstance && Number.isFinite(Number(item.lng)) && Number.isFinite(Number(item.lat))) {
-      mapInstance.setCenter([Number(item.lng), Number(item.lat)], { animate: true });
-      mapInstance.setZoom(14);
-    }
-    renderBottomCard(item);
-    renderSideList(filtered);
-    renderMapMarkers(filtered);
+    if (btn) btn.textContent = isNightTheme ? "☀️ Yorug‘" : "🌙 Tungi";
   };
 
   window.closeMapBottomCard = function closeMapBottomCard() {
@@ -496,7 +454,7 @@
         if (el("listingLng")) el("listingLng").value = pos.coords.longitude.toFixed(6);
         toast("📍 GPS koordinata formaga qo‘yildi.");
       },
-      () => toast("Joylashuv olinmadi, qo‘lda kiriting yoki shaharni tanlang.", false),
+      () => toast("Joylashuv olinmadi, qo‘lda kiriting.", false),
       { enableHighAccuracy: true, timeout: 8000 }
     );
   };
