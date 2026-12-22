@@ -4870,55 +4870,8 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
 }
 
 .nearbyBookingGrid {
-  display: grid;
-  grid-template-columns: 360px minmax(0, 1fr);
-  gap: 14px;
-  min-height: 520px;
-}
-
-.nearbyListPane {
-  max-height: 560px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-right: 4px;
-}
-
-.nearbyListItem {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 12px;
-  background: #F8FAFC;
-  cursor: pointer;
-  transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
-}
-
-.nearbyListItem:hover,
-.nearbyListItem.active {
-  border-color: var(--orange);
-  background: #FFFFFF;
-  box-shadow: 0 8px 20px rgba(17, 24, 43, 0.08);
-}
-
-.nearbyListItem h4 {
-  margin: 6px 0 3px;
-  font-size: 14.5px;
-  color: var(--navy);
-}
-
-.nearbyListBiz {
-  margin: 0 0 8px;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-.nearbyListHead,
-.nearbyListFoot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  display: block;
+  min-height: 540px;
 }
 
 .nearbyCanvasPane {
@@ -4926,12 +4879,13 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
   border-radius: 16px;
   overflow: hidden;
   border: 1px solid var(--line);
-  min-height: 520px;
+  width: 100%;
+  min-height: 540px;
 }
 
 .nearby2gisCanvas {
   width: 100%;
-  height: 560px;
+  height: 580px;
   background: #e9eff7;
 }
 
@@ -5006,16 +4960,13 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
 
 @media (max-width: 980px) {
   .nearbyBookingGrid {
-    grid-template-columns: 1fr;
+    display: block;
+    min-height: 420px;
   }
   .nearbyCanvasPane,
   .nearby2gisCanvas {
-    min-height: 320px;
-    height: 320px;
-    order: -1;
-  }
-  .nearbyListPane {
-    max-height: 220px;
+    min-height: 420px;
+    height: 440px;
   }
   .mpSplitContainer[data-view="split"] {
     grid-template-columns: 1fr;

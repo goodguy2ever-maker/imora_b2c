@@ -947,7 +947,6 @@
       <span id="nearbySummaryBadge" class="badge" style="margin-left:auto">0 ta nuqta</span>
     </div>
     <div class="nearbyBookingGrid">
-      <div id="nearbyMapList" class="nearbyListPane"></div>
       <div class="nearbyCanvasPane">
         <div id="nearby2gisCanvas" class="nearby2gisCanvas"></div>
         <div id="nearbyMapFallback" class="mapFallbackOverlay hidden"></div>
@@ -1163,9 +1162,14 @@
     <div><span class="badge">Hisob-kitob</span><h2>To‘liq material hisob-kitobi</h2></div>
     <button type="button" class="btn small" onclick="openMapPage('boq')">Eng yaqin do‘konlar (2GIS)</button>
   </div>
-  <div class="kpis"><div><b id="totalCost">0</b><small>Umumiy budjet</small></div><div><b id="materialCost">0</b><small>Material</small></div><div><b id="workersCount">0</b><small>Ishchilar</small></div><div><b id="duration">0</b><small>Muddat</small></div></div>
+  <div class="kpis"><div><b id="totalCost">0</b><small>Taxminiy smeta (SHNK + bozor)</small></div><div><b id="materialCost">0</b><small>Material (bazaviy taxmin)</small></div><div><b id="workersCount">0</b><small>Ishchilar</small></div><div><b id="duration">0</b><small>Muddat</small></div></div>
   <div class="tableBox"><table><thead><tr><th>Material</th><th>Turi</th><th>Miqdor</th><th>Qadoq / Zakup (Bill of Quantities)</th><th>Jami</th><th>Sotuvchi</th><th>Status</th><th>Amal</th></tr></thead><tbody id="materialsBody"></tbody></table></div>
-  <div class="cards" id="supplierCards"></div>
+  <div class="glass mt">
+    <div class="canvasHead">
+      <h3>Loyiha bo‘yicha tasdiqlangan hamkorlar</h3>
+    </div>
+    <div class="cards oneCol" id="supplierCards"></div>
+  </div>
   <div class="glass mt">
     <div class="canvasHead">
       <h3>E’lon beruvchilardan material takliflari</h3>
