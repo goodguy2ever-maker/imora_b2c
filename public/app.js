@@ -346,7 +346,7 @@ const ROLE_PAGES = {
     "ai3d",
     "result"
   ]),
-  provider: new Set(["provider", "provider-home", "marketplace-all", "market", "settings"]),
+  provider: new Set(["provider", "provider-home", "market", "settings"]),
   admin: new Set([
     "admin",
     "customer-home",
@@ -1288,11 +1288,11 @@ function adaptProviderSidebarAndTabs() {
   byId("providerTgLinkedPill")?.classList.toggle("hidden", !p?.telegramLinked);
 
   const masterOnlyTabs = new Set(["portfolio"]);
-  const businessOnlyTabs = new Set(["products", "rentals"]);
+  const businessOnlyTabs = new Set(["products"]);
   const brigadeOnlyTabs = new Set(["team"]);
 
-  document.querySelectorAll("#providerSidebar [data-pvnav], #partnerTabsBar [data-pvtab]").forEach(el => {
-    const tab = el.dataset.pvnav || el.dataset.pvtab;
+  document.querySelectorAll("#providerSidebar [data-pvnav]").forEach(el => {
+    const tab = el.dataset.pvnav;
     let visible = true;
     if (masterOnlyTabs.has(tab)) visible = pType === "master";
     if (businessOnlyTabs.has(tab)) visible = pType === "business";
@@ -1300,21 +1300,35 @@ function adaptProviderSidebarAndTabs() {
     el.classList.toggle("hidden", !visible);
   });
 
-  const listingsBtnLabel = pType === "master" ? "🛠 Xizmatlarim" : "📋 Mening e’lonlarim";
-  document.querySelectorAll("[data-pvnav='listings'], [data-pvtab='listings']").forEach(el => {
-    el.textContent = listingsBtnLabel;
+  const listingsBtnLabel = pType === "master" ? "Xizmatlarim" : "Mening e’lonlarim";
+  document.querySelectorAll("[data-pvnav='listings']").forEach(el => {
+    const lbl = el.querySelector(".sideLabel");
+    if (lbl) lbl.textContent = listingsBtnLabel;
+    else el.textContent = listingsBtnLabel;
+    el.title = listingsBtnLabel;
   });
-  const profileLabel = pType === "business" ? "🏪 Kompaniya profili" : "👤 Profilim";
-  document.querySelectorAll("[data-pvnav='profile'], [data-pvtab='profile']").forEach(el => {
-    el.textContent = profileLabel;
+  document.querySelectorAll("[data-pvnav='profile']").forEach(el => {
+    const lbl = el.querySelector(".sideLabel");
+    if (lbl) lbl.textContent = "Sozlamalar";
+    else el.textContent = "Sozlamalar";
+    el.title = "Sozlamalar";
   });
+
+  // Form mode selector: hidden for Usta (only service), 2 options on 1 row for Biznes (product / rental)
+  const kindRow = byId("listingKindChooserRow");
+  if (kindRow) {
+    kindRow.classList.toggle("hidden", pType !== "business");
+    kindRow.querySelectorAll("[data-lkind]").forEach(btn => {
+      btn.classList.toggle("hidden", pType === "business" && btn.dataset.lkind === "service");
+    });
+  }
 
   const addGroup = byId("partnerPrimaryAddGroup");
   if (addGroup) {
     addGroup.innerHTML = pType === "business"
-      ? `<button type="button" class="btn small" onclick="openPartnerCreateModal('product')">＋ Material sotish</button>
-         <button type="button" class="btn ghost small" onclick="openPartnerCreateModal('rental')">＋ Texnika ijarasi</button>`
-      : `<button type="button" class="btn small" onclick="openPartnerCreateModal('service')">＋ Xizmat qo‘shish</button>`;
+      ? `<button type="button" class="btn small" onclick="openPartnerCreateModal('product')">+ Material sotish</button>
+         <button type="button" class="btn ghost small" onclick="openPartnerCreateModal('rental')">+ Texnika ijarasi</button>`
+      : `<button type="button" class="btn small" onclick="openPartnerCreateModal('service')">+ Xizmat qo‘shish</button>`;
   }
 }
 
@@ -1537,6 +1551,9 @@ async function enterApp() {
     adaptProviderSidebarAndTabs();
     prefillProviderFormDefaults();
     openHome();
+    if (window.innerWidth > 1050) {
+      document.querySelector(".appLayout")?.classList.add("sidebarCollapsed");
+    }
     openProviderTab(activeProviderTab === "listings" ? "overview" : (activeProviderTab || "overview"));
     localStorage.removeItem(STORAGE_GUEST_PLAN_KEY);
     Promise.allSettled([loadPartnerDashboard(), loadListings()]);
@@ -3861,10 +3878,43 @@ function renderPartnerListingsTable() {
 function renderPartnerOwnCards(filterKind = "") {
   const box = byId("listingCards");
   if (!box) return;
-  const rows = filterKind ? currentOwnListings.filter(l => l.listingKind === filterKind) : currentOwnListings;
-  box.innerHTML = rows.length
-    ? rows.map(item => listingCard(item, true)).join("")
-    : "<p>Hali e’lon yo‘q. Chapdagi forma orqali birinchi e’loningizni yarating.</p>";
+
+  if (filterKind) {
+    const rows = currentOwnListings.filter(l => l.listingKind === filterKind);
+    box.innerHTML = rows.length
+      ? rows.map(item => listingCard(item, true)).join("")
+      : "<p>Bu yo‘nalishda hali e’lon yo‘q. Chapdagi forma orqali qo‘shing.</p>";
+    return;
+  }
+
+  if (!currentOwnListings.length) {
+    box.innerHTML = "<p>Hali e’lon yo‘q. Chapdagi forma orqali birinchi e’loningizni yarating.</p>";
+    return;
+  }
+
+  const groups = [
+    { key: "service", title: "Xizmatlar (Usta / Brigada)" },
+    { key: "product", title: "Qurilish materiallari" },
+    { key: "rental", title: "Texnika ijarasi" }
+  ];
+
+  box.innerHTML = groups.map(grp => {
+    const rows = currentOwnListings.filter(l => {
+      const k = l.listingKind || (l.type === "service" ? "service" : (l.type === "equipment" ? "rental" : "product"));
+      return k === grp.key;
+    });
+    return `
+      <div class="partnerGroupSection">
+        <div class="partnerGroupHeader">
+          <b>${escapeHtml(grp.title)}</b>
+          <span class="badge">${rows.length} ta</span>
+        </div>
+        ${rows.length
+          ? `<div class="cards oneCol">${rows.map(item => listingCard(item, true)).join("")}</div>`
+          : `<p class="muted" style="font-size:12.5px;margin:4px 0 8px">Bu tur bo‘yicha hali e’lon qo‘shilmagan.</p>`}
+      </div>
+    `;
+  }).join("");
 }
 
 function renderPartnerStatsTable() {
@@ -3954,7 +4004,7 @@ function renderPartnerProfileForm() {
       const items = (marketplaceCatalog.items || []).filter(i => Number(i.category_id) === Number(cat.id));
       return `
         <div class="svcCatGroup">
-          <div class="svcCatHead">${escapeHtml(cat.icon || "")} ${escapeHtml(cat.name)}</div>
+          <div class="svcCatHead">${escapeHtml(cat.name)}</div>
           <div class="svcItemChecks">
             ${items.map(it => `
               <label class="mpCheckPill">
@@ -3980,27 +4030,8 @@ async function handlePartnerAvatarUpload(input) {
   }
 }
 
-async function switchPartnerProfileKind(nextType) {
-  const cleanType = nextType === "business" ? "business" : "master";
-  const data = await requestJson("/api/partner/profile", {
-    method: "PUT",
-    body: JSON.stringify({
-      partnerType: cleanType,
-      displayName: currentPartnerProfile?.displayName || currentUser?.name || "Hamkor"
-    })
-  });
-  if (data.error) {
-    showToast(data.error, false);
-    return;
-  }
-  if (data.partnerProfile) {
-    currentPartnerProfile = data.partnerProfile;
-    partnerDashboardState.partnerProfile = data.partnerProfile;
-    localStorage.setItem("imora_partner_profile", JSON.stringify(currentPartnerProfile));
-  }
-  adaptProviderSidebarAndTabs();
-  renderPartnerProfileForm();
-  showToast(cleanType === "business" ? "Biznes hamkor rejimiga o‘tildi." : "Usta rejimiga o‘tildi.");
+async function switchPartnerProfileKind(_nextType) {
+  showToast("Hamkor yo‘nalishi ro‘yxatdan o‘tishda tanlanadi va kabinet ichida o‘zgartirilmaydi.", false);
 }
 
 async function savePartnerProfileForm() {
@@ -4045,7 +4076,17 @@ async function savePartnerProfileForm() {
     showToast(data.error, false);
     return;
   }
-  showToast(data.message || "Profil saqlandi!");
+  if (currentUser) {
+    currentUser = {
+      ...currentUser,
+      name: payload.displayName || currentUser.name,
+      phone: payload.phone || currentUser.phone,
+      city: payload.city || currentUser.city
+    };
+    localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+    setText("userMini", currentUserLabel());
+  }
+  showToast("Sozlamalar va profil saqlandi!");
   await loadPartnerDashboard();
 }
 
@@ -4125,7 +4166,11 @@ function openPartnerCreateModal(kind = "") {
 }
 
 function setListingFormKind(kind = "product") {
-  const safeKind = ["service", "product", "rental"].includes(kind) ? kind : "product";
+  const p = partnerDashboardState.partnerProfile || currentPartnerProfile;
+  const pType = p?.partnerType === "business" ? "business" : "master";
+  let safeKind = ["service", "product", "rental"].includes(kind) ? kind : "product";
+  if (pType === "master") safeKind = "service";
+  else if (pType === "business" && safeKind === "service") safeKind = "product";
   if (byId("listingKindInput")) byId("listingKindInput").value = safeKind;
   if (byId("listingType")) byId("listingType").value = safeKind === "service" ? "service" : (safeKind === "rental" ? "equipment" : "material");
 
@@ -4142,7 +4187,7 @@ function setListingFormKind(kind = "product") {
   const cats = (marketplaceCatalog.categories || []).filter(c => c.domain === domain);
   const catSel = byId("listingCategoryId");
   if (catSel) {
-    catSel.innerHTML = cats.map(c => `<option value="${c.id}">${escapeHtml(c.icon || "")} ${escapeHtml(c.name)}</option>`).join("");
+    catSel.innerHTML = cats.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("");
     onListingCategorySelect();
   }
 }

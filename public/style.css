@@ -4514,6 +4514,41 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
   cursor: pointer;
 }
 
+.mpKindSingleRow {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  align-items: center;
+  overflow-x: auto;
+}
+
+.mpKindSingleRow .mChip {
+  white-space: nowrap;
+  flex: 1 1 0;
+  text-align: center;
+  justify-content: center;
+}
+
+.partnerGroupSection {
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--line);
+}
+
+.partnerGroupSection:last-child {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
+.partnerGroupHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--navy);
+}
+
 .partnerSwitchTypeRow {
   display: flex;
   flex-wrap: wrap;

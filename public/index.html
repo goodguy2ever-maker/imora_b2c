@@ -691,19 +691,40 @@
 <aside id="providerSidebar" class="customerSidebar hidden">
   <div class="sideLogoRow">
     <div class="sideLogo">IMO<span>RA</span> <small id="providerSideBadge" class="sideRoleBadge">HAMKOR</small></div>
+    <button id="providerSideCollapseBtn" type="button" class="sideCollapseBtn" onclick="toggleDesktopSidebar()" aria-label="Menyuni yoyish / yig‘ish" title="Menyuni yoyish / yig‘ish">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+    </button>
     <button type="button" class="sideCloseBtn" onclick="closeMobileSidebar()" aria-label="Menyuni yopish">✕</button>
   </div>
   <div id="providerSideMenu" class="sideMenu">
-    <button data-pvnav="overview" onclick="openProviderTab('overview')" class="sideLink active">📊 Boshqaruv</button>
-    <button data-pvnav="profile" onclick="openProviderTab('profile')" class="sideLink">👤 Profilim</button>
-    <button data-pvnav="listings" onclick="openProviderTab('listings')" class="sideLink">📋 Mening e’lonlarim</button>
-    <button data-pvnav="products" onclick="openProviderTab('products')" class="sideLink hidden">🧱 Mahsulotlarim</button>
-    <button data-pvnav="rentals" onclick="openProviderTab('rentals')" class="sideLink hidden">🚜 Texnika ijarasi</button>
-    <button data-pvnav="team" onclick="openProviderTab('team')" class="sideLink hidden">👥 Jamoam</button>
-    <button data-pvnav="portfolio" onclick="openProviderTab('portfolio')" class="sideLink hidden">🖼 Ish namunalari</button>
-    <button data-pvnav="stats" onclick="openProviderTab('stats')" class="sideLink">📈 Statistika</button>
-    <button data-page="marketplace-all" onclick="openPage('marketplace-all')" class="sideLink">🛒 Marketplace</button>
-    <button data-page="settings" onclick="openPage('settings')" class="sideLink">⚙️ Sozlamalar</button>
+    <button data-pvnav="overview" title="Boshqaruv" onclick="openProviderTab('overview')" class="sideLink active">
+      <svg class="sideIcon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      <span class="sideLabel">Boshqaruv</span>
+    </button>
+    <button data-pvnav="listings" title="Mening e’lonlarim" onclick="openProviderTab('listings')" class="sideLink">
+      <svg class="sideIcon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+      <span class="sideLabel">Mening e’lonlarim</span>
+    </button>
+    <button data-pvnav="products" title="Mahsulotlarim" onclick="openProviderTab('products')" class="sideLink hidden">
+      <svg class="sideIcon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+      <span class="sideLabel">Mahsulotlarim</span>
+    </button>
+    <button data-pvnav="team" title="Jamoam" onclick="openProviderTab('team')" class="sideLink hidden">
+      <svg class="sideIcon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span class="sideLabel">Jamoam</span>
+    </button>
+    <button data-pvnav="portfolio" title="Ish namunalari" onclick="openProviderTab('portfolio')" class="sideLink hidden">
+      <svg class="sideIcon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+      <span class="sideLabel">Ish namunalari</span>
+    </button>
+    <button data-pvnav="stats" title="Statistika" onclick="openProviderTab('stats')" class="sideLink">
+      <svg class="sideIcon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      <span class="sideLabel">Statistika</span>
+    </button>
+    <button data-pvnav="profile" title="Sozlamalar" onclick="openProviderTab('profile')" class="sideLink">
+      <svg class="sideIcon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1.03 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span class="sideLabel">Sozlamalar</span>
+    </button>
   </div>
 </aside>
 
@@ -1212,10 +1233,10 @@
       <p id="partnerCabinetSub">Telegram bot orqali qo‘shilgan va saytdagi e’lonlaringiz bitta profil ostida sinxron ishlaydi.</p>
     </div>
     <div class="providerHeadActions">
-      <span id="providerTgLinkedPill" class="status ok hidden">✈️ @ImoraSpace_bot ulangan</span>
-      <button type="button" class="btn ghost small" onclick="loadPartnerDashboard()">↻ Yangilash</button>
+      <span id="providerTgLinkedPill" class="status ok hidden">@ImoraSpace_bot ulangan</span>
+      <button type="button" class="btn ghost small" onclick="loadPartnerDashboard()">Yangilash</button>
       <div id="partnerPrimaryAddGroup" class="partnerPrimaryAddGroup">
-        <button id="partnerAddBtn" type="button" class="btn small" onclick="openPartnerCreateModal()">＋ Xizmat / E’lon qo‘shish</button>
+        <button id="partnerAddBtn" type="button" class="btn small" onclick="openPartnerCreateModal()">+ Xizmat / E’lon qo‘shish</button>
       </div>
     </div>
   </div>
@@ -1225,17 +1246,6 @@
     <div class="providerKpiCard"><span id="pkpiLabel2">Tekshiruvdagi e’lonlar</span><b id="provKpi2">0</b></div>
     <div class="providerKpiCard"><span id="pkpiLabel3">Ko‘rishlar soni</span><b id="provKpi3">0</b></div>
     <div class="providerKpiCard"><span id="pkpiLabel4">Moderator izohlari / Buyurtma</span><b id="provKpi4">0</b></div>
-  </div>
-
-  <div id="partnerTabsBar" class="providerTabs" role="tablist">
-    <button type="button" class="pvTab active" data-pvtab="overview" onclick="openProviderTab('overview')">📊 Boshqaruv</button>
-    <button type="button" class="pvTab" data-pvtab="profile" onclick="openProviderTab('profile')">👤 Profilim</button>
-    <button type="button" class="pvTab" data-pvtab="listings" onclick="openProviderTab('listings')">📋 Mening e’lonlarim</button>
-    <button type="button" class="pvTab hidden" data-pvtab="products" onclick="openProviderTab('products')">🧱 Mahsulotlarim</button>
-    <button type="button" class="pvTab hidden" data-pvtab="rentals" onclick="openProviderTab('rentals')">🚜 Texnika ijarasi</button>
-    <button type="button" class="pvTab hidden" data-pvtab="team" onclick="openProviderTab('team')">👥 Jamoam</button>
-    <button type="button" class="pvTab hidden" data-pvtab="portfolio" onclick="openProviderTab('portfolio')">🖼 Ish namunalari</button>
-    <button type="button" class="pvTab" data-pvtab="stats" onclick="openProviderTab('stats')">📈 Statistika</button>
   </div>
 
   <!-- TAB: OVERVIEW -->
@@ -1268,12 +1278,8 @@
     <div class="glass">
       <div class="canvasHead">
         <div>
-          <span id="partnerProfileTypeBadge" class="badge">Hamkor Profili</span>
+          <span id="partnerProfileTypeBadge" class="badge">Sozlamalar va Profil</span>
           <h3 id="partnerProfileHeading">Profil va faoliyat sozlamalari</h3>
-        </div>
-        <div class="partnerSwitchTypeRow">
-          <button type="button" class="btn ghost small" onclick="switchPartnerProfileKind('master')">Usta rejimi</button>
-          <button type="button" class="btn ghost small" onclick="switchPartnerProfileKind('business')">Biznes hamkor rejimi</button>
         </div>
       </div>
 
@@ -1319,11 +1325,11 @@
           <div id="ppBusinessActivitiesWrap" class="hidden" style="margin-top:10px">
             <label>Biznes faoliyat yo‘nalishlari</label>
             <div class="mpChecksRow">
-              <label class="mpCheckPill"><input id="ppActProduct" type="checkbox" checked> 🧱 Material sotish</label>
-              <label class="mpCheckPill"><input id="ppActRental" type="checkbox"> 🚜 Texnika ijarasi</label>
+              <label class="mpCheckPill"><input id="ppActProduct" type="checkbox" checked> Material sotish</label>
+              <label class="mpCheckPill"><input id="ppActRental" type="checkbox"> Texnika ijarasi</label>
             </div>
             <div class="mpChecksRow" style="margin-top:8px">
-              <label class="mpCheckPill"><input id="ppDeliveryAvail" type="checkbox"> 🚚 Yetkazib berish xizmati mavjud</label>
+              <label class="mpCheckPill"><input id="ppDeliveryAvail" type="checkbox"> Yetkazib berish xizmati mavjud</label>
             </div>
             <label style="margin-top:8px;display:block">Yetkazib berish shartlari</label>
             <input id="ppDeliveryTerms" placeholder="Masalan: Toshkent bo‘ylab 2 soatda bepul yetkazish">
@@ -1345,7 +1351,7 @@
             <div id="ppServicesCheckTree" class="servicesPickerTree"></div>
           </div>
 
-          <button id="savePartnerProfileBtn" type="button" onclick="savePartnerProfileForm()" class="btn full mt">💾 Profilni saqlash</button>
+          <button id="savePartnerProfileBtn" type="button" onclick="savePartnerProfileForm()" class="btn full mt">Sozlamalarni saqlash</button>
         </div>
       </div>
     </div>
@@ -1360,10 +1366,10 @@
           <button id="listingCancelEdit" type="button" class="btn ghost small hidden" onclick="resetListingForm()">Bekor qilish</button>
         </div>
 
-        <div id="listingKindChooserRow" class="mpChecksRow" style="margin-bottom:10px">
-          <button type="button" class="mChip active" data-lkind="service" onclick="setListingFormKind('service')">👷 Xizmat (Usta)</button>
-          <button type="button" class="mChip" data-lkind="product" onclick="setListingFormKind('product')">🧱 Material sotish</button>
-          <button type="button" class="mChip" data-lkind="rental" onclick="setListingFormKind('rental')">🚜 Texnika ijarasi</button>
+        <div id="listingKindChooserRow" class="mpKindSingleRow" style="margin-bottom:10px">
+          <button type="button" class="mChip active" data-lkind="service" onclick="setListingFormKind('service')">Xizmat (Usta)</button>
+          <button type="button" class="mChip" data-lkind="product" onclick="setListingFormKind('product')">Material sotish</button>
+          <button type="button" class="mChip" data-lkind="rental" onclick="setListingFormKind('rental')">Texnika ijarasi</button>
         </div>
         <input type="hidden" id="listingType" value="material">
         <input type="hidden" id="listingKindInput" value="product">
@@ -1387,16 +1393,16 @@
           <div>
             <label>Operator holati</label>
             <select id="listingWithOperator">
-              <option value="true">👷 Operator (haydovchi) bilan</option>
-              <option value="false">🔑 Operatorsiz</option>
+              <option value="true">Operator (haydovchi) bilan</option>
+              <option value="false">Operatorsiz</option>
             </select>
           </div>
           <div>
             <label>Bandlik / Mavjudlik holati</label>
             <select id="listingAvailability">
-              <option value="available">🟢 Mavjud (Bo‘sh)</option>
-              <option value="busy">🟡 Band</option>
-              <option value="out_of_stock">🔴 Vaqtincha yo‘q</option>
+              <option value="available">Mavjud (Bo‘sh)</option>
+              <option value="busy">Band</option>
+              <option value="out_of_stock">Vaqtincha yo‘q</option>
             </select>
           </div>
         </div>
@@ -1418,7 +1424,7 @@
             <div style="display:flex;gap:6px;align-items:center">
               <input id="listingLat" type="number" step="0.000001" placeholder="Lat (41.2995)">
               <input id="listingLng" type="number" step="0.000001" placeholder="Lng (69.2401)">
-              <button type="button" class="btn ghost small" onclick="useCurrentCoordsForListing()" title="GPS joylashuvni olish">📡</button>
+              <button type="button" class="btn ghost small" onclick="useCurrentCoordsForListing()" title="GPS joylashuvni olish">GPS</button>
             </div>
           </div>
         </div>
@@ -1426,7 +1432,7 @@
         <div class="grid2">
           <div><label>Aloqa telefoni</label><input id="listingPhone" placeholder="+998 90 123 45 67"></div>
           <div id="listingDeliveryWrap" class="mpChecksRow" style="align-items:flex-end;padding-bottom:6px">
-            <label class="mpCheckPill"><input id="listingDeliveryAvail" type="checkbox"> 🚚 Yetkazib berish bor</label>
+            <label class="mpCheckPill"><input id="listingDeliveryAvail" type="checkbox"> Yetkazib berish bor</label>
           </div>
         </div>
 
@@ -1439,8 +1445,8 @@
 
         <div id="listingStatus" class="aiText"></div>
         <div class="grid2 mt">
-          <button type="button" onclick="createListing('draft')" class="btn ghost full">📝 Qoralama saqlash</button>
-          <button id="listingSubmit" type="button" onclick="createListing('submit')" class="btn full">✅ Moderatorga yuborish</button>
+          <button type="button" onclick="createListing('draft')" class="btn ghost full">Qoralama saqlash</button>
+          <button id="listingSubmit" type="button" onclick="createListing('submit')" class="btn full">Moderatorga yuborish</button>
         </div>
       </div>
 
