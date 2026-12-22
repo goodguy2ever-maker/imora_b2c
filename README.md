@@ -33,7 +33,7 @@ Foydalanuvchi g‘oyadan boshlab **2D reja** chizadi, **3D / AR** ko‘rinishda 
 | 🧊 **3D & AR Vizualizatsiya** | Real vaqtda 3D uy modeli, tomni yechish, kechki yorug‘lik, AR ko‘rish | Three.js, WebGL / WebXR |
 | 🤖 **AI Smeta & Maslahatchi** | Material hajmi, ish haqi, muddat, risklar va 3 ta byudjet paketi | Gemini AI + SHNK Rule-Engine |
 | 🧱 **Marketplace & Brigada Birjasi** | Materiallar, texnika ijarasi, portfolioli brigadalar va uy qurish zakazlari | REST API + PostgreSQL |
-| 📱 **Telegram Bot & OTP Kirish** | Telefon raqam orqali Telegramdan 6 xonali kod olish va botdan boshqaruv | Telegram Bot API + Deep-Link |
+| 📱 **Telegram Bot & OTP Kirish** | Telefon raqam orqali Telegramdan kod olish va botdan boshqaruv | Telegram Bot API + Deep-Link |
 
 ---
 
