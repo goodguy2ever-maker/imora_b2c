@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { installServiceRequests } from '../lib/service-requests.js';
 
 function setup() {
@@ -24,4 +25,11 @@ test('invalid close ID is rejected', async () => {
 test('all request endpoints are registered', () => {
   const routes = setup();
   for (const path of ['post/api/service-requests', 'get/api/service-requests/mine', 'get/api/service-requests/inbox']) assert.ok(routes.has(path));
+});
+
+test('service routes are installed after session middleware', async () => {
+  const server = await readFile(new URL('../server.js', import.meta.url), 'utf8');
+  const authMiddleware = server.indexOf('return attachAuth(req, res, next);');
+  const routes = server.indexOf('installServiceRequests(app, { requireAuth, requireSupabase });');
+  assert.ok(authMiddleware >= 0 && routes > authMiddleware);
 });

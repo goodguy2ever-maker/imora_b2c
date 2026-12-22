@@ -94,7 +94,6 @@ app.use(cors({
   credentials: true
 }));
 app.use(express.json({ limit: "6mb" }));
-installServiceRequests(app, { requireAuth, requireSupabase });
 
 if (!process.env.VERCEL) {
   app.use(express.static("public"));
@@ -468,6 +467,9 @@ app.use((req, res, next) => {
   if (req.method === "GET" && ["/api/master-directory", "/api/service-catalog", "/api/marketplace/catalog"].includes(req.path)) return next();
   return attachAuth(req, res, next);
 });
+
+// Protected service routes must run after the session has been resolved.
+installServiceRequests(app, { requireAuth, requireSupabase });
 
 // Bozor hamkorlari faqat Supabase listings (Published) jadvalidan olinadi — statik mock ro‘yxat ishlatilmaydi
 const suppliers = [];
