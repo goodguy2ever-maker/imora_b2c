@@ -4296,6 +4296,7 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
 
 .marketSearchHero {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 12px 14px;
@@ -4303,7 +4304,7 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
 }
 
 .marketSearchHero input {
-  flex: 1;
+  flex: 1 1 240px;
   min-width: 0;
   margin: 0;
 }
