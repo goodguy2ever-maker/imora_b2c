@@ -277,7 +277,9 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 });
 let roleMode = currentUser?.role || "customer";
+let currentPartnerProfile = JSON.parse(localStorage.getItem("imora_partner_profile") || "null");
 let currentListings = [];
+let currentOwnListings = [];
 let currentOrders = [];
 let editingListingId = null;
 let savedProjects = JSON.parse(localStorage.getItem(STORAGE_PROJECTS_KEY) || "[]");
@@ -288,8 +290,17 @@ let guestCity = "Toshkent";
 let guestTrialUsed = localStorage.getItem(STORAGE_GUEST_TRIAL_KEY) === "1";
 let guestSessionActive = false;
 let preferredAuthRole = "customer";
+let preferredPartnerType = "";
 let pendingAuthReturnPage = "";
 let currentActivePage = "customer-home";
+let marketplaceCatalog = { regions: [], categories: [], items: [], synonyms: [] };
+let marketplaceCounts = { service: 0, product: 0, rental: 0 };
+let activeMarketplaceTab = "service";
+let partnerDashboardState = { partnerProfile: null, listings: [], orders: [], moderationNotes: [], stats: {} };
+let listingDraftPhotos = [];
+let partnerAvatarDraft = "";
+let adminCatalogState = { categories: [], items: [], synonyms: [] };
+let cachedBotUsername = "";
 let currentSurveyStep = 1;
 let surveyAnswers = {
   city: "Toshkent",
@@ -374,16 +385,55 @@ function showLogin(event, directLogin = false, reason = "") {
   registerPage?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+function openPartnerGate(event) {
+  if (event) event.preventDefault();
+  showLogin(null, false);
+  showPartnerTypeChooser();
+}
+
+function showPartnerTypeChooser() {
+  byId("partnerTypeChooser")?.classList.remove("hidden");
+  byId("partnerTypeChooser")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function choosePartnerTrack(partnerType) {
+  preferredAuthRole = "provider";
+  preferredPartnerType = partnerType === "business" ? "business" : "master";
+  openLoginCard("", "provider");
+}
+
 function backToEntryGate() {
   cancelTelegramAuth();
   preferredAuthRole = "customer";
+  preferredPartnerType = "";
   pendingAuthReturnPage = "";
   byId("tgStepForm")?.classList.add("hidden");
   byId("guestSurveyBox")?.classList.add("hidden");
   byId("tgStepWait")?.classList.add("hidden");
   byId("tgStepOnboarding")?.classList.add("hidden");
   byId("authGateBanner")?.classList.add("hidden");
+  byId("partnerTypeChooser")?.classList.add("hidden");
   byId("entryGate")?.classList.remove("hidden");
+}
+
+async function ensureAuthBotLink() {
+  try {
+    if (!cachedBotUsername) {
+      const cfg = await fetch("/api/auth/config").then(r => r.json()).catch(() => ({}));
+      if (cfg.botUsername) cachedBotUsername = cfg.botUsername;
+    }
+    const directBtn = byId("partnerBotDirectLink");
+    if (directBtn && cachedBotUsername && preferredAuthRole === "provider") {
+      const startParam = preferredPartnerType === "business" ? "partner_business" : "partner_master";
+      directBtn.href = `https://t.me/${cachedBotUsername}?start=${startParam}`;
+      directBtn.textContent = preferredPartnerType === "business"
+        ? `🤖 @${cachedBotUsername} botida Biznes hamkor sifatida qo‘shilish →`
+        : `🤖 @${cachedBotUsername} botida Usta sifatida qo‘shilish →`;
+      directBtn.classList.remove("hidden");
+    } else {
+      directBtn?.classList.add("hidden");
+    }
+  } catch (_e) {}
 }
 
 function openLoginCard(reason = "", track = "login") {
@@ -399,7 +449,9 @@ function openLoginCard(reason = "", track = "login") {
   if (isProvider) preferredAuthRole = "provider";
 
   const bannerMsg = reason || (isProvider
-    ? "🚜 Xizmat ko‘rsatuvchi (Usta, Texnika, Material do‘koni) sifatida kirish. Kirganingizdan so‘ng e’lon va buyurtmalar kabineti ochiladi."
+    ? (preferredPartnerType === "business"
+      ? "🏪 Biznes hamkor sifatida kirish (Material sotish va/yoki Texnika ijarasi). Telegram botda yoki telefon orqali kiring."
+      : "👷 Usta / Brigada sifatida kirish. Telegram botda bosqichma-bosqich ro‘yxatdan o‘tish eng oson yo‘l.")
     : "");
   if (banner) {
     if (bannerMsg) {
@@ -410,6 +462,8 @@ function openLoginCard(reason = "", track = "login") {
       banner.textContent = "";
     }
   }
+
+  ensureAuthBotLink();
 
   const backBtn = byId("backToGateBtn");
   if (backBtn) {
@@ -644,7 +698,11 @@ async function requestPhoneOtp() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify({ phone: rawPhone })
+      body: JSON.stringify({
+        phone: rawPhone,
+        intendedRole: preferredAuthRole,
+        partnerType: preferredPartnerType
+      })
     });
     const data = await response.json();
 
@@ -715,7 +773,9 @@ async function verifyPhoneOtp() {
       body: JSON.stringify({
         phone,
         code,
-        requestId: phoneOtpState.requestId
+        requestId: phoneOtpState.requestId,
+        intendedRole: preferredAuthRole,
+        partnerType: preferredPartnerType
       })
     });
     const data = await response.json();
@@ -724,7 +784,7 @@ async function verifyPhoneOtp() {
       return;
     }
     resetPhoneOtp();
-    await handleAuthenticatedUser(data.user, data.token);
+    await handleAuthenticatedUser(data.user, data.token, data.partnerProfile || null);
   } catch (_e) {
     showAuthError("Kod tekshirishda xatolik.");
   } finally {
@@ -732,13 +792,43 @@ async function verifyPhoneOtp() {
   }
 }
 
-async function handleAuthenticatedUser(user, token) {
+function toggleOnboardPartnerType() {
+  const roleVal = inputValue("onboardRole", "customer");
+  byId("onboardPartnerTypeWrap")?.classList.toggle("hidden", roleVal !== "provider");
+}
+
+async function handleAuthenticatedUser(user, token, partnerProfile = null) {
   if (token) {
     authToken = token;
     localStorage.setItem(STORAGE_TOKEN_KEY, authToken);
   }
   currentUser = user;
   localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+  if (partnerProfile) {
+    currentPartnerProfile = partnerProfile;
+    localStorage.setItem("imora_partner_profile", JSON.stringify(currentPartnerProfile));
+  }
+
+  // If existing customer explicitly entered via "Hamkor bo'lish", upgrade/switch role so they never get stuck in customer panel
+  if (preferredAuthRole === "provider" && currentUser.role === "customer" && !currentUser.isAdmin) {
+    try {
+      const switched = await requestJson("/api/auth/switch-role", {
+        method: "POST",
+        body: JSON.stringify({
+          role: "provider",
+          partnerType: preferredPartnerType || "master"
+        })
+      });
+      if (switched.user) {
+        currentUser = switched.user;
+        localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+      }
+      if (switched.partnerProfile) {
+        currentPartnerProfile = switched.partnerProfile;
+        localStorage.setItem("imora_partner_profile", JSON.stringify(currentPartnerProfile));
+      }
+    } catch (_e) {}
+  }
 
   if (!currentUser.profileCompleted && !currentUser.isAdmin) {
     byId("landingPage")?.classList.add("hidden");
@@ -754,6 +844,10 @@ async function handleAuthenticatedUser(user, token) {
     if (byId("onboardCity")) byId("onboardCity").value = currentUser.city || guestCity || "Toshkent";
     const defaultRole = preferredAuthRole === "provider" || currentUser.role === "provider" ? "provider" : "customer";
     if (byId("onboardRole")) byId("onboardRole").value = defaultRole;
+    if (byId("onboardPartnerType") && preferredPartnerType) {
+      byId("onboardPartnerType").value = preferredPartnerType;
+    }
+    toggleOnboardPartnerType();
     return;
   }
 
@@ -768,6 +862,7 @@ async function completeOnboarding() {
   const phone = inputValue("onboardPhone").trim();
   const city = inputValue("onboardCity", "Toshkent");
   const role = inputValue("onboardRole", "customer");
+  const partnerType = role === "provider" ? inputValue("onboardPartnerType", preferredPartnerType || "master") : "";
 
   if (!name) {
     showAuthError("Ismingizni kiriting.");
@@ -778,7 +873,7 @@ async function completeOnboarding() {
   try {
     const data = await requestJson("/api/auth/profile", {
       method: "PUT",
-      body: JSON.stringify({ name, phone, city, role })
+      body: JSON.stringify({ name, phone, city, role, partnerType })
     });
     if (data.error) {
       showAuthError(data.error);
@@ -788,6 +883,10 @@ async function completeOnboarding() {
     if (data.user) {
       currentUser = data.user;
       localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+    }
+    if (data.partnerProfile) {
+      currentPartnerProfile = data.partnerProfile;
+      localStorage.setItem("imora_partner_profile", JSON.stringify(currentPartnerProfile));
     }
     await enterApp();
     showToast(`Xush kelibsiz, ${currentUser.name}!`);
@@ -808,7 +907,10 @@ async function startTelegramAuth() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify({})
+      body: JSON.stringify({
+        intendedRole: preferredAuthRole,
+        partnerType: preferredPartnerType
+      })
     });
     const data = await response.json();
 
@@ -854,7 +956,7 @@ async function pollTelegramStatus(code) {
     if (data.status === "verified" && data.user) {
       clearInterval(telegramPollTimer);
       telegramPollTimer = null;
-      await handleAuthenticatedUser(data.user, data.token || "");
+      await handleAuthenticatedUser(data.user, data.token || "", data.partnerProfile || null);
       return;
     }
 
@@ -1060,44 +1162,159 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+function updateSwitchRoleButton() {
+  const btn = byId("switchRoleBtn");
+  if (!btn || !currentUser || currentUser.isAdmin) {
+    btn?.classList.add("hidden");
+    return;
+  }
+  btn.classList.remove("hidden");
+  btn.textContent = currentUser.role === "provider" ? "🏠 Mijoz paneli" : "🤝 Hamkor kabineti";
+}
+
+async function toggleWorkspaceRole() {
+  if (!currentUser || currentUser.isAdmin) return;
+  const targetRole = currentUser.role === "provider" ? "customer" : "provider";
+  const partnerType = targetRole === "provider"
+    ? (currentPartnerProfile?.partnerType || preferredPartnerType || "master")
+    : "";
+  try {
+    const data = await requestJson("/api/auth/switch-role", {
+      method: "POST",
+      body: JSON.stringify({ role: targetRole, partnerType })
+    });
+    if (data.error) {
+      showToast(data.error, false);
+      return;
+    }
+    if (data.user) {
+      currentUser = data.user;
+      localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+    }
+    if (data.partnerProfile) {
+      currentPartnerProfile = data.partnerProfile;
+      localStorage.setItem("imora_partner_profile", JSON.stringify(currentPartnerProfile));
+    }
+    await enterApp();
+    showToast(targetRole === "provider" ? "Hamkor kabineti ochildi." : "Mijoz paneliga o‘tildi.");
+  } catch (_e) {
+    showToast("Rejimni almashtirishda xatolik.", false);
+  }
+}
+
+async function loadMarketplaceCatalog() {
+  if (marketplaceCatalog.categories?.length) return marketplaceCatalog;
+  try {
+    const res = await fetch("/api/marketplace/catalog", { credentials: "same-origin" });
+    const data = await res.json();
+    if (data && Array.isArray(data.categories)) {
+      marketplaceCatalog = data;
+    }
+  } catch (_e) {}
+  return marketplaceCatalog;
+}
+
+function adaptProviderSidebarAndTabs() {
+  const p = partnerDashboardState.partnerProfile || currentPartnerProfile;
+  const pType = p?.partnerType === "business" ? "business" : "master";
+  const isBrigade = pType === "master" && p?.masterKind === "brigade";
+
+  setText("providerSideBadge", pType === "business" ? "BIZNES" : "USTA");
+  setText("partnerCabinetBadge", pType === "business" ? "Biznes Hamkor Kabineti" : "Usta Kabineti");
+  setText(
+    "partnerCabinetHeading",
+    p?.displayName
+      ? `${p.displayName} — ${pType === "business" ? "Biznes boshqaruvi" : (isBrigade ? "Brigada kabineti" : "Usta kabineti")}`
+      : (pType === "business" ? "Biznes Hamkor Kabineti" : "Usta Kabineti")
+  );
+  byId("providerTgLinkedPill")?.classList.toggle("hidden", !p?.telegramLinked);
+
+  const masterOnlyTabs = new Set(["portfolio"]);
+  const businessOnlyTabs = new Set(["products", "rentals"]);
+  const brigadeOnlyTabs = new Set(["team"]);
+
+  document.querySelectorAll("#providerSidebar [data-pvnav], #partnerTabsBar [data-pvtab]").forEach(el => {
+    const tab = el.dataset.pvnav || el.dataset.pvtab;
+    let visible = true;
+    if (masterOnlyTabs.has(tab)) visible = pType === "master";
+    if (businessOnlyTabs.has(tab)) visible = pType === "business";
+    if (brigadeOnlyTabs.has(tab)) visible = isBrigade;
+    el.classList.toggle("hidden", !visible);
+  });
+
+  const listingsBtnLabel = pType === "master" ? "🛠 Xizmatlarim" : "📋 Mening e’lonlarim";
+  document.querySelectorAll("[data-pvnav='listings'], [data-pvtab='listings']").forEach(el => {
+    el.textContent = listingsBtnLabel;
+  });
+  const profileLabel = pType === "business" ? "🏪 Kompaniya profili" : "👤 Profilim";
+  document.querySelectorAll("[data-pvnav='profile'], [data-pvtab='profile']").forEach(el => {
+    el.textContent = profileLabel;
+  });
+
+  const addGroup = byId("partnerPrimaryAddGroup");
+  if (addGroup) {
+    addGroup.innerHTML = pType === "business"
+      ? `<button type="button" class="btn small" onclick="openPartnerCreateModal('product')">＋ Material sotish</button>
+         <button type="button" class="btn ghost small" onclick="openPartnerCreateModal('rental')">＋ Texnika ijarasi</button>`
+      : `<button type="button" class="btn small" onclick="openPartnerCreateModal('service')">＋ Xizmat qo‘shish</button>`;
+  }
+}
+
 function prefillProviderFormDefaults() {
   if (typeof syncListingCatalogOptions === "function") syncListingCatalogOptions();
   if (!currentUser) return;
+  const p = partnerDashboardState.partnerProfile || currentPartnerProfile;
   if (byId("listingBusiness") && !byId("listingBusiness").value.trim()) {
-    byId("listingBusiness").value = currentUser.name || "";
+    byId("listingBusiness").value = p?.displayName || currentUser.name || "";
   }
   if (byId("listingPhone") && !byId("listingPhone").value.trim()) {
-    byId("listingPhone").value = currentUser.phone || "";
+    byId("listingPhone").value = p?.phone || currentUser.phone || "";
   }
-  if (byId("listingCity") && currentUser.city) {
-    const cityOpt = Array.from(byId("listingCity").options || []).find(o => o.value === currentUser.city || o.text === currentUser.city);
+  if (byId("listingCity") && (p?.city || currentUser.city)) {
+    const cityVal = p?.city || currentUser.city;
+    const cityOpt = Array.from(byId("listingCity").options || []).find(o => o.value === cityVal || o.text === cityVal);
     if (cityOpt) byId("listingCity").value = cityOpt.value;
   }
 }
 
-function openProviderTab(tabName = "listings", options = {}) {
+function openProviderTab(tabName = "overview", options = {}) {
   closeMobileSidebar();
-  const nextTab = ["listings", "orders", "builder", "tenders"].includes(tabName) ? tabName : "listings";
-  if (!options.fromBack && currentActivePage === "provider" && activeProviderTab && activeProviderTab !== nextTab) {
+  let panelTarget = tabName;
+  if (tabName === "products") {
+    setListingFormKind("product");
+    panelTarget = "listings";
+  } else if (tabName === "rentals") {
+    setListingFormKind("rental");
+    panelTarget = "listings";
+  }
+  const validPanels = new Set(["overview", "profile", "listings", "team", "portfolio", "stats"]);
+  const nextPanel = validPanels.has(panelTarget) ? panelTarget : "overview";
+  if (!options.fromBack && currentActivePage === "provider" && activeProviderTab && activeProviderTab !== tabName) {
     providerTabHistory.push(activeProviderTab);
     if (providerTabHistory.length > 20) providerTabHistory.shift();
   }
-  activeProviderTab = nextTab;
+  activeProviderTab = tabName;
   if (currentActivePage !== "provider" && canOpenPage("provider")) {
     openPage("provider", { fromBack: options.fromBack });
   }
   document.querySelectorAll(".pvTab").forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.pvtab === activeProviderTab);
+    btn.classList.toggle("active", btn.dataset.pvtab === tabName);
   });
   document.querySelectorAll(".pvTabPanel").forEach(panel => {
-    panel.classList.toggle("hidden", panel.id !== `pvtab-${activeProviderTab}`);
+    panel.classList.toggle("hidden", panel.id !== `pvtab-${nextPanel}`);
   });
   document.querySelectorAll("#providerSidebar [data-pvnav]").forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.pvnav === activeProviderTab);
+    btn.classList.toggle("active", btn.dataset.pvnav === tabName);
   });
-  if (activeProviderTab === "tenders" && currentUser) {
-    loadTendersData();
+  if (nextPanel === "listings") {
+    const kind = tabName === "products" ? "product" : (tabName === "rentals" ? "rental" : (currentPartnerProfile?.partnerType === "business" ? inputValue("listingKindInput", "product") : "service"));
+    if (!editingListingId) setListingFormKind(kind);
+    renderPartnerOwnCards(tabName === "products" ? "product" : (tabName === "rentals" ? "rental" : ""));
   }
+  if (nextPanel === "profile") renderPartnerProfileForm();
+  if (nextPanel === "team") renderPartnerTeamList();
+  if (nextPanel === "portfolio") renderBuilderPhotoGrid();
+  if (nextPanel === "stats") renderPartnerStatsTable();
 }
 
 function goBackProvider() {
@@ -1110,19 +1327,8 @@ function goBackProvider() {
     openProviderTab(prevTab, { fromBack: true });
     return;
   }
-  if (activeProviderTab !== "listings") {
-    openProviderTab("listings", { fromBack: true });
-    return;
-  }
-  if (pageHistory.length > 0) {
-    const prevPage = pageHistory.pop();
-    if (prevPage && prevPage !== "provider" && canOpenPage(prevPage)) {
-      openPage(prevPage, { fromBack: true });
-      return;
-    }
-  }
-  if (currentUser?.isAdmin) {
-    openPage("admin", { fromBack: true });
+  if (activeProviderTab !== "overview") {
+    openProviderTab("overview", { fromBack: true });
     return;
   }
   openPage("marketplace-all");
@@ -1140,52 +1346,68 @@ function goBackWorkspace() {
 }
 
 function updateProviderKpis() {
-  const own = currentListings.filter(isOwnListing);
-  const approved = own.filter(item => (item.status || "Published") === "Published");
-  const ownIds = new Set(own.map(item => item.id));
-  const ownOrders = currentOrders.filter(order =>
-    order.providerPhone === currentUser?.phone ||
-    order.phone === currentUser?.phone ||
-    ownIds.has(order.listingId)
-  );
-  const openTendersCount = (tendersState?.openTenders || []).length;
+  const p = partnerDashboardState.partnerProfile || currentPartnerProfile;
+  const stats = partnerDashboardState.stats || {};
+  const isBiz = p?.partnerType === "business";
 
-  setText("provKpiListings", String(own.length));
-  setText("provKpiApproved", String(approved.length));
-  setText("provKpiOrders", String(ownOrders.length));
-  setText("provKpiTenders", String(openTendersCount));
-  setText("orderCountTab", String(ownOrders.length));
-  setText("provSideOrderCount", String(ownOrders.length));
-  setText("tenderCountTab", String(openTendersCount));
+  if (isBiz) {
+    setText("pkpiLabel1", "Faol mahsulotlar");
+    setText("provKpi1", String(stats.activeProducts || 0));
+    setText("pkpiLabel2", "Faol texnikalar");
+    setText("provKpi2", String(stats.activeRentals || 0));
+    setText("pkpiLabel3", "Tekshiruvdagi e’lonlar");
+    setText("provKpi3", String(stats.pendingCount || 0));
+    setText("pkpiLabel4", "Ko‘rishlar soni");
+    setText("provKpi4", String(stats.totalViews || 0));
+  } else {
+    setText("pkpiLabel1", "Faol xizmatlarim");
+    setText("provKpi1", String(stats.activeServices || 0));
+    setText("pkpiLabel2", "Tekshiruvdagi e’lonlar");
+    setText("provKpi2", String(stats.pendingCount || 0));
+    setText("pkpiLabel3", "E’lon ko‘rishlari");
+    setText("provKpi3", String(stats.totalViews || 0));
+    setText("pkpiLabel4", "Qaytarilgan / Izohlar");
+    setText("provKpi4", String(stats.rejectedCount || 0));
+  }
+}
+
+async function loadPartnerDashboard() {
+  if (!currentUser) return;
+  providerDataFetchedAt = Date.now();
+  await loadMarketplaceCatalog();
+  try {
+    const data = await requestJson("/api/partner/dashboard");
+    if (data && !data.error) {
+      partnerDashboardState = data;
+      if (data.partnerProfile) {
+        currentPartnerProfile = data.partnerProfile;
+        builderDraftPhotos = Array.isArray(data.partnerProfile.portfolioPhotos)
+          ? data.partnerProfile.portfolioPhotos.slice(0, 6)
+          : [];
+        localStorage.setItem("imora_partner_profile", JSON.stringify(currentPartnerProfile));
+      }
+      currentOwnListings = Array.isArray(data.listings) ? data.listings : [];
+      currentOrders = Array.isArray(data.orders) ? data.orders : [];
+      adaptProviderSidebarAndTabs();
+      updateProviderKpis();
+      renderPartnerModNotes();
+      renderPartnerListingsTable();
+      renderPartnerOwnCards();
+      renderPartnerProfileForm();
+      renderPartnerTeamList();
+      renderBuilderPhotoGrid();
+      renderPartnerStatsTable();
+      renderProviderOrders();
+    }
+  } catch (_e) {}
 }
 
 async function loadProviderDashboard() {
-  if (!currentUser) return;
-  providerDataFetchedAt = Date.now();
-  try {
-    const data = await requestJson("/api/provider/dashboard");
-    if (data && !data.error) {
-      if (Array.isArray(data.listings)) currentListings = data.listings;
-      if (Array.isArray(data.orders)) currentOrders = data.orders;
-      if (data.builder) applyBuilderProfileToDom(data.builder);
-      renderListings();
-      renderProviderOrders();
-      updateProviderKpis();
-      try {
-        localStorage.setItem(`imora_provider_cache_${currentUser.id}`, JSON.stringify({
-          listings: currentListings.filter(isOwnListing),
-          orders: currentOrders,
-          builder: data.builder || null
-        }));
-      } catch (_e) {}
-      return;
-    }
-  } catch (_e) {}
-  await Promise.allSettled([loadListings(), loadOrders(), loadMyBuilderProfile()]);
+  return loadPartnerDashboard();
 }
 
 async function refreshProviderDashboard() {
-  await Promise.allSettled([loadProviderDashboard(), loadTendersData()]);
+  await loadPartnerDashboard();
   showToast("Kabinet ma’lumotlari yangilandi.");
 }
 
@@ -1202,8 +1424,10 @@ async function enterGuestApp(initialPage = "customer-home") {
   byId("customerSidebar")?.classList.remove("hidden");
   byId("providerSidebar")?.classList.add("hidden");
   document.querySelector(".appLayout")?.classList.remove("providerMode");
+  updateSwitchRoleButton();
 
   setRoleMode("customer");
+  loadMarketplaceCatalog();
   if (currentPlan?.project) {
     renderResult(currentPlan);
   }
@@ -1238,27 +1462,19 @@ async function enterApp() {
   byId("customerSidebar")?.classList.toggle("hidden", isProviderOnly);
   byId("providerSidebar")?.classList.toggle("hidden", !isProviderOnly);
   document.querySelector(".appLayout")?.classList.remove("providerMode");
+  updateSwitchRoleButton();
   fillSettingsForm();
 
   setRoleMode(currentUser.role || "customer");
+  loadMarketplaceCatalog();
 
   if (isProviderOnly) {
+    adaptProviderSidebarAndTabs();
     prefillProviderFormDefaults();
-    try {
-      const cached = JSON.parse(localStorage.getItem(`imora_provider_cache_${currentUser.id}`) || "null");
-      if (cached) {
-        if (Array.isArray(cached.listings) && !currentListings.length) currentListings = cached.listings;
-        if (Array.isArray(cached.orders) && !currentOrders.length) currentOrders = cached.orders;
-        if (cached.builder) applyBuilderProfileToDom(cached.builder);
-        renderListings();
-        renderProviderOrders();
-      }
-    } catch (_e) {}
-
     openHome();
-    openProviderTab(activeProviderTab || "listings");
+    openProviderTab(activeProviderTab === "listings" ? "overview" : (activeProviderTab || "overview"));
     localStorage.removeItem(STORAGE_GUEST_PLAN_KEY);
-    Promise.allSettled([loadProviderDashboard(), loadTendersData(), loadVerifiedBuilders()]);
+    Promise.allSettled([loadPartnerDashboard(), loadListings()]);
     return;
   }
 
@@ -1330,15 +1546,22 @@ async function init() {
       if (data.user) {
         currentUser = data.user;
         localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+        if (data.partnerProfile) {
+          currentPartnerProfile = data.partnerProfile;
+          localStorage.setItem("imora_partner_profile", JSON.stringify(currentPartnerProfile));
+        }
         recordSessionMeta(data.sessionExpiresAt);
         setText("userMini", currentUserLabel());
+        updateSwitchRoleButton();
         if (!hadCachedUser) {
           if (currentUser.profileCompleted || currentUser.isAdmin) {
             await enterApp();
           } else {
-            await handleAuthenticatedUser(currentUser, "");
+            await handleAuthenticatedUser(currentUser, "", data.partnerProfile || null);
           }
           if (wantsLogova && data.user.isAdmin) openAdminPanel();
+        } else if (currentUser.role === "provider") {
+          adaptProviderSidebarAndTabs();
         }
         return;
       }
@@ -1373,6 +1596,7 @@ async function logout() {
   localStorage.removeItem(STORAGE_USER_KEY);
   localStorage.removeItem(STORAGE_TOKEN_KEY);
   localStorage.removeItem(STORAGE_SESSION_META_KEY);
+  localStorage.removeItem("imora_partner_profile");
   location.reload();
 }
 
@@ -1428,17 +1652,15 @@ function openPage(name, options = {}) {
   if (name === "projects") renderSavedProjects();
   if (name === "tenders") loadTendersData();
   if (name === "marketplace-all") {
-    renderListings();
-    if (!verifiedBuilders.length) loadVerifiedBuilders();
-    else renderVerifiedBuilders();
+    loadMarketplaceCatalog().then(() => {
+      syncMarketplaceFilterOptions();
+      renderMarketplaceActiveTab();
+    });
+    if (!currentListings.length) loadListings();
+    else renderMarketplaceActiveTab();
   }
   if (name === "provider") {
-    prefillProviderFormDefaults();
-    updateProviderKpis();
-    if (Date.now() - providerDataFetchedAt > 4000) {
-      loadProviderDashboard();
-      loadTendersData();
-    }
+    loadPartnerDashboard();
   }
   if (name === "favorites") renderFavorites();
   if (name === "settings") fillSettingsForm();
@@ -2803,92 +3025,333 @@ async function toggleFavoriteListing(id) {
   }
 }
 
-function listingCard(item, editable = false) {
-  const canOrder = !editable && currentUser?.role !== "provider";
+function moderationBadge(modStatus) {
+  const map = {
+    draft: { label: "📝 Qoralama", cls: "warn" },
+    pending: { label: "🟡 Tekshiruvda", cls: "warn" },
+    approved: { label: "✅ Tasdiqlangan", cls: "ok" },
+    rejected: { label: "🔴 Qaytarilgan", cls: "bad" },
+    paused: { label: "⏸ To‘xtatilgan", cls: "warn" }
+  };
+  return map[modStatus] || map.pending;
+}
+
+function renderMasterCard(item) {
   const safeId = escapeHtml(item.id);
-  const status = item.status || "Published";
-  const statusTextLabel = status === "Published" ? "Tasdiqlangan ✓" : (status === "Moderation" ? "Moderatsiyada" : status);
-  const liked = isFavoriteListing(item.id);
+  const p = item.partner || {};
   const phoneLocked = !currentUser || item.phoneLocked;
+  const kindBadge = p.masterKind === "brigade" ? `👷 Brigada (${p.teamSize || 4} kishi)` : "👤 Yakka usta";
+  const avatar = p.avatarUrl || (item.photos && item.photos[0]) || "logo/imora-logo.jpg";
+  const thumbs = (item.photos?.length ? item.photos : p.portfolioPhotos || []).slice(0, 3);
+  const tags = (item.hashtags || []).slice(0, 4);
+  const priceText = Number(item.price) > 0 ? `${Number(item.price).toLocaleString("uz-UZ")} so‘m <small>/ ${escapeHtml(item.unit)}</small>` : "Kelishiladi";
+
   return `
-    <div class="itemCard">
-      ${canOrder ? `<button class="favBtn ${liked ? "active" : ""}" onclick="toggleFavoriteListing('${safeId}')" title="Yoqtirganlarga saqlash">☆</button>` : ""}
-      <h3>${escapeHtml(item.title)}</h3>
-      <p>${escapeHtml(item.business)} · ${escapeHtml(item.city)}</p>
-      <p><b>Tur:</b> ${escapeHtml(item.typeLabel)}</p>
-      <p><b>Narx:</b> ${Number(item.price).toLocaleString("uz-UZ")} so‘m / ${escapeHtml(item.unit)}</p>
-      <p><b>Ombor:</b> ${Number(item.stock).toLocaleString("uz-UZ")}</p>
-      <p><b>Telefon:</b> ${phoneLocked ? "+998 •• ••• •• ••" : escapeHtml(item.phone)}</p>
-      ${!editable && phoneLocked ? `<button type="button" class="unlockPhoneBtn" onclick="requireRegisteredUser('Sotuvchi / usta telefon raqamini olish uchun ro‘yxatdan o‘ting.', 'marketplace-all')">🔓 Raqamni olish</button>` : ""}
-      <span class="status ${status === "Moderation" ? "warn" : "ok"}">${escapeHtml(statusTextLabel)}</span>
-      ${editable ? `
-        <div class="listingActions">
-          <button class="ord" onclick="editListing('${safeId}')">Edit</button>
-          <button class="ord danger" onclick="deleteListing('${safeId}')">Delete</button>
+    <div class="itemCard mpCard">
+      <div class="mpCardTopRow">
+        <div class="mpAvatarRow">
+          <img class="mpAvatarImg" src="${escapeHtml(avatar)}" alt="${escapeHtml(item.business)}">
+          <div>
+            <span class="status warn">${kindBadge}</span>
+            <h3 style="margin:4px 0 0">${escapeHtml(p.brigadeName || item.business)}</h3>
+            <small style="color:var(--muted)">${escapeHtml(item.categoryName || item.typeLabel)} · ${escapeHtml(item.city)}</small>
+          </div>
         </div>
-      ` : ""}
-      ${canOrder ? `<button class="ord wide" id="listingOrder-${safeId}" onclick="orderListing('${safeId}')">Buyurtma berish</button>` : ""}
+        ${p.identityVerified ? `<span class="status ok" title="Shaxsi va malakasi alohida tekshirilgan">✓ Tekshirilgan</span>` : ""}
+      </div>
+      <p><b>Xizmat:</b> ${escapeHtml(item.title)} · <b>Tajriba:</b> ${p.experienceYears || 1} yil</p>
+      <div class="mpPriceLine">${priceText}</div>
+      ${tags.length ? `<div class="mpHashtagRow">${tags.map(t => `<span class="mpHashtag">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
+      ${thumbs.length ? renderThumbStrip(thumbs) : ""}
+      <p style="font-size:12.5px;color:var(--muted)"><b>Tel:</b> ${phoneLocked ? "+998 •• ••• •• ••" : escapeHtml(item.phone)}</p>
+      <div class="adminActionRow">
+        <button type="button" class="btn small" onclick="openMarketplaceDetailModal('${safeId}')">Profilni ko‘rish</button>
+        ${phoneLocked ? `<button type="button" class="unlockPhoneBtn" onclick="requireRegisteredUser('Usta telefon raqamini olish uchun ro‘yxatdan o‘ting.', 'marketplace-all')">🔓 Raqam</button>` : ""}
+      </div>
     </div>
   `;
 }
 
-function applyMarketQuickChip(chip) {
-  document.querySelectorAll(".mChip").forEach(el => {
-    el.classList.toggle("active", el.dataset.mchip === chip);
-  });
-  if (chip === "all") {
-    if (byId("listingTypeFilter")) byId("listingTypeFilter").value = "all";
-    if (byId("listingStatusFilter")) byId("listingStatusFilter").value = "all";
-  } else if (["material", "equipment", "service"].includes(chip)) {
-    if (byId("listingTypeFilter")) byId("listingTypeFilter").value = chip;
-    if (byId("listingStatusFilter")) byId("listingStatusFilter").value = "all";
-  } else if (chip === "verified") {
-    if (byId("listingTypeFilter")) byId("listingTypeFilter").value = "all";
-    if (byId("listingStatusFilter")) byId("listingStatusFilter").value = "published";
-  } else if (chip === "favorites") {
-    if (byId("listingTypeFilter")) byId("listingTypeFilter").value = "all";
-    if (byId("listingStatusFilter")) byId("listingStatusFilter").value = "favorites";
-  }
-  renderListings();
-  renderVerifiedBuilders();
+function renderMaterialCard(item) {
+  const safeId = escapeHtml(item.id);
+  const canOrder = currentUser?.role !== "provider";
+  const liked = isFavoriteListing(item.id);
+  const phoneLocked = !currentUser || item.phoneLocked;
+  const cover = item.photos?.[0] || "";
+  const tags = (item.hashtags || []).slice(0, 4);
+
+  return `
+    <div class="itemCard mpCard">
+      ${canOrder ? `<button class="favBtn ${liked ? "active" : ""}" onclick="toggleFavoriteListing('${safeId}')" title="Yoqtirganlarga saqlash">☆</button>` : ""}
+      ${cover ? `<img class="mpCardCoverImg" src="${escapeHtml(cover)}" alt="${escapeHtml(item.title)}">` : ""}
+      <span class="status ${item.deliveryAvailable ? "ok" : "warn"}">${item.deliveryAvailable ? "🚚 Yetkazib berish bor" : "🏬 Olib ketish"}</span>
+      <h3 style="margin-top:6px">${escapeHtml(item.title)}</h3>
+      <p>${escapeHtml(item.business)} · ${escapeHtml(item.city)}</p>
+      <div class="mpPriceLine">${Number(item.price).toLocaleString("uz-UZ")} so‘m <small>/ ${escapeHtml(item.unit)}</small></div>
+      <p><b>Mavjud:</b> ${Number(item.stock).toLocaleString("uz-UZ")} ${escapeHtml(item.unit)}</p>
+      ${tags.length ? `<div class="mpHashtagRow">${tags.map(t => `<span class="mpHashtag">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
+      <div class="adminActionRow">
+        <button type="button" class="btn ghost small" onclick="openMarketplaceDetailModal('${safeId}')">Batafsil ko‘rish</button>
+        ${canOrder ? `<button type="button" class="ord" id="listingOrder-${safeId}" onclick="orderListing('${safeId}')">Buyurtma berish</button>` : ""}
+        ${phoneLocked ? `<button type="button" class="unlockPhoneBtn" onclick="requireRegisteredUser('Sotuvchi raqamini olish uchun ro‘yxatdan o‘ting.', 'marketplace-all')">🔓 Raqam</button>` : ""}
+      </div>
+    </div>
+  `;
 }
 
-function syncMarketChipsFromSelect() {
-  const typeVal = inputValue("listingTypeFilter", "all");
-  const statusVal = inputValue("listingStatusFilter", "all");
-  let active = "all";
-  if (statusVal === "favorites") active = "favorites";
-  else if (statusVal === "published") active = "verified";
-  else if (typeVal !== "all") active = typeVal;
-  document.querySelectorAll(".mChip").forEach(el => {
-    el.classList.toggle("active", el.dataset.mchip === active);
+function renderRentalCard(item) {
+  const safeId = escapeHtml(item.id);
+  const canOrder = currentUser?.role !== "provider";
+  const phoneLocked = !currentUser || item.phoneLocked;
+  const cover = item.photos?.[0] || "";
+  const availLabel = item.availabilityStatus === "busy" ? "🟡 Band" : "🟢 Mavjud";
+  const opLabel = item.withOperator === true ? "👷 Operator bilan" : (item.withOperator === false ? "🔑 Operatorsiz" : "Operator kelishiladi");
+
+  return `
+    <div class="itemCard mpCard">
+      ${cover ? `<img class="mpCardCoverImg" src="${escapeHtml(cover)}" alt="${escapeHtml(item.title)}">` : ""}
+      <div class="mpCardTopRow">
+        <span class="status ${item.availabilityStatus === "busy" ? "warn" : "ok"}">${availLabel}</span>
+        <span class="badge">${opLabel}</span>
+      </div>
+      <h3>${escapeHtml(item.brandModel ? `${item.title} · ${item.brandModel}` : item.title)}</h3>
+      <p>${escapeHtml(item.business)} · ${escapeHtml(item.city)}</p>
+      <div class="mpPriceLine">${Number(item.price).toLocaleString("uz-UZ")} so‘m <small>/ ${escapeHtml(item.unit)}</small></div>
+      ${item.minRentalPeriod ? `<p><b>Minimal muddat:</b> ${escapeHtml(item.minRentalPeriod)}</p>` : ""}
+      <div class="adminActionRow">
+        <button type="button" class="btn ghost small" onclick="openMarketplaceDetailModal('${safeId}')">Batafsil ko‘rish</button>
+        ${canOrder ? `<button type="button" class="ord" id="listingOrder-${safeId}" onclick="orderListing('${safeId}')">Buyurtma / Band</button>` : ""}
+        ${phoneLocked ? `<button type="button" class="unlockPhoneBtn" onclick="requireRegisteredUser('Hamkor raqamini olish uchun ro‘yxatdan o‘ting.', 'marketplace-all')">🔓 Raqam</button>` : ""}
+      </div>
+    </div>
+  `;
+}
+
+function listingCard(item, editable = false) {
+  if (editable) {
+    const safeId = escapeHtml(item.id);
+    const mod = moderationBadge(item.moderationStatus || "pending");
+    return `
+      <div class="itemCard">
+        <div class="mpCardTopRow">
+          <span class="status ${mod.cls}">${mod.label}</span>
+          <small style="color:var(--muted)">👁 ${item.viewsCount || 0} ko‘rish</small>
+        </div>
+        <h3>${escapeHtml(item.title)}</h3>
+        <p>${escapeHtml(item.categoryName || item.typeLabel)} · ${escapeHtml(item.city)}</p>
+        <p><b>Narx:</b> ${Number(item.price) > 0 ? `${Number(item.price).toLocaleString("uz-UZ")} so‘m / ${escapeHtml(item.unit)}` : "Kelishiladi"}</p>
+        ${item.rejectionReason ? `<p style="color:#B91C1C;font-size:12.5px"><b>Qaytarish sababi:</b> ${escapeHtml(item.rejectionReason)}</p>` : ""}
+        <div class="partnerTblActions mt">
+          <button type="button" class="ord" onclick="openMarketplaceDetailModal('${safeId}', true)">Ko‘rish</button>
+          <button type="button" class="ord" onclick="editListing('${safeId}')">Tahrirlash</button>
+          ${item.moderationStatus === "approved" ? `<button type="button" class="ord" onclick="togglePartnerListingPause('${safeId}','pause')">To‘xtatish</button>` : ""}
+          ${item.moderationStatus === "paused" ? `<button type="button" class="ord" onclick="togglePartnerListingPause('${safeId}','resume')">Yoqish</button>` : ""}
+          <button type="button" class="ord danger" onclick="deleteListing('${safeId}')">O‘chirish</button>
+        </div>
+      </div>
+    `;
+  }
+  const kind = item.listingKind || (item.type === "service" ? "service" : (item.type === "equipment" ? "rental" : "product"));
+  if (kind === "service") return renderMasterCard(item);
+  if (kind === "rental") return renderRentalCard(item);
+  return renderMaterialCard(item);
+}
+
+function tabToDomain(tab) {
+  if (tab === "service") return "master";
+  if (tab === "rental") return "rental";
+  return "material";
+}
+
+function syncMarketplaceFilterOptions() {
+  const domain = tabToDomain(activeMarketplaceTab);
+  const cats = (marketplaceCatalog.categories || []).filter(c => c.domain === domain);
+  const catSel = byId("mpFilterCategory");
+  const itemSel = byId("mpFilterItem");
+  if (catSel) {
+    const prev = catSel.value;
+    catSel.innerHTML = `<option value="">Barcha kategoriyalar</option>` +
+      cats.map(c => `<option value="${c.id}">${escapeHtml(c.icon || "")} ${escapeHtml(c.name)}</option>`).join("");
+    if (cats.some(c => String(c.id) === prev)) catSel.value = prev;
+  }
+  onMarketplaceCategoryChange(false);
+
+  byId("mpFilterMasterKind")?.classList.toggle("hidden", activeMarketplaceTab !== "service");
+  byId("mpFilterExp")?.classList.toggle("hidden", activeMarketplaceTab !== "service");
+  byId("mpFilterOperator")?.classList.toggle("hidden", activeMarketplaceTab !== "rental");
+  byId("mpFilterAvailability")?.classList.toggle("hidden", activeMarketplaceTab !== "rental");
+  byId("mpFilterDeliveryWrap")?.classList.toggle("hidden", activeMarketplaceTab !== "product");
+  if (itemSel) itemSel.classList.toggle("hidden", activeMarketplaceTab === "rental");
+}
+
+function onMarketplaceCategoryChange(shouldFetch = true) {
+  const domain = tabToDomain(activeMarketplaceTab);
+  const catId = Number(inputValue("mpFilterCategory", 0));
+  const itemSel = byId("mpFilterItem");
+  if (itemSel) {
+    const catIds = new Set((marketplaceCatalog.categories || []).filter(c => c.domain === domain).map(c => Number(c.id)));
+    const items = (marketplaceCatalog.items || []).filter(i =>
+      catId ? Number(i.category_id) === catId : catIds.has(Number(i.category_id))
+    );
+    itemSel.innerHTML = `<option value="">Barcha turlar</option>` +
+      items.map(i => `<option value="${i.id}">${escapeHtml(i.name)}</option>`).join("");
+  }
+  if (shouldFetch) renderMarketplaceActiveTab();
+}
+
+function switchMarketplaceTab(tab) {
+  activeMarketplaceTab = ["service", "product", "rental"].includes(tab) ? tab : "service";
+  document.querySelectorAll(".mpTabBtn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.mptab === activeMarketplaceTab);
   });
+  syncMarketplaceFilterOptions();
+  renderMarketplaceActiveTab();
+}
+
+let mpSearchDebounce = null;
+function onMarketplaceSearchInput() {
+  clearTimeout(mpSearchDebounce);
+  mpSearchDebounce = setTimeout(() => renderMarketplaceActiveTab(), 220);
 }
 
 function resetMarketplaceFilters() {
   if (byId("listingSearch")) byId("listingSearch").value = "";
-  if (byId("listingTypeFilter")) byId("listingTypeFilter").value = "all";
+  if (byId("mpFilterCategory")) byId("mpFilterCategory").value = "";
+  if (byId("mpFilterItem")) byId("mpFilterItem").value = "";
   if (byId("listingCityFilter")) byId("listingCityFilter").value = "all";
-  if (byId("listingStatusFilter")) byId("listingStatusFilter").value = "all";
+  if (byId("mpFilterMasterKind")) byId("mpFilterMasterKind").value = "all";
+  if (byId("mpFilterUnit")) byId("mpFilterUnit").value = "all";
+  if (byId("mpFilterExp")) byId("mpFilterExp").value = "0";
+  if (byId("mpFilterOperator")) byId("mpFilterOperator").value = "all";
+  if (byId("mpFilterAvailability")) byId("mpFilterAvailability").value = "all";
+  if (byId("mpFilterDelivery")) byId("mpFilterDelivery").checked = false;
   if (byId("listingPriceMin")) byId("listingPriceMin").value = "";
   if (byId("listingPriceMax")) byId("listingPriceMax").value = "";
   if (byId("listingSortFilter")) byId("listingSortFilter").value = "newest";
-  if (byId("builderSpecFilter")) byId("builderSpecFilter").value = "all";
-  syncMarketChipsFromSelect();
-  renderListings();
-  renderVerifiedBuilders();
+  renderMarketplaceActiveTab();
+}
+
+async function renderMarketplaceActiveTab() {
+  const params = new URLSearchParams();
+  params.set("kind", activeMarketplaceTab);
+  const q = inputValue("listingSearch").trim();
+  if (q) params.set("q", q);
+  const catId = inputValue("mpFilterCategory", "");
+  if (catId) params.set("categoryId", catId);
+  const itemId = inputValue("mpFilterItem", "");
+  if (itemId) params.set("itemId", itemId);
+  const city = inputValue("listingCityFilter", "all");
+  if (city !== "all") params.set("city", city);
+  if (activeMarketplaceTab === "service") {
+    const mk = inputValue("mpFilterMasterKind", "all");
+    if (mk !== "all") params.set("masterKind", mk);
+    const exp = inputValue("mpFilterExp", "0");
+    if (Number(exp) > 0) params.set("expMin", exp);
+  }
+  if (activeMarketplaceTab === "rental") {
+    const op = inputValue("mpFilterOperator", "all");
+    if (op !== "all") params.set("withOperator", op);
+    const av = inputValue("mpFilterAvailability", "all");
+    if (av !== "all") params.set("availability", av);
+  }
+  if (activeMarketplaceTab === "product" && byId("mpFilterDelivery")?.checked) {
+    params.set("deliveryAvailable", "true");
+  }
+  const unit = inputValue("mpFilterUnit", "all");
+  if (unit !== "all") params.set("unit", unit);
+  const pMin = inputValue("listingPriceMin").trim();
+  const pMax = inputValue("listingPriceMax").trim();
+  if (pMin) params.set("priceMin", pMin);
+  if (pMax) params.set("priceMax", pMax);
+
+  let items = currentListings;
+  try {
+    const res = await fetch(`/api/listings?${params.toString()}`, {
+      headers: authHeaders(),
+      credentials: "same-origin"
+    });
+    const data = await res.json();
+    if (Array.isArray(data.listings)) items = data.listings;
+    if (data.groupedCounts) marketplaceCounts = data.groupedCounts;
+  } catch (_e) {}
+
+  setText("mpTabCountService", String(marketplaceCounts.service || 0));
+  setText("mpTabCountProduct", String(marketplaceCounts.product || 0));
+  setText("mpTabCountRental", String(marketplaceCounts.rental || 0));
+
+  const sortMode = inputValue("listingSortFilter", "newest");
+  const sorted = items.slice().sort((a, b) => {
+    if (sortMode === "price_asc") return Number(a.price || 0) - Number(b.price || 0);
+    if (sortMode === "price_desc") return Number(b.price || 0) - Number(a.price || 0);
+    if (sortMode === "views_desc") return Number(b.viewsCount || 0) - Number(a.viewsCount || 0);
+    return 0;
+  });
+
+  const hint = byId("marketSearchCrossHint");
+  if (hint) {
+    if (q) {
+      hint.textContent = `Qidiruv natijasi: Ustalar (${marketplaceCounts.service || 0}) · Materiallar (${marketplaceCounts.product || 0}) · Texnika (${marketplaceCounts.rental || 0})`;
+      hint.classList.remove("hidden");
+    } else {
+      hint.classList.add("hidden");
+    }
+  }
+  setText("marketResultCount", `Topildi: ${sorted.length} ta tasdiqlangan e’lon`);
+
+  const allBox = byId("allListings");
+  if (allBox) {
+    allBox.innerHTML = sorted.length
+      ? sorted.map(item => listingCard(item)).join("")
+      : `<div class="emptyState" style="grid-column:1/-1"><h3>Bu bo‘limda mos tasdiqlangan e’lon topilmadi.</h3><p>Boshqa tabni ko‘ring yoki filtrlarni tozalang.</p><button type="button" class="btn small" onclick="resetMarketplaceFilters()">↺ Tozalash</button></div>`;
+  }
+}
+
+async function openMarketplaceDetailModal(id, fromOwn = false) {
+  const pool = fromOwn ? [...currentOwnListings, ...currentListings] : [...currentListings, ...currentOwnListings];
+  const item = pool.find(x => String(x.id) === String(id));
+  if (!item) return;
+
+  if (!fromOwn) {
+    fetch(`/api/listings/${encodeURIComponent(id)}/view`, {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "same-origin"
+    }).catch(() => {});
+  }
+
+  const p = item.partner || {};
+  const photos = item.photos?.length ? item.photos : (p.portfolioPhotos || []);
+  const phoneLocked = !fromOwn && (!currentUser || item.phoneLocked);
+  setText("mpDetailKindBadge", item.categoryName || item.typeLabel || "E’lon");
+  setText("mpDetailTitle", item.brandModel ? `${item.title} (${item.brandModel})` : item.title);
+
+  const body = byId("mpDetailBody");
+  if (body) {
+    body.innerHTML = `
+      ${photos.length ? `<div class="mpDetailGallery">${photos.map(src => `<img src="${escapeHtml(src)}" alt="Foto" onclick="openPhotoLightbox(this.src)">`).join("")}</div>` : ""}
+      <div class="mpPriceLine">${Number(item.price) > 0 ? `${Number(item.price).toLocaleString("uz-UZ")} so‘m <small>/ ${escapeHtml(item.unit)}</small>` : "Narx kelishiladi"}</div>
+      <p><b>Hamkor:</b> ${escapeHtml(p.brigadeName || item.business)} ${p.identityVerified ? "✅ (Shaxsi tekshirilgan)" : ""}</p>
+      <p><b>Hudud:</b> ${escapeHtml([item.region, item.city].filter(Boolean).join(" · "))} ${(item.workAreas || []).length ? `(${escapeHtml(item.workAreas.join(", "))})` : ""}</p>
+      ${item.listingKind === "service" ? `<p><b>Turi:</b> ${p.masterKind === "brigade" ? `Brigada (${p.teamSize || 4} kishi)` : "Yakka usta"} · <b>Tajriba:</b> ${p.experienceYears || 1} yil</p>` : ""}
+      ${item.listingKind === "product" ? `<p><b>Mavjud miqdor:</b> ${item.stock} ${escapeHtml(item.unit)} · <b>Yetkazib berish:</b> ${item.deliveryAvailable ? "Bor" : "Olib ketish"}</p>` : ""}
+      ${item.listingKind === "rental" ? `<p><b>Operator:</b> ${item.withOperator ? "Bor" : "Yo‘q"} · <b>Minimal muddat:</b> ${escapeHtml(item.minRentalPeriod || "Kelishiladi")}</p>` : ""}
+      ${item.note ? `<p>${escapeHtml(item.note)}</p>` : ""}
+      ${(item.hashtags || []).length ? `<div class="mpHashtagRow">${item.hashtags.map(t => `<span class="mpHashtag">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
+      <p><b>Aloqa:</b> ${phoneLocked ? "+998 •• ••• •• ••" : escapeHtml(item.phone)}</p>
+      <div class="adminActionRow">
+        ${phoneLocked ? `<button type="button" class="btn small" onclick="closeMarketplaceDetailModal(); requireRegisteredUser('Telefon raqamini ko‘rish uchun kiring.', 'marketplace-all')">🔓 Telefonni ochish</button>` : ""}
+        ${!fromOwn && currentUser?.role !== "provider" ? `<button type="button" class="btn small" onclick="orderListing('${escapeHtml(item.id)}')">🛒 Buyurtma berish</button>` : ""}
+      </div>
+    `;
+  }
+  byId("marketplaceDetailModal")?.classList.remove("hidden");
+}
+
+function closeMarketplaceDetailModal() {
+  byId("marketplaceDetailModal")?.classList.add("hidden");
 }
 
 function renderListings() {
-  const ownListings = currentListings.filter(isOwnListing);
-  const ownSearch = inputValue("ownListingSearch").trim().toLowerCase();
-  const ownStatus = inputValue("ownListingStatusFilter", "all");
-  const filteredOwnListings = ownListings.filter(item => {
-    const hay = `${item.title} ${item.business} ${item.city} ${item.note}`.toLowerCase();
-    return (!ownSearch || hay.includes(ownSearch)) &&
-      (ownStatus === "all" || (item.status || "Published") === ownStatus);
-  });
-
   const marketSearch = inputValue("marketOfferSearch").trim().toLowerCase();
   const marketCity = inputValue("marketOfferCity", "all");
   const marketSort = inputValue("marketOfferSort", "newest");
@@ -2896,8 +3359,7 @@ function renderListings() {
     .filter(item => {
       if (item.type !== "material") return false;
       const hay = `${item.title} ${item.business} ${item.city} ${item.note}`.toLowerCase();
-      return (!marketSearch || hay.includes(marketSearch)) &&
-        (marketCity === "all" || item.city === marketCity);
+      return (!marketSearch || hay.includes(marketSearch)) && (marketCity === "all" || item.city === marketCity);
     })
     .slice()
     .sort((a, b) => {
@@ -2906,89 +3368,19 @@ function renderListings() {
       return 0;
     });
 
-  const equipmentListings = currentListings.filter(item => item.type === "equipment" || item.type === "service");
-
-  const search = inputValue("listingSearch").trim().toLowerCase();
-  const typeFilter = inputValue("listingTypeFilter", "all");
-  const cityFilter = inputValue("listingCityFilter", "all");
-  const statusFilter = inputValue("listingStatusFilter", "all");
-  const priceMinRaw = inputValue("listingPriceMin", "").trim();
-  const priceMaxRaw = inputValue("listingPriceMax", "").trim();
-  const priceMin = priceMinRaw ? Number(priceMinRaw) : null;
-  const priceMax = priceMaxRaw ? Number(priceMaxRaw) : null;
-  const sortMode = inputValue("listingSortFilter", "newest");
-
-  const filteredListings = currentListings
-    .filter(item => {
-      const text = `${item.title} ${item.business} ${item.typeLabel} ${item.city} ${item.note}`.toLowerCase();
-      const price = Number(item.price || 0);
-      const status = item.status || "Published";
-      return (!search || text.includes(search)) &&
-        (typeFilter === "all" || item.type === typeFilter) &&
-        (cityFilter === "all" || item.city === cityFilter) &&
-        (statusFilter === "all" ||
-          (statusFilter === "published" && status === "Published") ||
-          (statusFilter === "favorites" && isFavoriteListing(item.id))) &&
-        (priceMin === null || !Number.isFinite(priceMin) || price >= priceMin) &&
-        (priceMax === null || !Number.isFinite(priceMax) || price <= priceMax);
-    })
-    .slice()
-    .sort((a, b) => {
-      if (sortMode === "price_asc") return Number(a.price || 0) - Number(b.price || 0);
-      if (sortMode === "price_desc") return Number(b.price || 0) - Number(a.price || 0);
-      if (sortMode === "stock_desc") return Number(b.stock || 0) - Number(a.stock || 0);
-      return 0;
-    });
-
-  const resultBadge = byId("marketResultCount");
-  if (resultBadge) {
-    resultBadge.textContent = `Topildi: ${filteredListings.length} ta e’lon`;
-  }
-
-  const providerBox = byId("listingCards");
-  if (providerBox) {
-    providerBox.innerHTML = filteredOwnListings.length
-      ? filteredOwnListings.map(item => listingCard(item, true)).join("")
-      : (ownListings.length
-        ? "<p>Filter bo‘yicha o‘zingizning e’lonlaringiz topilmadi.</p>"
-        : "<p>Sizda hali e’lon yo‘q. Chapdagi forma orqali birinchi e’loningizni joylang.</p>");
-  }
-
   const marketBox = byId("marketListings");
   if (marketBox) {
     marketBox.innerHTML = materialListings.length
       ? materialListings.map(item => listingCard(item)).join("")
-      : "<p>Bu filter bo‘yicha material e’loni topilmadi.</p>";
+      : "<p>Bu filter bo‘yicha tasdiqlangan material e’loni topilmadi.</p>";
   }
-
-  const equipmentBox = byId("equipmentListings");
-  if (equipmentBox) {
-    equipmentBox.innerHTML = equipmentListings.length
-      ? equipmentListings.map(item => listingCard(item)).join("")
-      : "<p>Hali texnika yoki usta e’loni yo‘q.</p>";
-  }
-
-  const allBox = byId("allListings");
-  if (allBox) {
-    allBox.innerHTML = filteredListings.length
-      ? filteredListings.map(item => listingCard(item)).join("")
-      : `<div class="emptyState" style="grid-column:1/-1"><h3>Filter bo‘yicha e’lon topilmadi.</h3><p>Qidiruv so‘zini o‘zgartiring yoki filterlarni tozalang.</p><button type="button" class="btn small" onclick="resetMarketplaceFilters()">↺ Filterlarni tozalash</button></div>`;
-  }
-
-  setText(
-    "listingStatus",
-    ownListings.length
-      ? `${ownListings.length} ta e’loningiz faol. Tahrirlash uchun karta ichidagi «Edit» tugmasini bosing.`
-      : "Hali e’lon qo‘shilmagan."
-  );
-  updateProviderKpis();
+  if (currentActivePage === "marketplace-all") renderMarketplaceActiveTab();
   renderFavorites();
 }
 
 function renderFavorites() {
   const box = byId("favoriteListings");
   if (!box) return;
-
   const favoriteListings = currentListings.filter(item => isFavoriteListing(item.id));
   box.innerHTML = favoriteListings.length
     ? favoriteListings.map(item => listingCard(item)).join("")
@@ -3003,16 +3395,14 @@ async function loadListings() {
     });
     const data = await response.json();
     currentListings = data.listings || [];
+    if (data.groupedCounts) marketplaceCounts = data.groupedCounts;
     renderListings();
     renderProviderOrders();
-  } catch (error) {
-    setText("listingStatus", "E’lonlarni yuklashda xatolik yuz berdi.");
-  }
+  } catch (_e) {}
 }
 
 async function loadOrders() {
   if (!currentUser) return;
-
   try {
     const response = await fetch(`/api/orders?phone=${encodeURIComponent(currentUser.phone || "")}`, {
       headers: authHeaders(),
@@ -3021,7 +3411,7 @@ async function loadOrders() {
     const data = await response.json();
     currentOrders = data.orders || [];
     renderProviderOrders();
-  } catch (error) {
+  } catch (_e) {
     currentOrders = [];
     renderProviderOrders();
   }
@@ -3029,203 +3419,559 @@ async function loadOrders() {
 
 function renderProviderOrders() {
   const box = byId("providerOrders");
-  const count = byId("orderCount");
-  if (!box || !count) return;
-
-  const ownListings = currentListings.filter(isOwnListing);
-  const ownListingIds = new Set(ownListings.map(item => item.id));
+  if (!box) return;
+  const ownIds = new Set(currentOwnListings.map(item => item.id));
   const providerOrders = currentOrders.filter(order =>
     order.providerPhone === currentUser?.phone ||
     order.phone === currentUser?.phone ||
-    ownListingIds.has(order.listingId)
+    ownIds.has(order.listingId)
   );
-
-  count.textContent = providerOrders.length;
-  count.className = `status ${providerOrders.length ? "warn" : "ok"}`;
-  updateProviderKpis();
-
   if (!providerOrders.length) {
     box.innerHTML = "<p>Hali buyurtma yo‘q.</p>";
     return;
   }
-
   box.innerHTML = providerOrders.map(order => `
     <div class="itemCard orderNotice">
       <h3>${escapeHtml(order.item)}</h3>
       <p><b>Mijoz:</b> ${escapeHtml(order.user?.name || "Noma’lum")} · ${escapeHtml(order.user?.phone || "telefon yo‘q")}</p>
-      <p><b>Miqdor:</b> ${escapeHtml(order.qty || "loyiha bo‘yicha")}</p>
+      <p><b>Miqdor:</b> ${escapeHtml(order.qty || "-")}</p>
       <p><b>Summa:</b> ${money(order.price || 0)}</p>
       <span class="status warn">${escapeHtml(order.status || "Qabul qilindi")}</span>
-      <p>${new Date(order.createdAt).toLocaleString("uz-UZ")}</p>
     </div>
   `).join("");
 }
 
-const MARKET_CATALOG_OPTIONS = {
-  material: [
-    { key: "brick", label: "Pishiq g‘isht (dona)", unit: "dona", sample: "Pishiq g‘isht M150" },
-    { key: "gazoblock", label: "Gazoblok / Penoblok (blok)", unit: "blok", sample: "Gazoblok 600×300×200" },
-    { key: "monolith", label: "Monolit / Karkas blok (blok)", unit: "blok", sample: "Monolit karkas bloki" },
-    { key: "cement", label: "Sement M400/M500 (50 kg qop)", unit: "qop", sample: "M400 Sement 50 kg" },
-    { key: "concrete", label: "Tayyor beton M250/M300 (m³)", unit: "m³", sample: "Tayyor beton M300" },
-    { key: "rebar", label: "Armatura A500C (tonna)", unit: "tonna", sample: "Armatura A500C 12mm" },
-    { key: "sand", label: "Qurilish qumi (m³)", unit: "m³", sample: "Yuvilgan daryo qumi" },
-    { key: "gravel", label: "Shag‘al / Sheben (m³)", unit: "m³", sample: "5-20 fraksiya shag‘al" },
-    { key: "roof", label: "Tom qoplama (m²)", unit: "m²", sample: "Metallocherepitsa 0.45mm" },
-    { key: "insulation", label: "Issiqlik / Gidroizolyatsiya (m²)", unit: "m²", sample: "Bazalt plita 50mm" },
-    { key: "windows", label: "Deraza / Eshik (ta)", unit: "ta", sample: "PVC energotejamkor deraza" },
-    { key: "engineering", label: "Elektr va santexnika to‘plami (m²)", unit: "m²", sample: "Elektr + santexnika komplekt" },
-    { key: "finishing", label: "Ichki pardoz / Kafel (m²)", unit: "m²", sample: "Kafel va pardoz paketi" }
-  ],
-  equipment: [
-    { key: "excavator", label: "Ekskavator (kun)", unit: "kun", sample: "Ekskavator ijarasi" },
-    { key: "mixer", label: "Beton mikser (kun)", unit: "kun", sample: "Beton mikser 7 m³" },
-    { key: "truck", label: "Yuk mashina / Samosval (kun)", unit: "kun", sample: "HOWO samosval" },
-    { key: "crane", label: "Avtokran (kun)", unit: "kun", sample: "Avtokran 25t" },
-    { key: "tools", label: "Qurilish asboblari (kun)", unit: "kun", sample: "Perforator va lazer nivelir" }
-  ],
-  service: [
-    { key: "foundation", label: "Poydevorchi brigada (loyiha)", unit: "loyiha", sample: "Poydevor quyish brigadasi" },
-    { key: "mason", label: "G‘isht teruvchi / banno (m²)", unit: "m²", sample: "G‘isht va gazoblok terish" },
-    { key: "concrete_work", label: "Beton ustasi (loyiha)", unit: "loyiha", sample: "Monolit va kamar betonlash" },
-    { key: "roofer", label: "Tom yopuvchi usta (m²)", unit: "m²", sample: "Tom yopish brigadasi" },
-    { key: "electric", label: "Elektrik (m²)", unit: "m²", sample: "Ichki elektr montaji" },
-    { key: "plumber", label: "Santexnik (m²)", unit: "m²", sample: "Santexnika va issiq pol" },
-    { key: "plaster", label: "Suvoqchi / Pardozchi (m²)", unit: "m²", sample: "Suvoq va malyar ishlari" },
-    { key: "tiler", label: "Kafel ustasi (m²)", unit: "m²", sample: "Kafel terish xizmati" }
-  ]
-};
+/* ===== Partner Dashboard Helpers (Usta & Biznes Hamkor) ===== */
 
-function syncListingCatalogOptions(selectedKey = "") {
-  const typeEl = byId("listingType");
-  const catEl = byId("listingCatalogKey");
-  if (!typeEl || !catEl) return;
-  const list = MARKET_CATALOG_OPTIONS[typeEl.value] || MARKET_CATALOG_OPTIONS.material;
-  catEl.innerHTML = `<option value="">Avtomatik aniqlash</option>` +
-    list.map(opt => `<option value="${opt.key}">${escapeHtml(opt.label)}</option>`).join("");
-  if (selectedKey && list.some(o => o.key === selectedKey)) {
-    catEl.value = selectedKey;
-  } else if (!selectedKey && list[0]) {
-    catEl.value = list[0].key;
-    onListingCatalogChange(list[0].key, true);
+function renderPartnerModNotes() {
+  const box = byId("partnerModNotesBox");
+  if (!box) return;
+  const rejected = currentOwnListings.filter(l => l.moderationStatus === "rejected");
+  if (!rejected.length) {
+    box.classList.add("hidden");
+    return;
+  }
+  box.classList.remove("hidden");
+  box.innerHTML = `
+    <h3>⚠️ Moderator izohlari (${rejected.length})</h3>
+    ${rejected.map(l => `
+      <div class="authGateBanner" style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:10px">
+        <div><b>${escapeHtml(l.title)}:</b> ${escapeHtml(l.rejectionReason || "Ma’lumotlarni to‘ldiring")}</div>
+        <button type="button" class="btn small" onclick="editListing('${escapeHtml(l.id)}')">Tuzatish</button>
+      </div>
+    `).join("")}
+  `;
+}
+
+function renderPartnerListingsTable() {
+  const wrap = byId("partnerOverviewTableWrap");
+  if (!wrap) return;
+  const q = inputValue("ownListingSearch").trim().toLowerCase();
+  const st = inputValue("ownListingStatusFilter", "all");
+  const filtered = currentOwnListings.filter(item => {
+    const hay = `${item.title} ${item.categoryName} ${item.city} ${item.note}`.toLowerCase();
+    return (!q || hay.includes(q)) && (st === "all" || item.moderationStatus === st);
+  });
+  if (!filtered.length) {
+    wrap.innerHTML = "<p style='padding:12px'>Hozircha e’lonlar yo‘q. Yuqoridagi «＋» tugma orqali qo‘shing.</p>";
+    return;
+  }
+  wrap.innerHTML = `
+    <table>
+      <thead><tr><th>Nomi</th><th>Tur / Kategoriya</th><th>Narx</th><th>Hudud</th><th>Holat</th><th>Ko‘rish</th><th>Amal</th></tr></thead>
+      <tbody>
+        ${filtered.map(item => {
+          const mod = moderationBadge(item.moderationStatus);
+          const id = escapeHtml(item.id);
+          return `
+            <tr>
+              <td><b>${escapeHtml(item.title)}</b></td>
+              <td>${escapeHtml(item.categoryName || item.typeLabel)}</td>
+              <td>${Number(item.price) > 0 ? `${Number(item.price).toLocaleString("uz-UZ")} so‘m / ${escapeHtml(item.unit)}` : "Kelishiladi"}</td>
+              <td>${escapeHtml(item.city)}</td>
+              <td><span class="status ${mod.cls}">${mod.label}</span></td>
+              <td>👁 ${item.viewsCount || 0}</td>
+              <td>
+                <div class="partnerTblActions">
+                  <button type="button" class="ord" onclick="openMarketplaceDetailModal('${id}', true)">Ko‘rish</button>
+                  <button type="button" class="ord" onclick="editListing('${id}')">Tahrirlash</button>
+                  ${item.moderationStatus === "approved" ? `<button type="button" class="ord" onclick="togglePartnerListingPause('${id}','pause')">To‘xtatish</button>` : ""}
+                  ${item.moderationStatus === "paused" ? `<button type="button" class="ord" onclick="togglePartnerListingPause('${id}','resume')">Yoqish</button>` : ""}
+                  ${item.moderationStatus === "draft" || item.moderationStatus === "rejected" ? `<button type="button" class="ord" onclick="togglePartnerListingPause('${id}','submit')">Yuborish</button>` : ""}
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join("")}
+      </tbody>
+    </table>
+  `;
+}
+
+function renderPartnerOwnCards(filterKind = "") {
+  const box = byId("listingCards");
+  if (!box) return;
+  const rows = filterKind ? currentOwnListings.filter(l => l.listingKind === filterKind) : currentOwnListings;
+  box.innerHTML = rows.length
+    ? rows.map(item => listingCard(item, true)).join("")
+    : "<p>Hali e’lon yo‘q. Chapdagi forma orqali birinchi e’loningizni yarating.</p>";
+}
+
+function renderPartnerStatsTable() {
+  const wrap = byId("partnerStatsTableWrap");
+  if (!wrap) return;
+  if (!currentOwnListings.length) {
+    wrap.innerHTML = "<p style='padding:12px'>Statistika uchun avval e’lon joylang.</p>";
+    return;
+  }
+  wrap.innerHTML = `
+    <table>
+      <thead><tr><th>E’lon</th><th>Tur</th><th>Holat</th><th>Ko‘rishlar</th><th>Yaratilgan</th></tr></thead>
+      <tbody>
+        ${currentOwnListings.map(l => {
+          const mod = moderationBadge(l.moderationStatus);
+          return `<tr>
+            <td><b>${escapeHtml(l.title)}</b></td>
+            <td>${escapeHtml(l.typeLabel)}</td>
+            <td><span class="status ${mod.cls}">${mod.label}</span></td>
+            <td><b>${l.viewsCount || 0}</b></td>
+            <td>${new Date(l.createdAt).toLocaleDateString("uz-UZ")}</td>
+          </tr>`;
+        }).join("")}
+      </tbody>
+    </table>
+  `;
+}
+
+function syncPartnerRegionCities(selectedCity = "") {
+  const regName = inputValue("ppRegion", "");
+  const reg = (marketplaceCatalog.regions || []).find(r => r.region === regName) || marketplaceCatalog.regions?.[0];
+  const citySel = byId("ppCity");
+  if (!citySel || !reg) return;
+  citySel.innerHTML = reg.cities.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+  if (selectedCity && reg.cities.includes(selectedCity)) citySel.value = selectedCity;
+}
+
+function onPartnerMasterKindChange() {
+  const mk = inputValue("ppMasterKind", "solo");
+  byId("ppBrigadeMetaRow")?.classList.toggle("hidden", mk !== "brigade");
+}
+
+function renderPartnerProfileForm() {
+  const p = partnerDashboardState.partnerProfile || currentPartnerProfile || { partnerType: "master", masterKind: "solo" };
+  const isBiz = p.partnerType === "business";
+  setText("partnerProfileTypeBadge", isBiz ? "Biznes Hamkor" : "Usta / Brigada");
+  byId("masterKindRow")?.classList.toggle("hidden", isBiz);
+  byId("ppBrigadeMetaRow")?.classList.toggle("hidden", isBiz || p.masterKind !== "brigade");
+  byId("ppAddressWrap")?.classList.toggle("hidden", !isBiz);
+  byId("ppBusinessActivitiesWrap")?.classList.toggle("hidden", !isBiz);
+  byId("ppMasterServicesPicker")?.classList.toggle("hidden", isBiz);
+
+  const regSel = byId("ppRegion");
+  if (regSel && marketplaceCatalog.regions?.length) {
+    regSel.innerHTML = marketplaceCatalog.regions.map(r => `<option value="${escapeHtml(r.region)}">${escapeHtml(r.region)}</option>`).join("");
+    if (p.region) regSel.value = p.region;
+    syncPartnerRegionCities(p.city || currentUser?.city || "Toshkent");
+  }
+
+  if (byId("ppMasterKind")) byId("ppMasterKind").value = p.masterKind || "solo";
+  if (byId("ppExpYears")) byId("ppExpYears").value = p.experienceYears ?? 2;
+  if (byId("ppBrigadeName")) byId("ppBrigadeName").value = p.brigadeName || "";
+  if (byId("ppTeamSize")) byId("ppTeamSize").value = p.teamSize || 4;
+  if (byId("ppDisplayName")) byId("ppDisplayName").value = p.displayName || currentUser?.name || "";
+  if (byId("ppContactPerson")) byId("ppContactPerson").value = p.contactPerson || currentUser?.name || "";
+  if (byId("ppPhone")) byId("ppPhone").value = p.phone || currentUser?.phone || "";
+  if (byId("ppAddress")) byId("ppAddress").value = p.address || "";
+  if (byId("ppWorkAreas")) byId("ppWorkAreas").value = (p.workAreas || []).join(", ");
+  if (byId("ppBio")) byId("ppBio").value = p.bio || "";
+  if (byId("ppActProduct")) byId("ppActProduct").checked = !p.businessActivities?.length || p.businessActivities.includes("product");
+  if (byId("ppActRental")) byId("ppActRental").checked = Boolean(p.businessActivities?.includes("rental"));
+  if (byId("ppDeliveryAvail")) byId("ppDeliveryAvail").checked = Boolean(p.deliveryAvailable);
+  if (byId("ppDeliveryTerms")) byId("ppDeliveryTerms").value = p.deliveryTerms || "";
+
+  partnerAvatarDraft = p.avatarUrl || "";
+  const avPrev = byId("ppAvatarPreview");
+  if (avPrev) {
+    avPrev.src = partnerAvatarDraft;
+    avPrev.classList.toggle("hidden", !partnerAvatarDraft);
+  }
+
+  const tree = byId("ppServicesCheckTree");
+  if (tree && !isBiz) {
+    const selectedSet = new Set((p.selectedServices || []).map(s => Number(s.itemId)));
+    const masterCats = (marketplaceCatalog.categories || []).filter(c => c.domain === "master");
+    tree.innerHTML = masterCats.map(cat => {
+      const items = (marketplaceCatalog.items || []).filter(i => Number(i.category_id) === Number(cat.id));
+      return `
+        <div class="svcCatGroup">
+          <div class="svcCatHead">${escapeHtml(cat.icon || "")} ${escapeHtml(cat.name)}</div>
+          <div class="svcItemChecks">
+            ${items.map(it => `
+              <label class="mpCheckPill">
+                <input type="checkbox" class="ppServiceCheck" value="${it.id}" ${selectedSet.has(Number(it.id)) ? "checked" : ""}>
+                ${escapeHtml(it.name)}
+              </label>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    }).join("");
   }
 }
 
-function onListingCatalogChange(key, keepTitle = false) {
-  const typeEl = byId("listingType");
-  const list = MARKET_CATALOG_OPTIONS[typeEl?.value || "material"] || [];
-  const item = list.find(o => o.key === key);
-  if (!item) return;
-  const unitEl = byId("listingUnit");
-  if (unitEl) unitEl.value = item.unit;
+async function handlePartnerAvatarUpload(input) {
+  const file = input?.files?.[0];
+  if (!file) return;
+  partnerAvatarDraft = await compressImageToDataUrl(file, 500, 0.78);
+  const avPrev = byId("ppAvatarPreview");
+  if (avPrev) {
+    avPrev.src = partnerAvatarDraft;
+    avPrev.classList.remove("hidden");
+  }
+}
+
+async function switchPartnerProfileKind(nextType) {
+  const cleanType = nextType === "business" ? "business" : "master";
+  const data = await requestJson("/api/partner/profile", {
+    method: "PUT",
+    body: JSON.stringify({
+      partnerType: cleanType,
+      displayName: currentPartnerProfile?.displayName || currentUser?.name || "Hamkor"
+    })
+  });
+  if (data.error) {
+    showToast(data.error, false);
+    return;
+  }
+  if (data.partnerProfile) {
+    currentPartnerProfile = data.partnerProfile;
+    partnerDashboardState.partnerProfile = data.partnerProfile;
+    localStorage.setItem("imora_partner_profile", JSON.stringify(currentPartnerProfile));
+  }
+  adaptProviderSidebarAndTabs();
+  renderPartnerProfileForm();
+  showToast(cleanType === "business" ? "Biznes hamkor rejimiga o‘tildi." : "Usta rejimiga o‘tildi.");
+}
+
+async function savePartnerProfileForm() {
+  const p = partnerDashboardState.partnerProfile || currentPartnerProfile || { partnerType: "master" };
+  const isBiz = p.partnerType === "business";
+  const selectedItemIds = isBiz
+    ? undefined
+    : Array.from(document.querySelectorAll(".ppServiceCheck:checked")).map(el => Number(el.value));
+  const activities = [];
+  if (isBiz) {
+    if (byId("ppActProduct")?.checked) activities.push("product");
+    if (byId("ppActRental")?.checked) activities.push("rental");
+    if (!activities.length) activities.push("product");
+  }
+
+  const payload = {
+    partnerType: p.partnerType || "master",
+    masterKind: inputValue("ppMasterKind", "solo"),
+    experienceYears: inputNumber("ppExpYears", 1),
+    brigadeName: inputValue("ppBrigadeName").trim(),
+    teamSize: inputNumber("ppTeamSize", 4),
+    displayName: inputValue("ppDisplayName").trim() || currentUser?.name,
+    contactPerson: inputValue("ppContactPerson").trim() || currentUser?.name,
+    phone: inputValue("ppPhone").trim() || currentUser?.phone,
+    region: inputValue("ppRegion", "Toshkent shahri"),
+    city: inputValue("ppCity", "Toshkent"),
+    address: inputValue("ppAddress").trim(),
+    workAreas: inputValue("ppWorkAreas").split(",").map(s => s.trim()).filter(Boolean),
+    bio: inputValue("ppBio").trim(),
+    avatarUrl: partnerAvatarDraft,
+    deliveryAvailable: Boolean(byId("ppDeliveryAvail")?.checked),
+    deliveryTerms: inputValue("ppDeliveryTerms").trim(),
+    businessActivities: isBiz ? activities : undefined,
+    selectedItemIds
+  };
+
+  const data = await requestJson("/api/partner/profile", {
+    method: "PUT",
+    body: JSON.stringify(payload)
+  });
+  if (data.error) {
+    showToast(data.error, false);
+    return;
+  }
+  showToast(data.message || "Profil saqlandi!");
+  await loadPartnerDashboard();
+}
+
+function renderPartnerTeamList() {
+  const box = byId("partnerTeamList");
+  if (!box) return;
+  const members = currentPartnerProfile?.teamMembers || [];
+  if (!members.length) {
+    box.innerHTML = "<p>Hali brigada a’zolari kiritilmagan. Yuqoridagi forma orqali qo‘shing.</p>";
+    return;
+  }
+  box.innerHTML = members.map((m, idx) => `
+    <div class="itemCard">
+      <h3>${escapeHtml(m.name)}</h3>
+      <p>${escapeHtml(m.role || "Usta")} · ${escapeHtml(m.phone || "-")}</p>
+      <button type="button" class="ord danger" onclick="removeTeamMember(${idx})">O‘chirish</button>
+    </div>
+  `).join("");
+}
+
+async function addTeamMember() {
+  const name = inputValue("teamMemberName").trim();
+  const role = inputValue("teamMemberRole").trim();
+  const phone = inputValue("teamMemberPhone").trim();
+  if (!name) return showToast("Usta ismini kiriting.", false);
+  const members = [...(currentPartnerProfile?.teamMembers || []), { name, role, phone }];
+  await requestJson("/api/partner/profile", {
+    method: "PUT",
+    body: JSON.stringify({
+      partnerType: "master",
+      masterKind: "brigade",
+      displayName: currentPartnerProfile?.displayName || currentUser?.name,
+      teamMembers: members,
+      teamSize: Math.max(members.length, currentPartnerProfile?.teamSize || 2)
+    })
+  });
+  if (byId("teamMemberName")) byId("teamMemberName").value = "";
+  if (byId("teamMemberRole")) byId("teamMemberRole").value = "";
+  if (byId("teamMemberPhone")) byId("teamMemberPhone").value = "";
+  await loadPartnerDashboard();
+}
+
+async function removeTeamMember(idx) {
+  const members = (currentPartnerProfile?.teamMembers || []).filter((_, i) => i !== idx);
+  await requestJson("/api/partner/profile", {
+    method: "PUT",
+    body: JSON.stringify({
+      partnerType: "master",
+      masterKind: "brigade",
+      displayName: currentPartnerProfile?.displayName || currentUser?.name,
+      teamMembers: members
+    })
+  });
+  await loadPartnerDashboard();
+}
+
+async function savePartnerPortfolioOnly() {
+  const data = await requestJson("/api/partner/profile", {
+    method: "PUT",
+    body: JSON.stringify({
+      partnerType: "master",
+      displayName: currentPartnerProfile?.displayName || currentUser?.name,
+      portfolioPhotos: builderDraftPhotos
+    })
+  });
+  if (data.error) return showToast(data.error, false);
+  showToast("Ish namunalari saqlandi!");
+  await loadPartnerDashboard();
+}
+
+function openPartnerCreateModal(kind = "") {
+  resetListingForm();
+  const targetKind = kind || (currentPartnerProfile?.partnerType === "business" ? "product" : "service");
+  setListingFormKind(targetKind);
+  openProviderTab("listings");
+  byId("listingTitle")?.focus();
+}
+
+function setListingFormKind(kind = "product") {
+  const safeKind = ["service", "product", "rental"].includes(kind) ? kind : "product";
+  if (byId("listingKindInput")) byId("listingKindInput").value = safeKind;
+  if (byId("listingType")) byId("listingType").value = safeKind === "service" ? "service" : (safeKind === "rental" ? "equipment" : "material");
+
+  document.querySelectorAll("#listingKindChooserRow [data-lkind]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.lkind === safeKind);
+  });
+
+  byId("listingRentalFields")?.classList.toggle("hidden", safeKind !== "rental");
+  byId("listingRentalOpRow")?.classList.toggle("hidden", safeKind !== "rental");
+  byId("listingStockWrap")?.classList.toggle("hidden", safeKind === "service");
+  byId("listingDeliveryWrap")?.classList.toggle("hidden", safeKind === "service");
+
+  const domain = safeKind === "service" ? "master" : (safeKind === "rental" ? "rental" : "material");
+  const cats = (marketplaceCatalog.categories || []).filter(c => c.domain === domain);
+  const catSel = byId("listingCategoryId");
+  if (catSel) {
+    catSel.innerHTML = cats.map(c => `<option value="${c.id}">${escapeHtml(c.icon || "")} ${escapeHtml(c.name)}</option>`).join("");
+    onListingCategorySelect();
+  }
+}
+
+function onListingCategorySelect(selectedItemId = "") {
+  const catId = Number(inputValue("listingCategoryId", 0));
+  const items = (marketplaceCatalog.items || []).filter(i => Number(i.category_id) === catId);
+  const itemSel = byId("listingItemId");
+  if (itemSel) {
+    itemSel.innerHTML = items.map(i => `<option value="${i.id}">${escapeHtml(i.name)}</option>`).join("");
+    if (selectedItemId && items.some(i => String(i.id) === String(selectedItemId))) {
+      itemSel.value = String(selectedItemId);
+    }
+    onListingItemSelect();
+  }
+}
+
+function onListingItemSelect(selectedUnit = "") {
+  const itemId = Number(inputValue("listingItemId", 0));
+  const item = (marketplaceCatalog.items || []).find(i => Number(i.id) === itemId);
+  const unitSel = byId("listingUnit");
+  if (unitSel) {
+    const units = Array.isArray(item?.allowed_units) && item.allowed_units.length
+      ? item.allowed_units
+      : ["dona", "qop", "m²", "m³", "metr", "soat", "kun", "kelishiladi"];
+    unitSel.innerHTML = units.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join("");
+    if (selectedUnit && units.includes(selectedUnit)) unitSel.value = selectedUnit;
+    else if (item?.default_unit) unitSel.value = item.default_unit;
+  }
   const titleEl = byId("listingTitle");
-  if (titleEl && !keepTitle && !titleEl.value.trim()) {
-    titleEl.placeholder = item.sample;
+  if (titleEl && !editingListingId && item?.name) {
+    titleEl.placeholder = item.name;
   }
 }
 
-function listingPayloadFromForm() {
+async function handleListingPhotosUpload(input) {
+  const files = Array.from(input?.files || []).slice(0, 6);
+  for (const file of files) {
+    if (listingDraftPhotos.length >= 6) break;
+    try {
+      const url = await compressImageToDataUrl(file);
+      listingDraftPhotos.push(url);
+    } catch (_e) {}
+  }
+  if (input) input.value = "";
+  renderListingPhotoGrid();
+}
+
+function removeListingPhoto(idx) {
+  listingDraftPhotos.splice(idx, 1);
+  renderListingPhotoGrid();
+}
+
+function renderListingPhotoGrid() {
+  const grid = byId("listingPhotoGrid");
+  if (!grid) return;
+  grid.innerHTML = listingDraftPhotos.length
+    ? listingDraftPhotos.map((src, i) => `
+        <div class="portfolioThumb">
+          <img src="${escapeHtml(src)}" alt="Foto ${i + 1}" onclick="openPhotoLightbox(this.src)">
+          <button type="button" class="portfolioDelBtn" onclick="removeListingPhoto(${i})">✕</button>
+        </div>
+      `).join("")
+    : "<small style='color:var(--muted)'>Rasmlar ixtiyoriy (1–6 tagacha yuklash mumkin).</small>";
+}
+
+function syncListingCatalogOptions() {}
+
+function listingPayloadFromForm(submitAction = "submit") {
   return {
-    business: inputValue("listingBusiness").trim() || currentUser?.name,
-    type: inputValue("listingType"),
-    catalogKey: inputValue("listingCatalogKey"),
+    listingKind: inputValue("listingKindInput", "product"),
+    type: inputValue("listingType", "material"),
+    categoryId: Number(inputValue("listingCategoryId", 0)) || null,
+    itemId: Number(inputValue("listingItemId", 0)) || null,
+    business: inputValue("listingBusiness").trim() || currentPartnerProfile?.displayName || currentUser?.name,
     title: inputValue("listingTitle").trim(),
-    price: inputNumber("listingPrice"),
-    unit: inputValue("listingUnit").trim(),
-    stock: inputNumber("listingStock"),
+    brandModel: inputValue("listingBrandModel").trim(),
+    withOperator: inputValue("listingWithOperator", "true") === "true",
+    minRentalPeriod: inputValue("listingMinPeriod").trim(),
+    availabilityStatus: inputValue("listingAvailability", "available"),
+    price: inputNumber("listingPrice", 0),
+    unit: inputValue("listingUnit", "dona"),
+    stock: inputNumber("listingStock", 1),
     phone: inputValue("listingPhone").trim() || currentUser?.phone,
     city: inputValue("listingCity", currentUser?.city || "Toshkent"),
+    deliveryAvailable: Boolean(byId("listingDeliveryAvail")?.checked),
     note: inputValue("listingNote").trim(),
-    owner: currentUser
+    photos: listingDraftPhotos,
+    submitAction
   };
 }
 
 function fillListingForm(item) {
-  byId("listingBusiness").value = item.business || "";
-  byId("listingType").value = item.type || "material";
-  syncListingCatalogOptions(item.catalogKey || "");
+  setListingFormKind(item.listingKind || "product");
+  if (byId("listingCategoryId") && item.categoryId) {
+    byId("listingCategoryId").value = String(item.categoryId);
+    onListingCategorySelect(item.itemId || "");
+  }
+  if (byId("listingBusiness")) byId("listingBusiness").value = item.business || "";
+  if (byId("listingTitle")) byId("listingTitle").value = item.title || "";
+  if (byId("listingBrandModel")) byId("listingBrandModel").value = item.brandModel || "";
+  if (byId("listingMinPeriod")) byId("listingMinPeriod").value = item.minRentalPeriod || "";
+  if (byId("listingWithOperator")) byId("listingWithOperator").value = String(item.withOperator !== false);
+  if (byId("listingAvailability")) byId("listingAvailability").value = item.availabilityStatus || "available";
   if (byId("listingCity") && item.city) byId("listingCity").value = item.city;
-  byId("listingTitle").value = item.title || "";
-  byId("listingPrice").value = item.price || 0;
-  byId("listingUnit").value = item.unit || "";
-  byId("listingStock").value = item.stock || 0;
-  byId("listingPhone").value = item.phone || currentUser?.phone || "";
-  byId("listingNote").value = item.note || "";
+  if (byId("listingPrice")) byId("listingPrice").value = item.price || 0;
+  onListingItemSelect(item.unit || "");
+  if (byId("listingStock")) byId("listingStock").value = item.stock || 1;
+  if (byId("listingPhone")) byId("listingPhone").value = item.phone || currentUser?.phone || "";
+  if (byId("listingDeliveryAvail")) byId("listingDeliveryAvail").checked = Boolean(item.deliveryAvailable);
+  if (byId("listingNote")) byId("listingNote").value = item.note || "";
+  listingDraftPhotos = Array.isArray(item.photos) ? item.photos.slice(0, 6) : [];
+  renderListingPhotoGrid();
 }
 
 function resetListingForm() {
   editingListingId = null;
-
-  const submit = byId("listingSubmit");
-  if (submit) submit.textContent = "E’lonni joylash";
   setText("listingFormHeading", "Yangi e’lon joylash");
   byId("listingCancelEdit")?.classList.add("hidden");
-
-  ["listingTitle", "listingNote"].forEach(id => {
+  ["listingTitle", "listingBrandModel", "listingMinPeriod", "listingNote"].forEach(id => {
     const input = byId(id);
     if (input) input.value = "";
   });
+  listingDraftPhotos = [];
+  renderListingPhotoGrid();
   prefillProviderFormDefaults();
 }
 
 function editListing(id) {
-  const item = currentListings.find(listing => listing.id === id);
+  const item = currentOwnListings.find(listing => listing.id === id) || currentListings.find(listing => listing.id === id);
   if (!item) return;
-
   editingListingId = id;
   fillListingForm(item);
   openProviderTab("listings");
-
-  const submit = byId("listingSubmit");
-  if (submit) submit.textContent = "E’lonni saqlash";
   setText("listingFormHeading", `Tahrirlash: ${item.title}`);
   byId("listingCancelEdit")?.classList.remove("hidden");
-
-  setText("listingStatus", "E’lon tahrirlash rejimida.");
+  setText("listingStatus", "E’lon tahrirlash rejimida (muhim o‘zgarishlar qayta moderatorga yuboriladi).");
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-async function createListing() {
+async function createListing(submitAction = "submit") {
   const url = editingListingId ? `/api/listings/${editingListingId}` : "/api/listings";
   const method = editingListingId ? "PUT" : "POST";
-
-  setText("listingStatus", editingListingId ? "E’lon saqlanmoqda..." : "E’lon yuborilmoqda...");
+  setText("listingStatus", "Saqlanmoqda...");
 
   const response = await fetch(url, {
     method,
     headers: authHeaders({ "Content-Type": "application/json" }),
     credentials: "same-origin",
-    body: JSON.stringify(listingPayloadFromForm())
+    body: JSON.stringify(listingPayloadFromForm(submitAction))
   });
   const data = await response.json();
-
   if (data.error) {
     setText("listingStatus", data.error);
     return;
   }
-
-  setText("listingStatus", editingListingId ? "E’lon yangilandi." : "E’lon qabul qilindi.");
+  setText("listingStatus", submitAction === "draft" ? "Qoralama saqlandi." : "E’lon moderatorga yuborildi!");
   resetListingForm();
-  await loadListings();
+  await loadPartnerDashboard();
+}
+
+async function togglePartnerListingPause(id, action) {
+  const data = await requestJson(`/api/listings/${id}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({ action })
+  });
+  if (data.error) return showToast(data.error, false);
+  showToast(action === "pause" ? "E’lon to‘xtatildi." : (action === "resume" ? "E’lon qayta yoqildi." : "Moderatorga yuborildi."));
+  await loadPartnerDashboard();
 }
 
 async function deleteListing(id) {
-  const item = currentListings.find(listing => listing.id === id);
+  const item = currentOwnListings.find(listing => listing.id === id) || currentListings.find(listing => listing.id === id);
   if (!item) return;
   if (!confirm(`${item.title} e’lonini o‘chirasizmi?`)) return;
-
-  const data = await requestJson(`/api/listings/${id}?phone=${encodeURIComponent(currentUser?.phone || "")}`, {
-    method: "DELETE",
-    body: JSON.stringify({ owner: currentUser })
-  });
-
-  if (data.error) {
-    setText("listingStatus", data.error);
-    return;
-  }
-
+  const data = await requestJson(`/api/listings/${id}`, { method: "DELETE" });
+  if (data.error) return setText("listingStatus", data.error);
   showToast("E’lon o‘chirildi.");
-  await loadListings();
+  await loadPartnerDashboard();
 }
 
 async function orderListing(id) {
@@ -3326,17 +4072,18 @@ function switchAdminTab(tab) {
 async function loadAdminAll() {
   if (!currentUser?.isAdmin) return;
   try {
-    const [ov, lst, usr, ord, pr] = await Promise.all([
+    const [ov, lst, usr, ord, pr, cat] = await Promise.all([
       requestJson("/api/admin/overview"),
       requestJson("/api/admin/listings"),
       requestJson("/api/admin/users"),
       requestJson("/api/admin/orders"),
-      requestJson("/api/admin/prices")
+      requestJson("/api/admin/prices"),
+      requestJson("/api/admin/catalog")
     ]);
 
     if (ov.stats) {
-      setText("admStatUsers", `${ov.stats.usersTotal} (${ov.stats.providersCount} ta usta/sotuvchi)`);
-      setText("admStatListings", `${ov.stats.listingsTotal} (${ov.stats.listingsModeration} / ${ov.stats.listingsPublished})`);
+      setText("admStatUsers", `${ov.stats.usersTotal} (${ov.stats.providersCount} ta hamkor)`);
+      setText("admStatListings", `${ov.stats.listingsTotal} (${ov.stats.listingsModeration} teksh / ${ov.stats.listingsPublished} tasd)`);
       setText("admStatOrders", `${ov.stats.ordersTotal} / ${ov.stats.bookingsTotal}`);
       setText("admStatProjects", `${ov.stats.projectsTotal}`);
     }
@@ -3345,8 +4092,10 @@ async function loadAdminAll() {
     adminState.orders = ord.orders || [];
     adminState.bookings = ord.bookings || [];
     adminState.prices = pr.prices || {};
+    adminCatalogState = cat || { categories: [], items: [], synonyms: [] };
 
     renderAdminListings();
+    renderAdminCatalogPanel();
     renderAdminOrders();
     renderAdminUsers();
     renderAdminPrices();
@@ -3363,8 +4112,8 @@ function renderAdminListings() {
   const st = inputValue("adminListingStatusFilter", "all");
 
   const items = adminState.listings.filter(item => {
-    const hay = `${item.title} ${item.business} ${item.city} ${item.phone}`.toLowerCase();
-    return (!q || hay.includes(q)) && (st === "all" || item.status === st);
+    const hay = `${item.title} ${item.business} ${item.categoryName} ${item.city} ${item.phone}`.toLowerCase();
+    return (!q || hay.includes(q)) && (st === "all" || item.moderationStatus === st);
   });
 
   if (!items.length) {
@@ -3373,36 +4122,135 @@ function renderAdminListings() {
   }
 
   box.innerHTML = items.map(item => {
-    const badgeClass = item.status === "Published" ? "ok" : (item.status === "Rejected" ? "bad" : "warn");
+    const mod = moderationBadge(item.moderationStatus || "pending");
+    const safeId = escapeHtml(item.id);
+    const photos = (item.photos || []).slice(0, 4);
+    const partnerVerified = Boolean(item.partner?.identityVerified);
     return `
       <div class="itemCard">
+        <div class="mpCardTopRow">
+          <span class="status ${mod.cls}">${mod.label}</span>
+          ${item.hasApprovedSnapshot ? `<span class="badge">Qayta tekshiruv</span>` : ""}
+        </div>
         <h3>${escapeHtml(item.title)}</h3>
         <p>${escapeHtml(item.business)} · ${escapeHtml(item.city)}</p>
-        <p><b>Tur:</b> ${escapeHtml(item.typeLabel)} · <b>Narx:</b> ${money(item.price)} / ${escapeHtml(item.unit)}</p>
-        <p><b>Ombor:</b> ${item.stock} · <b>Tel:</b> ${escapeHtml(item.phone)}</p>
-        <span class="status ${badgeClass}">${escapeHtml(item.status)}</span>
+        <p><b>Kategoriya:</b> ${escapeHtml(item.categoryName || item.typeLabel)} · <b>Narx:</b> ${Number(item.price) > 0 ? `${money(item.price)} / ${escapeHtml(item.unit)}` : "Kelishiladi"}</p>
+        <p><b>Tel:</b> ${escapeHtml(item.phone)} · <b>Miqdor:</b> ${item.stock}</p>
+        ${item.note ? `<p style="font-size:12.5px">${escapeHtml(item.note)}</p>` : ""}
+        ${photos.length ? renderThumbStrip(photos) : ""}
+        <input id="admRejectReason_${safeId}" class="admModNoteBox" placeholder="Qaytarish sababi (rad etganda majburiy)..." value="${escapeHtml(item.rejectionReason || "")}">
         <div class="adminActionRow">
-          ${item.status !== "Published" ? `<button class="ord" onclick="setAdminListingStatus('${escapeHtml(item.id)}','Published')">✅ Tasdiqlash</button>` : ""}
-          ${item.status !== "Rejected" ? `<button class="ord danger" onclick="setAdminListingStatus('${escapeHtml(item.id)}','Rejected')">⛔ Rad etish</button>` : ""}
-          <button class="ord danger" onclick="deleteAdminListing('${escapeHtml(item.id)}')">🗑 O‘chirish</button>
+          ${item.moderationStatus !== "approved" ? `<button type="button" class="ord" onclick="setAdminListingStatus('${safeId}','approved')">✅ Tasdiqlash</button>` : ""}
+          ${item.moderationStatus !== "rejected" ? `<button type="button" class="ord danger" onclick="setAdminListingStatus('${safeId}','rejected')">⛔ Qaytarish</button>` : ""}
+          ${item.moderationStatus === "approved" ? `<button type="button" class="ord" onclick="setAdminListingStatus('${safeId}','pending')">🔄 Qayta tekshirish</button>` : ""}
+          ${item.partnerId ? `<button type="button" class="ord" onclick="adminVerifyPartner('${escapeHtml(item.partnerId)}', ${!partnerVerified})">${partnerVerified ? "✅ Shaxsi tasdiqlangan" : "☑️ Shaxsini tasdiqlash"}</button>` : ""}
+          <button type="button" class="ord danger" onclick="deleteAdminListing('${safeId}')">🗑 O‘chirish</button>
         </div>
       </div>
     `;
   }).join("");
 }
 
-async function setAdminListingStatus(id, status) {
+async function setAdminListingStatus(id, moderationStatus) {
+  const reason = String(byId(`admRejectReason_${id}`)?.value || "").trim();
+  if (moderationStatus === "rejected" && !reason) {
+    showToast("Qaytarish sababini yozing.", false);
+    byId(`admRejectReason_${id}`)?.focus();
+    return;
+  }
   const data = await requestJson(`/api/admin/listings/${id}/status`, {
     method: "PATCH",
-    body: JSON.stringify({ status })
+    body: JSON.stringify({ moderationStatus, reason })
   });
   if (data.error) {
     showToast(data.error, false);
     return;
   }
-  showToast(`E’lon holati "${status}" ga o‘zgardi.`);
+  showToast(`E’lon holati "${moderationStatus}" ga o‘zgardi.`);
   await loadAdminAll();
   loadListings();
+}
+
+async function adminVerifyPartner(partnerId, identityVerified) {
+  const data = await requestJson(`/api/admin/partners/${partnerId}/verify`, {
+    method: "PATCH",
+    body: JSON.stringify({ identityVerified })
+  });
+  if (data.error) return showToast(data.error, false);
+  showToast(identityVerified ? "Hamkor shaxsi tasdiqlandi." : "Tasdiq olib tashlandi.");
+  await loadAdminAll();
+}
+
+function renderAdminCatalogPanel() {
+  const catSel = byId("admItemCatId");
+  if (catSel) {
+    catSel.innerHTML = (adminCatalogState.categories || [])
+      .map(c => `<option value="${c.id}">[${escapeHtml(c.domain)}] ${escapeHtml(c.name)}</option>`)
+      .join("");
+  }
+  const sum = byId("adminCatalogSummary");
+  if (sum) {
+    const syns = adminCatalogState.synonyms || [];
+    sum.innerHTML = `
+      <p><b>Jami kategoriyalar:</b> ${(adminCatalogState.categories || []).length} · <b>Xizmat/mahsulot turlari:</b> ${(adminCatalogState.items || []).length}</p>
+      <div class="cards oneCol" style="max-height:240px;overflow-y:auto">
+        ${syns.map(s => `
+          <div class="itemCard" style="padding:10px 12px">
+            <b>${escapeHtml(s.canonical_term)}</b> <small>(${escapeHtml(s.domain)})</small>
+            <p style="margin:4px 0;font-size:12px">${escapeHtml((s.synonyms || []).join(", "))}</p>
+            <button type="button" class="ord danger" onclick="adminDeleteSynonym(${s.id})">O‘chirish</button>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  }
+}
+
+async function adminCreateCategory() {
+  const domain = inputValue("admCatDomain", "master");
+  const name = inputValue("admCatName").trim();
+  if (!name) return showToast("Kategoriya nomini kiriting.", false);
+  const data = await requestJson("/api/admin/categories", { method: "POST", body: JSON.stringify({ domain, name }) });
+  if (data.error) return showToast(data.error, false);
+  if (byId("admCatName")) byId("admCatName").value = "";
+  marketplaceCatalog = { regions: [], categories: [], items: [], synonyms: [] };
+  showToast("Kategoriya qo‘shildi!");
+  await loadAdminAll();
+}
+
+async function adminCreateItem() {
+  const categoryId = Number(inputValue("admItemCatId", 0));
+  const name = inputValue("admItemName").trim();
+  const defaultUnit = inputValue("admItemUnit", "m²").trim();
+  if (!categoryId || !name) return showToast("Kategoriya va nomni kiriting.", false);
+  const data = await requestJson("/api/admin/items", { method: "POST", body: JSON.stringify({ categoryId, name, defaultUnit }) });
+  if (data.error) return showToast(data.error, false);
+  if (byId("admItemName")) byId("admItemName").value = "";
+  marketplaceCatalog = { regions: [], categories: [], items: [], synonyms: [] };
+  showToast("Xizmat/mahsulot qo‘shildi!");
+  await loadAdminAll();
+}
+
+async function adminCreateSynonym() {
+  const canonicalTerm = inputValue("admSynCanonical").trim();
+  const domain = inputValue("admSynDomain", "all");
+  const synonyms = inputValue("admSynList").trim();
+  if (!canonicalTerm || !synonyms) return showToast("Atama va sinonimlarni kiriting.", false);
+  const data = await requestJson("/api/admin/synonyms", { method: "POST", body: JSON.stringify({ canonicalTerm, domain, synonyms }) });
+  if (data.error) return showToast(data.error, false);
+  if (byId("admSynCanonical")) byId("admSynCanonical").value = "";
+  if (byId("admSynList")) byId("admSynList").value = "";
+  marketplaceCatalog = { regions: [], categories: [], items: [], synonyms: [] };
+  showToast("Sinonim qo‘shildi!");
+  await loadAdminAll();
+}
+
+async function adminDeleteSynonym(id) {
+  const data = await requestJson(`/api/admin/synonyms/${id}`, { method: "DELETE" });
+  if (data.error) return showToast(data.error, false);
+  marketplaceCatalog = { regions: [], categories: [], items: [], synonyms: [] };
+  showToast("Sinonim o‘chirildi.");
+  await loadAdminAll();
 }
 
 async function deleteAdminListing(id) {

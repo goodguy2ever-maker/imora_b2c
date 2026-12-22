@@ -4246,3 +4246,257 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
     justify-content: flex-start;
   }
 }
+
+/* ===== IMORA Partner Cabinets & 3-Tab Marketplace ===== */
+.partnerChooserBox {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+
+.marketSearchHero {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.marketSearchHero input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.mpTabsRow {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.mpTabBtn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 13px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #FFFFFF;
+  color: var(--navy);
+  font-weight: 800;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition: border-color .16s ease, box-shadow .16s ease, background .16s ease;
+}
+
+.mpTabBtn.active {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #FFFFFF;
+  box-shadow: 0 10px 24px rgba(17, 24, 43, 0.14);
+}
+
+.mpTabCount {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  background: #F1F5F9;
+  color: var(--navy);
+}
+
+.mpTabBtn.active .mpTabCount {
+  background: var(--orange);
+  color: #FFFFFF;
+}
+
+.mpChecksRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.mpCheckPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #F8FAFC;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--navy);
+  cursor: pointer;
+}
+
+.mpCheckPill input {
+  width: auto;
+  margin: 0;
+}
+
+.marketCrossHint {
+  font-size: 12.5px;
+  color: var(--orange);
+  font-weight: 700;
+}
+
+.mpCardTopRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.mpAvatarRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mpAvatarImg {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  background: #F1F5F9;
+  flex-shrink: 0;
+}
+
+.mpCardCoverImg {
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  border-radius: 12px;
+  margin-bottom: 10px;
+  border: 1px solid var(--line);
+  background: #F8FAFC;
+}
+
+.mpHashtagRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 8px 0;
+}
+
+.mpHashtag {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #F1F5F9;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.mpPriceLine {
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--navy);
+  margin: 6px 0;
+}
+
+.mpPriceLine small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.mpDetailModalCard {
+  max-width: 680px;
+}
+
+.mpDetailGallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.mpDetailGallery img {
+  width: 100%;
+  height: 100px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.partnerSwitchTypeRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.servicesPickerTree {
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px;
+  background: #FAFBFD;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.svcCatGroup {
+  border-bottom: 1px solid #EEF2F7;
+  padding-bottom: 8px;
+}
+
+.svcCatGroup:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.svcCatHead {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--navy);
+  margin-bottom: 6px;
+}
+
+.svcItemChecks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.partnerAvatarUploadBox {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.partnerAvatarPreview {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+}
+
+.partnerTblActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.admModNoteBox {
+  margin-top: 8px;
+  width: 100%;
+  font-size: 12.5px;
+}
+
+@media (max-width: 760px) {
+  .mpTabsRow {
+    grid-template-columns: 1fr;
+  }
+}

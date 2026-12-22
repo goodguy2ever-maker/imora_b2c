@@ -9,6 +9,7 @@ import { constructionKnowledge } from "./data/constructionKnowledge.js";
 import { hasSupabase, hashToken, randomCode, requireSupabase, supabase } from "./lib/supabase.js";
 import {
   ensureBotUsername,
+  fetchTelegramMedia,
   findUserByPhone,
   generateSixDigitCode,
   getBotUsername,
@@ -28,6 +29,34 @@ import {
 import { answerFollowupQuestion, generateAiAdvice, getAiConfig, parseHousePromptWithAi } from "./lib/aiAdvisor.js";
 import { calculateBoqEstimate } from "./lib/boqCalculator.js";
 import { buildEstimateValidation, inferCatalogKey, resolveMarketplacePricing } from "./lib/marketplacePricing.js";
+import {
+  LISTING_KIND_LABELS,
+  LISTING_KIND_TO_TYPE,
+  MODERATION_STATUSES,
+  TYPE_TO_LISTING_KIND,
+  UZBEKISTAN_REGIONS,
+  buildListingHashtags,
+  buildPublishedSnapshot,
+  expandSearchTerms,
+  getMarketplaceCatalog,
+  hasMaterialEditChange,
+  invalidateCatalogCache,
+  legacyToModerationStatus,
+  moderationToLegacyStatus,
+  normalizeSearchText
+} from "./lib/marketplaceCatalog.js";
+import {
+  ensurePartnerProfileForUser,
+  fetchPartnersAndUsersMap,
+  loadListingJoinContext,
+  maskPhoneForGuest,
+  notifyPartnerEvent,
+  recordModerationLog,
+  sanitizeMediaList,
+  sanitizeMediaUrl,
+  serializeMarketplaceListing,
+  serializePartnerProfile
+} from "./lib/partnerService.js";
 
 const app = express();
 const ALLOWED_ORIGINS = new Set([
@@ -172,10 +201,6 @@ function serializeUser(row) {
   };
 }
 
-function maskPhoneForGuest(phone) {
-  return phone ? "+998 •• ••• •• ••" : "";
-}
-
 function serializeListing(row, includeContact = true) {
   const realPhone = row.phone || "";
   const realOwnerPhone = row.owner_phone || row.phone || "";
@@ -184,6 +209,7 @@ function serializeListing(row, includeContact = true) {
     userId: row.user_id || null,
     business: row.business,
     type: row.type,
+    listingKind: row.listing_kind || TYPE_TO_LISTING_KIND[row.type] || "product",
     typeLabel: row.type_label,
     catalogKey: row.catalog_key || inferCatalogKey({ type: row.type, title: row.title }),
     title: row.title,
@@ -196,6 +222,7 @@ function serializeListing(row, includeContact = true) {
     ownerPhone: includeContact ? realOwnerPhone : "",
     phoneLocked: !includeContact,
     status: row.status || "Moderation",
+    moderationStatus: legacyToModerationStatus(row),
     createdAt: row.created_at,
     updatedAt: row.updated_at || null
   };
@@ -214,6 +241,26 @@ async function getPublishedListingsForPricing() {
     } catch (_e) {}
   }
   return listings.filter(l => (l.status || "Published") === "Published");
+}
+
+async function loadPartnerBundleForUser(db, userId) {
+  if (!db || !userId) return null;
+  const { data: profile } = await db
+    .from("partner_profiles")
+    .select("*")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!profile) return null;
+  const { data: services } = await db
+    .from("partner_services")
+    .select("category_id, item_id")
+    .eq("partner_id", profile.id);
+  const { data: userRow } = await db
+    .from("users")
+    .select("id, name, phone, city, telegram_id, telegram_username")
+    .eq("id", userId)
+    .maybeSingle();
+  return serializePartnerProfile(profile, userRow, services || [], true);
 }
 
 function serializeOrder(row) {
@@ -776,7 +823,7 @@ app.post("/api/telegram/webhook", async (req, res) => {
   }
 });
 
-app.post("/api/auth/telegram/init", authInitLimiter, async (_req, res) => {
+app.post("/api/auth/telegram/init", authInitLimiter, async (req, res) => {
   try {
     const db = requireSupabase();
     if (!isTelegramConfigured()) {
@@ -792,6 +839,8 @@ app.post("/api/auth/telegram/init", authInitLimiter, async (_req, res) => {
       throw err;
     }
 
+    const partnerType = ["master", "business"].includes(req.body?.partnerType) ? req.body.partnerType : "";
+    const intendedRole = (req.body?.intendedRole === "provider" || partnerType) ? "provider" : "customer";
     const code = randomCode(16);
     const shortCode = generateSixDigitCode();
     const expiresAt = new Date(Date.now() + AUTH_CODE_MINUTES * 60 * 1000).toISOString();
@@ -801,6 +850,8 @@ app.post("/api/auth/telegram/init", authInitLimiter, async (_req, res) => {
       short_code: shortCode,
       source: "web",
       status: "pending",
+      role: intendedRole,
+      partner_type: partnerType,
       expires_at: expiresAt
     });
     if (error) throw error;
@@ -810,6 +861,10 @@ app.post("/api/auth/telegram/init", authInitLimiter, async (_req, res) => {
       shortCode,
       botUsername,
       deepLink: `https://t.me/${botUsername}?start=${shortCode}`,
+      partnerDeepLinks: {
+        master: `https://t.me/${botUsername}?start=partner_master`,
+        business: `https://t.me/${botUsername}?start=partner_business`
+      },
       expiresAt
     });
   } catch (e) {
@@ -829,9 +884,11 @@ async function issueUserSession(req, res, db, userRow) {
   });
   if (sessionErr) throw sessionErr;
   setSessionCookie(req, res, rawToken);
+  const partnerProfile = await loadPartnerBundleForUser(db, userRow.id);
   return {
     token: rawToken,
-    user: serializeUser(userRow)
+    user: serializeUser(userRow),
+    partnerProfile
   };
 }
 
@@ -866,6 +923,8 @@ app.post("/api/auth/phone/request-code", authInitLimiter, async (req, res) => {
     const code = randomCode(16);
     const shortCode = generateSixDigitCode();
     const expiresAt = new Date(Date.now() + AUTH_CODE_MINUTES * 60 * 1000).toISOString();
+    const partnerType = ["master", "business"].includes(req.body?.partnerType) ? req.body.partnerType : "";
+    const intendedRole = (req.body?.intendedRole === "provider" || partnerType) ? "provider" : "";
     const existingUser = await findUserByPhone(phone);
 
     if (existingUser) {
@@ -881,7 +940,8 @@ app.post("/api/auth/phone/request-code", authInitLimiter, async (req, res) => {
         phone,
         requested_name: existingUser.name || "",
         city: existingUser.city || "Toshkent",
-        role: existingUser.role || "customer",
+        role: intendedRole || existingUser.role || "customer",
+        partner_type: partnerType,
         user_id: existingUser.id,
         telegram_id: existingUser.telegram_id,
         expires_at: expiresAt
@@ -916,6 +976,8 @@ app.post("/api/auth/phone/request-code", authInitLimiter, async (req, res) => {
         source: "phone_link",
         status: "pending",
         phone,
+        role: intendedRole || "customer",
+        partner_type: partnerType,
         expires_at: expiresAt
       });
       if (insertErr) throw insertErr;
@@ -998,7 +1060,7 @@ app.post("/api/auth/phone/verify-code", authVerifyLimiter, async (req, res) => {
       return res.status(409).json({ error: "Bu kod allaqachon ishlatilgan." });
     }
 
-    const { data: userRow, error: userErr } = await db
+    let { data: userRow, error: userErr } = await db
       .from("users")
       .select("*")
       .eq("id", authRow.user_id)
@@ -1006,6 +1068,31 @@ app.post("/api/auth/phone/verify-code", authVerifyLimiter, async (req, res) => {
     if (userErr) throw userErr;
     if (userRow.is_blocked) {
       return res.status(403).json({ error: "Hisobingiz administrator tomonidan cheklangan." });
+    }
+
+    const reqPartnerType = ["master", "business"].includes(req.body?.partnerType)
+      ? req.body.partnerType
+      : (["master", "business"].includes(authRow.partner_type) ? authRow.partner_type : "");
+    const reqRole = req.body?.intendedRole || authRow.role;
+    if ((reqRole === "provider" || reqPartnerType) && userRow.role === "customer") {
+      const { data: updatedUser } = await db
+        .from("users")
+        .update({ role: "provider", updated_at: new Date().toISOString() })
+        .eq("id", userRow.id)
+        .select("*")
+        .single();
+      if (updatedUser) userRow = updatedUser;
+    } else if (reqRole === "customer" && userRow.role === "provider" && req.body?.forceRole) {
+      const { data: updatedUser } = await db
+        .from("users")
+        .update({ role: "customer", updated_at: new Date().toISOString() })
+        .eq("id", userRow.id)
+        .select("*")
+        .single();
+      if (updatedUser) userRow = updatedUser;
+    }
+    if (reqPartnerType && userRow.role !== "admin") {
+      await ensurePartnerProfileForUser(db, userRow, reqPartnerType);
     }
 
     const sessionPayload = await issueUserSession(req, res, db, userRow);
@@ -1054,7 +1141,7 @@ app.post("/api/auth/telegram/verify-code", authVerifyLimiter, async (req, res) =
       return res.status(409).json({ error: "Bu kod allaqachon ishlatilgan." });
     }
 
-    const { data: userRow, error: userErr } = await db
+    let { data: userRow, error: userErr } = await db
       .from("users")
       .select("*")
       .eq("id", authRow.user_id)
@@ -1062,6 +1149,31 @@ app.post("/api/auth/telegram/verify-code", authVerifyLimiter, async (req, res) =
     if (userErr) throw userErr;
     if (userRow.is_blocked) {
       return res.status(403).json({ error: "Hisobingiz administrator tomonidan cheklangan." });
+    }
+
+    const reqPartnerType = ["master", "business"].includes(req.body?.partnerType)
+      ? req.body.partnerType
+      : (["master", "business"].includes(authRow.partner_type) ? authRow.partner_type : "");
+    const reqRole = req.body?.intendedRole || authRow.role;
+    if ((reqRole === "provider" || reqPartnerType) && userRow.role === "customer") {
+      const { data: updatedUser } = await db
+        .from("users")
+        .update({ role: "provider", updated_at: new Date().toISOString() })
+        .eq("id", userRow.id)
+        .select("*")
+        .single();
+      if (updatedUser) userRow = updatedUser;
+    } else if (reqRole === "customer" && userRow.role === "provider" && req.body?.forceRole) {
+      const { data: updatedUser } = await db
+        .from("users")
+        .update({ role: "customer", updated_at: new Date().toISOString() })
+        .eq("id", userRow.id)
+        .select("*")
+        .single();
+      if (updatedUser) userRow = updatedUser;
+    }
+    if (reqPartnerType && userRow.role !== "admin") {
+      await ensurePartnerProfileForUser(db, userRow, reqPartnerType);
     }
 
     const sessionPayload = await issueUserSession(req, res, db, userRow);
@@ -1142,15 +1254,17 @@ app.get("/api/auth/telegram/status", async (req, res) => {
   }
 });
 
-app.get("/api/auth/me", (req, res) => {
+app.get("/api/auth/me", async (req, res) => {
   if (!req.user) {
     return res.status(401).json({ error: "Tizimga kirilmagan" });
   }
   if (req.rawSessionToken) {
     setSessionCookie(req, res, req.rawSessionToken);
   }
+  const partnerProfile = hasSupabase() ? await loadPartnerBundleForUser(supabase, req.user.id).catch(() => null) : null;
   res.json({
     user: req.user,
+    partnerProfile,
     sessionExpiresAt: req.sessionExpiresAt
   });
 });
@@ -1177,6 +1291,49 @@ app.post("/api/auth/keepalive", requireAuth, async (req, res) => {
   }
 });
 
+app.post("/api/auth/switch-role", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    if (req.user.isAdmin && req.user.role === "admin") {
+      const partnerProfile = await loadPartnerBundleForUser(db, req.user.id);
+      return res.json({ user: req.user, partnerProfile });
+    }
+    const targetRole = req.body?.role === "provider" ? "provider" : "customer";
+    const partnerType = ["master", "business"].includes(req.body?.partnerType) ? req.body.partnerType : "";
+
+    const { data: updatedUser, error } = await db
+      .from("users")
+      .update({ role: targetRole, updated_at: new Date().toISOString() })
+      .eq("id", req.user.id)
+      .select("*")
+      .single();
+    if (error) throw error;
+
+    if (targetRole === "provider" && partnerType) {
+      await ensurePartnerProfileForUser(db, updatedUser, partnerType);
+    }
+    const partnerProfile = await loadPartnerBundleForUser(db, updatedUser.id);
+    res.json({ user: serializeUser(updatedUser), partnerProfile });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Rolni almashtirishda xatolik" });
+  }
+});
+
+app.get("/api/media/tg/:fileId", async (req, res) => {
+  try {
+    const media = await fetchTelegramMedia(req.params.fileId);
+    if (!media) {
+      return res.status(404).end();
+    }
+    res.setHeader("Content-Type", media.contentType);
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.send(media.buffer);
+  } catch (_e) {
+    res.status(404).end();
+  }
+});
+
 app.put("/api/auth/profile", requireAuth, async (req, res) => {
   try {
     const db = requireSupabase();
@@ -1184,9 +1341,10 @@ app.put("/api/auth/profile", requireAuth, async (req, res) => {
     const phone = normalizePhone(req.body.phone) || cleanText(req.body.phone, req.user.phone);
     const city = cleanText(req.body.city, req.user.city);
     const requestedRole = cleanText(req.body.role, req.user.role);
+    const partnerType = ["master", "business"].includes(req.body?.partnerType) ? req.body.partnerType : "";
     const nextRole = req.user.isAdmin && req.user.role === "admin"
       ? "admin"
-      : (requestedRole === "provider" ? "provider" : "customer");
+      : ((requestedRole === "provider" || partnerType) ? "provider" : "customer");
 
     if (!name) {
       return res.status(400).json({ error: "Ism bo‘sh bo‘lishi mumkin emas." });
@@ -1207,7 +1365,11 @@ app.put("/api/auth/profile", requireAuth, async (req, res) => {
       .single();
 
     if (error) throw error;
-    res.json({ user: serializeUser(data) });
+    if (nextRole === "provider" && partnerType) {
+      await ensurePartnerProfileForUser(db, data, partnerType, { displayName: name, phone, city });
+    }
+    const partnerProfile = await loadPartnerBundleForUser(db, data.id);
+    res.json({ user: serializeUser(data), partnerProfile });
   } catch (e) {
     console.error(e);
     res.status(e.status || 500).json({ error: e.status ? e.message : "Profilni saqlashda xatolik" });
@@ -1617,242 +1779,718 @@ app.post("/api/book", requireAuth, async (req,res)=>{
   }catch(e){res.status(e.status||500).json({error:e.status?e.message:"Band qilishda xatolik"})}
 });
 
-app.get("/api/listings", async (req,res)=>{
-  try{
-    const includeContact = Boolean(req.user);
-    if (hasSupabase()) {
-      const { data, error } = await supabase
-        .from("listings")
-        .select("*")
-        .neq("status", "Rejected")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return res.json({ listings: (data || []).map(row => serializeListing(row, includeContact)) });
-    }
-    const list = listings.slice().reverse().map(item =>
-      includeContact ? item : { ...item, phone: maskPhoneForGuest(item.phone), ownerPhone: "", phoneLocked: true }
-    );
-    res.json({listings:list});
-  }catch(e){res.status(500).json({error:"E’lonlarni yuklashda xatolik"})}
-});
-
-app.post("/api/listings", requireAuth, async (req,res)=>{
-  try{
-    const type = cleanText(req.body.type, "material");
-    if(!listingTypeLabels[type]){
-      const err = new Error("E’lon turi noto‘g‘ri");
-      err.status = 400;
-      throw err;
-    }
-    const title = cleanText(req.body.title);
-    const business = cleanText(req.body.business);
-    const phone = cleanText(req.body.phone, req.user?.phone || "");
-    if(!title || !business || !phone){
-      const err = new Error("Biznes nomi, mahsulot/xizmat va telefon kiriting");
-      err.status = 400;
-      throw err;
-    }
-    const price = asPositiveNumber(req.body.price, "Narx", 0, 100000000000);
-    const stock = asPositiveNumber(req.body.stock, "Ombor", 0, 100000000);
-    const unit = cleanText(req.body.unit, "dona");
-    const city = cleanText(req.body.city, req.user?.city || "Toshkent");
-    const note = cleanText(req.body.note);
-    const catalogKey = inferCatalogKey({ type, title, catalogKey: cleanText(req.body.catalogKey) });
-    const ownerPhone = cleanText(req.user?.phone || req.body.owner?.phone || phone, "");
-
-    if (hasSupabase()) {
-      const { data, error } = await supabase
-        .from("listings")
-        .insert({
-          user_id: req.user?.id || null,
-          business,
-          type,
-          type_label: listingTypeLabels[type],
-          catalog_key: catalogKey || null,
-          title,
-          price,
-          unit,
-          stock,
-          phone,
-          city,
-          note,
-          owner_phone: ownerPhone,
-          status: "Moderation"
-        })
-        .select("*")
-        .single();
-      if (error) throw error;
-      notifyAdminsNewListing(data).catch(() => {});
-      return res.status(201).json({ listing: serializeListing(data) });
-    }
-
-    const item = {
-      id: Date.now().toString(36),
-      business,
-      type,
-      typeLabel: listingTypeLabels[type],
-      catalogKey,
-      title,
-      price,
-      unit,
-      stock,
-      phone,
-      city,
-      note,
-      owner: req.body.owner || null,
-      ownerPhone,
-      status: "Moderation",
-      createdAt: new Date().toISOString()
-    };
-    listings.push(item);
-    res.status(201).json({listing:item});
-  }catch(e){console.error(e);res.status(e.status || 500).json({error:e.status ? e.message : "E’lon yaratishda xatolik"})}
-});
-
-app.put("/api/listings/:id", requireAuth, async (req,res)=>{
-  try{
-    const type = cleanText(req.body.type, "material");
-    if(!listingTypeLabels[type]){
-      const err = new Error("E’lon turi noto‘g‘ri");
-      err.status = 400;
-      throw err;
-    }
-    const title = cleanText(req.body.title);
-    const business = cleanText(req.body.business);
-    const phone = cleanText(req.body.phone, req.user?.phone || "");
-    if(!title || !business || !phone){
-      const err = new Error("Biznes nomi, mahsulot/xizmat va telefon kiriting");
-      err.status = 400;
-      throw err;
-    }
-    const price = asPositiveNumber(req.body.price, "Narx", 0, 100000000000);
-    const stock = asPositiveNumber(req.body.stock, "Ombor", 0, 100000000);
-    const unit = cleanText(req.body.unit, "dona");
-    const city = cleanText(req.body.city, req.user?.city || "Toshkent");
-    const note = cleanText(req.body.note);
-    const catalogKey = inferCatalogKey({ type, title, catalogKey: cleanText(req.body.catalogKey) });
-
-    if (hasSupabase()) {
-      const listingId = Number(req.params.id);
-      const { data: existing, error: findErr } = await supabase
-        .from("listings")
-        .select("*")
-        .eq("id", listingId)
-        .maybeSingle();
-      if (findErr) throw findErr;
-      if (!existing) {
-        const err = new Error("E’lon topilmadi");
-        err.status = 404;
-        throw err;
-      }
-      const isOwner = (existing.user_id && existing.user_id === req.user.id)
-        || (!existing.user_id && req.user.phone && existing.owner_phone === req.user.phone);
-      if (!isOwner && !req.user.isAdmin) {
-        const err = new Error("Faqat o‘zingiz qo‘ygan e’lonni tahrirlashingiz mumkin");
-        err.status = 403;
-        throw err;
-      }
-
-      const { data: updated, error: updErr } = await supabase
-        .from("listings")
-        .update({
-          business,
-          type,
-          type_label: listingTypeLabels[type],
-          catalog_key: catalogKey || null,
-          title,
-          price,
-          unit,
-          stock,
-          phone,
-          city,
-          note,
-          status: "Moderation",
-          updated_at: new Date().toISOString()
-        })
-        .eq("id", listingId)
-        .select("*")
-        .single();
-      if (updErr) throw updErr;
-      return res.json({ listing: serializeListing(updated) });
-    }
-
-    const item = listings.find(x => x.id === req.params.id);
-    if(!item){
-      const err = new Error("E’lon topilmadi");
-      err.status = 404;
-      throw err;
-    }
-    const ownerPhone = cleanText(req.body.owner?.phone || phone, "");
-    if(item.ownerPhone && ownerPhone && item.ownerPhone !== ownerPhone){
-      const err = new Error("Faqat o‘zingiz qo‘ygan e’lonni tahrirlashingiz mumkin");
-      err.status = 403;
-      throw err;
-    }
-    Object.assign(item, {
-      business,
-      type,
-      typeLabel: listingTypeLabels[type],
-      catalogKey,
-      title,
-      price,
-      unit,
-      stock,
-      phone,
-      city,
-      note,
-      owner: req.body.owner || item.owner || null,
-      ownerPhone: item.ownerPhone || ownerPhone,
-      status: "Moderation",
-      updatedAt: new Date().toISOString()
+app.get("/api/marketplace/catalog", async (_req, res) => {
+  try {
+    const catalog = await getMarketplaceCatalog(false);
+    res.json({
+      regions: UZBEKISTAN_REGIONS,
+      categories: catalog.categories,
+      items: catalog.items,
+      synonyms: catalog.synonyms
     });
-    res.json({listing:item});
-  }catch(e){console.error(e);res.status(e.status || 500).json({error:e.status ? e.message : "E’lon tahrirlashda xatolik"})}
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Katalogni yuklashda xatolik" });
+  }
 });
 
-app.delete("/api/listings/:id", requireAuth, async (req,res)=>{
-  try{
-    if (hasSupabase()) {
-      const listingId = Number(req.params.id);
-      const { data: existing, error: findErr } = await supabase
-        .from("listings")
-        .select("*")
-        .eq("id", listingId)
-        .maybeSingle();
-      if (findErr) throw findErr;
-      if (!existing) {
-        const err = new Error("E’lon topilmadi");
-        err.status = 404;
-        throw err;
-      }
-      const isOwner = (existing.user_id && existing.user_id === req.user.id)
-        || (!existing.user_id && req.user.phone && existing.owner_phone === req.user.phone);
-      if (!isOwner && !req.user.isAdmin) {
-        const err = new Error("Faqat o‘zingiz qo‘ygan e’lonni o‘chirishingiz mumkin");
-        err.status = 403;
-        throw err;
-      }
-      const { error: delErr } = await supabase.from("listings").delete().eq("id", listingId);
-      if (delErr) throw delErr;
-      return res.json({ ok: true });
+function matchesSearchFilter(listingDto, searchCtx) {
+  if (!searchCtx.normalized && !searchCtx.rawLower) return true;
+  if (listingDto.itemId && searchCtx.matchedItemIds.has(Number(listingDto.itemId))) return true;
+  const hayRaw = [
+    listingDto.title,
+    listingDto.business,
+    listingDto.categoryName,
+    listingDto.itemName,
+    listingDto.note,
+    listingDto.brandModel,
+    listingDto.city,
+    listingDto.region,
+    ...(listingDto.hashtags || []),
+    listingDto.partner?.brigadeName || ""
+  ].join(" ").toLowerCase();
+  const hayNorm = normalizeSearchText(hayRaw);
+  if (searchCtx.rawLower && hayRaw.includes(searchCtx.rawLower)) return true;
+  return searchCtx.expandedTerms.some(term => hayNorm.includes(term));
+}
+
+app.get("/api/listings", async (req, res) => {
+  try {
+    const includeContact = Boolean(req.user);
+    if (!hasSupabase()) {
+      return res.json({ listings: [], groupedCounts: { service: 0, product: 0, rental: 0 } });
+    }
+    const db = requireSupabase();
+    const mineOnly = req.query.mine === "1" && Boolean(req.user);
+
+    let query = db
+      .from("listings")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(300);
+
+    if (mineOnly) {
+      query = query.eq("user_id", req.user.id);
+    } else {
+      query = query.or("moderation_status.eq.approved,and(moderation_status.eq.pending,published_snapshot.not.is.null)");
     }
 
-    const index = listings.findIndex(x => x.id === req.params.id);
-    if(index === -1){
-      const err = new Error("E’lon topilmadi");
-      err.status = 404;
-      throw err;
+    const { data, error } = await query;
+    if (error) throw error;
+
+    const rows = data || [];
+    const { catalog, categoriesById, itemsById } = await loadListingJoinContext();
+    const { partnersByUserId, usersById } = await fetchPartnersAndUsersMap(db, rows.map(r => r.user_id));
+
+    let items = rows
+      .filter(r => mineOnly || !usersById.get(Number(r.user_id))?.is_blocked)
+      .map(row =>
+        serializeMarketplaceListing(row, {
+          categoriesById,
+          itemsById,
+          partnersByUserId,
+          usersById,
+          includeContact: mineOnly ? true : includeContact,
+          forOwnerOrAdmin: mineOnly
+        })
+      );
+
+    if (!mineOnly) {
+      items = items.filter(it => it.availabilityStatus !== "paused");
     }
-    const item = listings[index];
-    const ownerPhone = cleanText(req.body.owner?.phone || req.query.phone || "", "");
-    if(item.ownerPhone && ownerPhone && item.ownerPhone !== ownerPhone){
-      const err = new Error("Faqat o‘zingiz qo‘ygan e’lonni o‘chirishingiz mumkin");
-      err.status = 403;
-      throw err;
+
+    const q = cleanText(req.query.q, "");
+    const searchCtx = expandSearchTerms(q, catalog.synonyms, "all");
+    const searched = q ? items.filter(it => matchesSearchFilter(it, searchCtx)) : items;
+
+    const groupedCounts = {
+      service: searched.filter(it => it.listingKind === "service").length,
+      product: searched.filter(it => it.listingKind === "product").length,
+      rental: searched.filter(it => it.listingKind === "rental").length
+    };
+
+    const kind = cleanText(req.query.kind, "");
+    const categoryId = Number(req.query.categoryId || 0);
+    const itemId = Number(req.query.itemId || 0);
+    const city = cleanText(req.query.city, "");
+    const region = cleanText(req.query.region, "");
+    const masterKind = cleanText(req.query.masterKind, "");
+    const unit = cleanText(req.query.unit, "");
+    const withOperator = req.query.withOperator;
+    const deliveryOnly = req.query.deliveryAvailable === "true";
+    const availability = cleanText(req.query.availability, "");
+    const expMin = Number(req.query.expMin || 0);
+    const priceMin = req.query.priceMin !== undefined && req.query.priceMin !== "" ? Number(req.query.priceMin) : null;
+    const priceMax = req.query.priceMax !== undefined && req.query.priceMax !== "" ? Number(req.query.priceMax) : null;
+
+    const filtered = searched.filter(it => {
+      if (kind && kind !== "all" && it.listingKind !== kind) return false;
+      if (categoryId && Number(it.categoryId) !== categoryId) return false;
+      if (itemId && Number(it.itemId) !== itemId) return false;
+      if (city && city !== "all" && it.city !== city && !(it.workAreas || []).includes(city)) return false;
+      if (region && region !== "all" && it.region !== region) return false;
+      if (masterKind && masterKind !== "all" && it.partner?.masterKind !== masterKind) return false;
+      if (unit && unit !== "all" && it.unit !== unit) return false;
+      if (withOperator === "true" && it.withOperator !== true) return false;
+      if (withOperator === "false" && it.withOperator !== false) return false;
+      if (deliveryOnly && !it.deliveryAvailable) return false;
+      if (availability && availability !== "all" && it.availabilityStatus !== availability) return false;
+      if (expMin > 0 && Number(it.partner?.experienceYears || 0) < expMin) return false;
+      if (priceMin !== null && Number.isFinite(priceMin) && it.price < priceMin) return false;
+      if (priceMax !== null && Number.isFinite(priceMax) && it.price > priceMax) return false;
+      return true;
+    });
+
+    res.json({ listings: filtered, groupedCounts });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "E’lonlarni yuklashda xatolik" });
+  }
+});
+
+app.post("/api/listings/:id/view", async (req, res) => {
+  try {
+    if (!hasSupabase()) return res.json({ ok: true });
+    const db = requireSupabase();
+    const listingId = Number(req.params.id);
+    if (!Number.isInteger(listingId)) return res.status(400).json({ error: "Noto‘g‘ri ID" });
+
+    const ip = String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "anon").split(",")[0].trim();
+    const viewerKey = req.user ? `u:${req.user.id}` : `ip:${ip}`;
+    const recentCutoff = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+
+    const { data: recent } = await db
+      .from("listing_view_events")
+      .select("id")
+      .eq("listing_id", listingId)
+      .eq("viewer_key", viewerKey)
+      .gte("created_at", recentCutoff)
+      .limit(1);
+
+    if (recent?.length) return res.json({ ok: true, counted: false });
+
+    const { data: listing } = await db.from("listings").select("id, views_count").eq("id", listingId).maybeSingle();
+    if (!listing) return res.status(404).json({ error: "Topilmadi" });
+
+    const nextCount = Number(listing.views_count || 0) + 1;
+    await Promise.all([
+      db.from("listing_view_events").insert({ listing_id: listingId, viewer_key: viewerKey }),
+      db.from("listings").update({ views_count: nextCount }).eq("id", listingId)
+    ]);
+    res.json({ ok: true, counted: true, viewsCount: nextCount });
+  } catch (_e) {
+    res.status(200).json({ ok: true, counted: false });
+  }
+});
+
+app.get("/api/partner/dashboard", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const [partnerRes, listingsRes, ordersRes] = await Promise.all([
+      db.from("partner_profiles").select("*").eq("user_id", req.user.id).maybeSingle(),
+      db.from("listings").select("*").eq("user_id", req.user.id).order("created_at", { ascending: false }),
+      db.from("orders").select("*").order("created_at", { ascending: false }).limit(100)
+    ]);
+    if (partnerRes.error) throw partnerRes.error;
+    if (listingsRes.error) throw listingsRes.error;
+
+    const partnerRow = partnerRes.data || null;
+    let selectedServices = [];
+    if (partnerRow) {
+      const { data: svcRows } = await db
+        .from("partner_services")
+        .select("category_id, item_id")
+        .eq("partner_id", partnerRow.id);
+      selectedServices = svcRows || [];
     }
-    listings.splice(index, 1);
-    res.json({ok:true});
-  }catch(e){console.error(e);res.status(e.status || 500).json({error:e.status ? e.message : "E’lon o‘chirishda xatolik"})}
+
+    const rows = listingsRes.data || [];
+    const { categoriesById, itemsById } = await loadListingJoinContext();
+    const partnersByUserId = new Map(partnerRow ? [[Number(req.user.id), partnerRow]] : []);
+    const usersById = new Map([[Number(req.user.id), { ...req.user, telegram_id: req.user.telegramId, telegram_username: req.user.telegramUsername }]]);
+
+    const myListings = rows.map(row =>
+      serializeMarketplaceListing(row, {
+        categoriesById,
+        itemsById,
+        partnersByUserId,
+        usersById,
+        includeContact: true,
+        forOwnerOrAdmin: true
+      })
+    );
+
+    const listingIds = rows.map(r => r.id);
+    let moderationNotes = [];
+    if (listingIds.length) {
+      const { data: logRows } = await db
+        .from("moderation_logs")
+        .select("*")
+        .in("listing_id", listingIds)
+        .order("created_at", { ascending: false })
+        .limit(20);
+      moderationNotes = (logRows || []).filter(l => l.reason);
+    }
+
+    const ownIds = new Set(rows.map(r => String(r.id)));
+    const orders = (ordersRes.data || [])
+      .map(serializeOrder)
+      .filter(order =>
+        req.user.isAdmin ||
+        order.user?.id === req.user.id ||
+        ownIds.has(order.listingId) ||
+        (req.user.phone && (order.providerPhone === req.user.phone || order.phone === req.user.phone))
+      );
+
+    const stats = {
+      activeServices: myListings.filter(l => l.listingKind === "service" && l.moderationStatus === "approved").length,
+      activeProducts: myListings.filter(l => l.listingKind === "product" && l.moderationStatus === "approved").length,
+      activeRentals: myListings.filter(l => l.listingKind === "rental" && l.moderationStatus === "approved").length,
+      pendingCount: myListings.filter(l => l.moderationStatus === "pending").length,
+      rejectedCount: myListings.filter(l => l.moderationStatus === "rejected").length,
+      pausedCount: myListings.filter(l => l.moderationStatus === "paused").length,
+      totalViews: myListings.reduce((sum, l) => sum + (Number(l.viewsCount) || 0), 0),
+      ordersCount: orders.length
+    };
+
+    res.json({
+      partnerProfile: serializePartnerProfile(partnerRow, { ...req.user, telegram_id: req.user.telegramId, telegram_username: req.user.telegramUsername }, selectedServices, true),
+      listings: myListings,
+      orders,
+      moderationNotes,
+      stats
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Hamkor kabinetini yuklashda xatolik" });
+  }
+});
+
+app.put("/api/partner/profile", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const { data: userRow, error: uErr } = await db.from("users").select("*").eq("id", req.user.id).single();
+    if (uErr || !userRow) return res.status(404).json({ error: "Foydalanuvchi topilmadi." });
+
+    const partnerType = req.body?.partnerType === "business" ? "business" : "master";
+    const displayName = cleanText(req.body?.displayName, userRow.name).slice(0, 120);
+    if (!displayName) return res.status(400).json({ error: "Ism yoki kompaniya nomini kiriting." });
+
+    const patch = {
+      partnerType,
+      masterKind: partnerType === "master" ? (req.body?.masterKind === "brigade" ? "brigade" : "solo") : null,
+      displayName,
+      contactPerson: cleanText(req.body?.contactPerson, displayName).slice(0, 120),
+      phone: normalizePhone(req.body?.phone) || cleanText(req.body?.phone, userRow.phone),
+      region: cleanText(req.body?.region, "Toshkent shahri").slice(0, 80),
+      city: cleanText(req.body?.city, userRow.city || "Toshkent").slice(0, 80),
+      address: cleanText(req.body?.address, "").slice(0, 200),
+      workAreas: Array.isArray(req.body?.workAreas)
+        ? req.body.workAreas.map(s => cleanText(s)).filter(Boolean).slice(0, 15)
+        : undefined,
+      experienceYears: req.body?.experienceYears !== undefined
+        ? Math.max(0, Math.min(60, Math.round(Number(req.body.experienceYears) || 0)))
+        : undefined,
+      brigadeName: cleanText(req.body?.brigadeName, "").slice(0, 120),
+      teamSize: req.body?.teamSize !== undefined
+        ? Math.max(1, Math.min(200, Math.round(Number(req.body.teamSize) || 1)))
+        : undefined,
+      teamMembers: Array.isArray(req.body?.teamMembers)
+        ? req.body.teamMembers
+            .map(m => ({
+              name: cleanText(m?.name, "").slice(0, 80),
+              role: cleanText(m?.role, "").slice(0, 80),
+              phone: cleanText(m?.phone, "").slice(0, 30)
+            }))
+            .filter(m => m.name)
+            .slice(0, 30)
+        : undefined,
+      avatarUrl: req.body?.avatarUrl !== undefined ? sanitizeMediaUrl(req.body.avatarUrl) : undefined,
+      bio: cleanText(req.body?.bio, "").slice(0, 1000),
+      portfolioPhotos: Array.isArray(req.body?.portfolioPhotos)
+        ? sanitizeMediaList(req.body.portfolioPhotos, 6)
+        : undefined,
+      deliveryAvailable: req.body?.deliveryAvailable !== undefined ? Boolean(req.body.deliveryAvailable) : undefined,
+      deliveryTerms: req.body?.deliveryTerms !== undefined ? cleanText(req.body.deliveryTerms, "").slice(0, 300) : undefined,
+      businessActivities: Array.isArray(req.body?.businessActivities)
+        ? req.body.businessActivities.filter(a => a === "product" || a === "rental")
+        : undefined
+    };
+
+    const saved = await ensurePartnerProfileForUser(db, userRow, partnerType, patch);
+
+    let selectedServices = [];
+    if (partnerType === "master" && Array.isArray(req.body?.selectedItemIds)) {
+      const catalog = await getMarketplaceCatalog(false);
+      const validItems = new Map(catalog.items.map(i => [Number(i.id), i]));
+      const uniqueItemIds = [...new Set(req.body.selectedItemIds.map(Number).filter(id => validItems.has(id)))];
+      await db.from("partner_services").delete().eq("partner_id", saved.id);
+      if (uniqueItemIds.length) {
+        const rowsToInsert = uniqueItemIds.map(itemId => ({
+          partner_id: saved.id,
+          category_id: Number(validItems.get(itemId).category_id),
+          item_id: itemId
+        }));
+        await db.from("partner_services").insert(rowsToInsert);
+        selectedServices = rowsToInsert;
+      }
+    } else {
+      const { data: svcRows } = await db.from("partner_services").select("category_id, item_id").eq("partner_id", saved.id);
+      selectedServices = svcRows || [];
+    }
+
+    const { data: freshUser } = await db.from("users").select("*").eq("id", req.user.id).single();
+    res.json({
+      user: serializeUser(freshUser || userRow),
+      partnerProfile: serializePartnerProfile(saved, freshUser || userRow, selectedServices, true),
+      message: "Hamkor profili saqlandi!"
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Hamkor profilini saqlashda xatolik" });
+  }
+});
+
+async function parseStructuredListingInput(req, partnerProfile = null, existing = null) {
+  const catalog = await getMarketplaceCatalog(false);
+  const rawKind = cleanText(req.body?.listingKind, existing?.listing_kind || "");
+  const rawType = cleanText(req.body?.type, existing?.type || "");
+  const listingKind = ["service", "product", "rental"].includes(rawKind)
+    ? rawKind
+    : (TYPE_TO_LISTING_KIND[rawType] || "product");
+  const legacyType = LISTING_KIND_TO_TYPE[listingKind] || "material";
+
+  const itemId = req.body?.itemId !== undefined
+    ? (Number(req.body.itemId || 0) || null)
+    : (Number(existing?.item_id || 0) || null);
+  const item = itemId ? catalog.items.find(i => Number(i.id) === itemId) : null;
+  const categoryId = req.body?.categoryId !== undefined
+    ? (Number(req.body.categoryId || item?.category_id || 0) || null)
+    : (Number(existing?.category_id || item?.category_id || 0) || null);
+  const category = categoryId ? catalog.categories.find(c => Number(c.id) === categoryId) : null;
+
+  const title = cleanText(req.body?.title, existing?.title || item?.name || "");
+  const business = cleanText(req.body?.business, existing?.business || partnerProfile?.display_name || req.user?.name || "");
+  const phone = normalizePhone(req.body?.phone) || cleanText(req.body?.phone, existing?.phone || partnerProfile?.phone || req.user?.phone || "");
+  if (!title || !business || !phone) {
+    const err = new Error("Nomi, hamkor/biznes nomi va telefon raqami majburiy.");
+    err.status = 400;
+    throw err;
+  }
+
+  const price = asPositiveNumber(req.body?.price ?? existing?.price ?? 0, "Narx", 0, 100000000000);
+  const stock = asPositiveNumber(req.body?.stock ?? existing?.stock ?? 1, "Miqdor", 0, 100000000);
+  const unit = cleanText(req.body?.unit, existing?.unit || item?.default_unit || "dona").slice(0, 40);
+  const region = cleanText(req.body?.region, existing?.region || partnerProfile?.region || "").slice(0, 80);
+  const city = cleanText(req.body?.city, existing?.city || partnerProfile?.city || req.user?.city || "Toshkent").slice(0, 80);
+  const workAreas = Array.isArray(req.body?.workAreas) && req.body.workAreas.length
+    ? req.body.workAreas.map(s => cleanText(s)).filter(Boolean).slice(0, 15)
+    : (Array.isArray(existing?.work_areas) && existing.work_areas.length
+      ? existing.work_areas
+      : (partnerProfile?.work_areas?.length ? partnerProfile.work_areas : [city]));
+  const note = req.body?.note !== undefined
+    ? cleanText(req.body.note, "").slice(0, 800)
+    : cleanText(existing?.note, "").slice(0, 800);
+  const catalogKey = cleanText(req.body?.catalogKey, existing?.catalog_key || item?.catalog_key || inferCatalogKey({ type: legacyType, title })) || null;
+  const ownerPhone = cleanText(existing?.owner_phone || req.user?.phone || partnerProfile?.phone || phone, "");
+  const photos = req.body?.photos !== undefined
+    ? sanitizeMediaList(req.body.photos, 6)
+    : sanitizeMediaList(existing?.photos, 6);
+  const brandModel = req.body?.brandModel !== undefined
+    ? cleanText(req.body.brandModel, "").slice(0, 120)
+    : cleanText(existing?.brand_model, "").slice(0, 120);
+  const withOperator = req.body?.withOperator !== undefined
+    ? (typeof req.body.withOperator === "boolean"
+      ? req.body.withOperator
+      : (req.body.withOperator === "true" ? true : (req.body.withOperator === "false" ? false : null)))
+    : (typeof existing?.with_operator === "boolean" ? existing.with_operator : null);
+  const minRentalPeriod = req.body?.minRentalPeriod !== undefined
+    ? cleanText(req.body.minRentalPeriod, "").slice(0, 80)
+    : cleanText(existing?.min_rental_period, "").slice(0, 80);
+  const availabilityStatus = ["available", "busy", "out_of_stock"].includes(req.body?.availabilityStatus)
+    ? req.body.availabilityStatus
+    : (["available", "busy", "out_of_stock"].includes(existing?.availability_status) ? existing.availability_status : "available");
+  const deliveryAvailable = req.body?.deliveryAvailable !== undefined
+    ? Boolean(req.body.deliveryAvailable)
+    : (existing?.delivery_available !== undefined ? Boolean(existing.delivery_available) : Boolean(partnerProfile?.delivery_available));
+  const deliveryTerms = req.body?.deliveryTerms !== undefined
+    ? cleanText(req.body.deliveryTerms, "").slice(0, 300)
+    : cleanText(existing?.delivery_terms, partnerProfile?.delivery_terms || "").slice(0, 300);
+
+  const hashtags = buildListingHashtags({
+    itemName: item?.name || title,
+    categoryName: category?.name || "",
+    city,
+    masterKind: partnerProfile?.master_kind || "solo",
+    listingKind
+  });
+
+  return {
+    legacyType,
+    listingKind,
+    typeLabel: LISTING_KIND_LABELS[listingKind] || "E’lon",
+    categoryId: category ? Number(category.id) : null,
+    itemId: item ? Number(item.id) : null,
+    catalogKey,
+    title,
+    business,
+    price,
+    unit,
+    stock,
+    phone,
+    ownerPhone,
+    region,
+    city,
+    workAreas,
+    note,
+    photos,
+    brandModel,
+    withOperator,
+    minRentalPeriod,
+    availabilityStatus,
+    deliveryAvailable,
+    deliveryTerms,
+    hashtags
+  };
+}
+
+app.post("/api/listings", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const partnerType = req.body?.listingKind === "service" || req.body?.type === "service" ? "master" : "business";
+    const { data: userRow } = await db.from("users").select("*").eq("id", req.user.id).single();
+    const partnerProfile = await ensurePartnerProfileForUser(db, userRow || req.user, partnerType);
+    const parsed = await parseStructuredListingInput(req, partnerProfile);
+
+    const isDraft = req.body?.submitAction === "draft";
+    const modStatus = isDraft ? "draft" : "pending";
+    const legacyStatus = moderationToLegacyStatus(modStatus);
+
+    const { data, error } = await db
+      .from("listings")
+      .insert({
+        user_id: req.user.id,
+        partner_id: partnerProfile.id,
+        business: parsed.business,
+        type: parsed.legacyType,
+        listing_kind: parsed.listingKind,
+        type_label: parsed.typeLabel,
+        category_id: parsed.categoryId,
+        item_id: parsed.itemId,
+        catalog_key: parsed.catalogKey,
+        title: parsed.title,
+        price: parsed.price,
+        unit: parsed.unit,
+        stock: parsed.stock,
+        phone: parsed.phone,
+        region: parsed.region,
+        city: parsed.city,
+        work_areas: parsed.workAreas,
+        note: parsed.note,
+        owner_phone: parsed.ownerPhone,
+        delivery_available: parsed.deliveryAvailable,
+        delivery_terms: parsed.deliveryTerms,
+        brand_model: parsed.brandModel,
+        with_operator: parsed.withOperator,
+        min_rental_period: parsed.minRentalPeriod,
+        availability_status: parsed.availabilityStatus,
+        photos: parsed.photos,
+        hashtags: parsed.hashtags,
+        status: legacyStatus,
+        moderation_status: modStatus
+      })
+      .select("*")
+      .single();
+    if (error) throw error;
+
+    if (parsed.listingKind === "service" && parsed.itemId && parsed.categoryId) {
+      await db.from("partner_services").upsert(
+        { partner_id: partnerProfile.id, category_id: parsed.categoryId, item_id: parsed.itemId },
+        { onConflict: "partner_id,item_id" }
+      );
+    }
+
+    if (!isDraft) {
+      await recordModerationLog({
+        db,
+        listingId: data.id,
+        fromStatus: "new",
+        toStatus: "pending",
+        reason: "Moderatorga yuborildi"
+      });
+      notifyAdminsNewListing(data).catch(() => {});
+      if (userRow?.telegram_id) {
+        notifyPartnerEvent({
+          userId: userRow.id,
+          telegramId: userRow.telegram_id,
+          listingId: data.id,
+          eventType: "listing_submitted",
+          dedupeKey: `submitted:${data.id}:web:v1`,
+          text: `⏳ *E’loningiz moderatorga yuborildi!*\n\n• *${data.title}* (${data.price.toLocaleString("uz-UZ")} so‘m / ${data.unit})\nTasdiqlangach Marketplace’da ko‘rinadi.`
+        }).catch(() => {});
+      }
+    }
+
+    const { categoriesById, itemsById } = await loadListingJoinContext();
+    res.status(201).json({
+      listing: serializeMarketplaceListing(data, {
+        categoriesById,
+        itemsById,
+        partnersByUserId: new Map([[req.user.id, partnerProfile]]),
+        usersById: new Map([[req.user.id, userRow || req.user]]),
+        includeContact: true,
+        forOwnerOrAdmin: true
+      })
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "E’lon yaratishda xatolik" });
+  }
+});
+
+app.put("/api/listings/:id", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const listingId = Number(req.params.id);
+    const { data: existing, error: findErr } = await db
+      .from("listings")
+      .select("*")
+      .eq("id", listingId)
+      .maybeSingle();
+    if (findErr) throw findErr;
+    if (!existing) return res.status(404).json({ error: "E’lon topilmadi" });
+
+    const isOwner = (existing.user_id && existing.user_id === req.user.id)
+      || (!existing.user_id && req.user.phone && existing.owner_phone === req.user.phone);
+    if (!isOwner && !req.user.isAdmin) {
+      return res.status(403).json({ error: "Faqat o‘zingiz qo‘ygan e’lonni tahrirlashingiz mumkin" });
+    }
+
+    const { data: partnerProfile } = await db.from("partner_profiles").select("*").eq("user_id", existing.user_id || req.user.id).maybeSingle();
+    const parsed = await parseStructuredListingInput(req, partnerProfile, existing);
+
+    const prevModStatus = legacyToModerationStatus(existing);
+    const nextPatchValues = {
+      title: parsed.title,
+      price: parsed.price,
+      unit: parsed.unit,
+      category_id: parsed.categoryId,
+      item_id: parsed.itemId,
+      city: parsed.city,
+      note: parsed.note,
+      brand_model: parsed.brandModel,
+      photos: parsed.photos
+    };
+    const isMaterialEdit = hasMaterialEditChange(existing, nextPatchValues);
+    const forceDraft = req.body?.submitAction === "draft";
+
+    let nextModStatus = prevModStatus;
+    let nextPublishedSnapshot = existing.published_snapshot || null;
+    if (forceDraft) {
+      nextModStatus = "draft";
+    } else if (prevModStatus === "approved" && isMaterialEdit) {
+      if (!nextPublishedSnapshot) nextPublishedSnapshot = buildPublishedSnapshot(existing);
+      nextModStatus = "pending";
+    } else if (prevModStatus === "rejected" || prevModStatus === "draft") {
+      nextModStatus = "pending";
+    }
+
+    const { data: updated, error: updErr } = await db
+      .from("listings")
+      .update({
+        business: parsed.business,
+        type: parsed.legacyType,
+        listing_kind: parsed.listingKind,
+        type_label: parsed.typeLabel,
+        category_id: parsed.categoryId,
+        item_id: parsed.itemId,
+        catalog_key: parsed.catalogKey,
+        title: parsed.title,
+        price: parsed.price,
+        unit: parsed.unit,
+        stock: parsed.stock,
+        phone: parsed.phone,
+        region: parsed.region,
+        city: parsed.city,
+        work_areas: parsed.workAreas,
+        note: parsed.note,
+        delivery_available: parsed.deliveryAvailable,
+        delivery_terms: parsed.deliveryTerms,
+        brand_model: parsed.brandModel,
+        with_operator: parsed.withOperator,
+        min_rental_period: parsed.minRentalPeriod,
+        availability_status: parsed.availabilityStatus,
+        photos: parsed.photos,
+        hashtags: parsed.hashtags,
+        status: moderationToLegacyStatus(nextModStatus),
+        moderation_status: nextModStatus,
+        rejection_reason: nextModStatus === "pending" ? "" : existing.rejection_reason,
+        published_snapshot: nextPublishedSnapshot,
+        updated_at: new Date().toISOString()
+      })
+      .eq("id", listingId)
+      .select("*")
+      .single();
+    if (updErr) throw updErr;
+
+    if (nextModStatus === "pending" && prevModStatus !== "pending") {
+      await recordModerationLog({
+        db,
+        listingId: updated.id,
+        fromStatus: prevModStatus,
+        toStatus: "pending",
+        reason: prevModStatus === "approved" ? "Muhim o‘zgarish sabab qayta tekshiruvga yuborildi" : "Qayta yuborildi"
+      });
+      notifyAdminsNewListing(updated).catch(() => {});
+    }
+
+    const { categoriesById, itemsById } = await loadListingJoinContext();
+    res.json({
+      listing: serializeMarketplaceListing(updated, {
+        categoriesById,
+        itemsById,
+        partnersByUserId: partnerProfile ? new Map([[req.user.id, partnerProfile]]) : new Map(),
+        usersById: new Map([[req.user.id, req.user]]),
+        includeContact: true,
+        forOwnerOrAdmin: true
+      })
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "E’lon tahrirlashda xatolik" });
+  }
+});
+
+app.patch("/api/listings/:id/status", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const listingId = Number(req.params.id);
+    const { data: existing } = await db.from("listings").select("*").eq("id", listingId).maybeSingle();
+    if (!existing) return res.status(404).json({ error: "E’lon topilmadi" });
+    if (existing.user_id !== req.user.id && !req.user.isAdmin) {
+      return res.status(403).json({ error: "Ruxsat yo‘q" });
+    }
+
+    const cur = legacyToModerationStatus(existing);
+    const action = cleanText(req.body?.action, "");
+    const nextAvailability = ["available", "busy", "out_of_stock"].includes(req.body?.availabilityStatus)
+      ? req.body.availabilityStatus
+      : existing.availability_status;
+
+    let nextMod = cur;
+    if (action === "pause" && cur === "approved") nextMod = "paused";
+    else if (action === "resume" && cur === "paused") nextMod = "approved";
+    else if (action === "submit" && (cur === "draft" || cur === "rejected")) nextMod = "pending";
+
+    const { data: updated, error } = await db
+      .from("listings")
+      .update({
+        moderation_status: nextMod,
+        status: moderationToLegacyStatus(nextMod),
+        availability_status: nextAvailability,
+        updated_at: new Date().toISOString()
+      })
+      .eq("id", listingId)
+      .select("*")
+      .single();
+    if (error) throw error;
+
+    if (nextMod !== cur) {
+      await recordModerationLog({ db, listingId, fromStatus: cur, toStatus: nextMod });
+      if (nextMod === "pending") notifyAdminsNewListing(updated).catch(() => {});
+    }
+
+    res.json({ listing: serializeListing(updated, true) });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Holatni o‘zgartirishda xatolik" });
+  }
+});
+
+app.delete("/api/listings/:id", requireAuth, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const listingId = Number(req.params.id);
+    const { data: existing, error: findErr } = await db
+      .from("listings")
+      .select("*")
+      .eq("id", listingId)
+      .maybeSingle();
+    if (findErr) throw findErr;
+    if (!existing) return res.status(404).json({ error: "E’lon topilmadi" });
+
+    const isOwner = (existing.user_id && existing.user_id === req.user.id)
+      || (!existing.user_id && req.user.phone && existing.owner_phone === req.user.phone);
+    if (!isOwner && !req.user.isAdmin) {
+      return res.status(403).json({ error: "Faqat o‘zingiz qo‘ygan e’lonni o‘chirishingiz mumkin" });
+    }
+    const { error: delErr } = await db.from("listings").delete().eq("id", listingId);
+    if (delErr) throw delErr;
+    res.json({ ok: true });
+  } catch (e) {
+    console.error(e);
+    res.status(e.status || 500).json({ error: e.status ? e.message : "E’lon o‘chirishda xatolik" });
+  }
 });
 
 app.get("/api/admin/overview", requireAdmin, async (_req, res) => {
@@ -1860,7 +2498,7 @@ app.get("/api/admin/overview", requireAdmin, async (_req, res) => {
     const db = requireSupabase();
     const [usersRes, listingsRes, ordersRes, bookingsRes, projectsRes] = await Promise.all([
       db.from("users").select("id, role, is_blocked"),
-      db.from("listings").select("id, status, type"),
+      db.from("listings").select("id, status, moderation_status, type, listing_kind"),
       db.from("orders").select("id, price, status"),
       db.from("bookings").select("id, total, status"),
       db.from("projects").select("id", { count: "exact", head: true })
@@ -1878,9 +2516,9 @@ app.get("/api/admin/overview", requireAdmin, async (_req, res) => {
         customersCount: allUsers.filter(u => u.role === "customer").length,
         providersCount: allUsers.filter(u => u.role === "provider").length,
         listingsTotal: allListings.length,
-        listingsModeration: allListings.filter(l => l.status === "Moderation").length,
-        listingsPublished: allListings.filter(l => l.status === "Published").length,
-        listingsRejected: allListings.filter(l => l.status === "Rejected").length,
+        listingsModeration: allListings.filter(l => legacyToModerationStatus(l) === "pending").length,
+        listingsPublished: allListings.filter(l => legacyToModerationStatus(l) === "approved").length,
+        listingsRejected: allListings.filter(l => legacyToModerationStatus(l) === "rejected").length,
         ordersTotal: allOrders.length,
         bookingsTotal: allBookings.length,
         projectsTotal: projectsRes.count || 0,
@@ -1900,10 +2538,26 @@ app.get("/api/admin/listings", requireAdmin, async (_req, res) => {
       .from("listings")
       .select("*")
       .order("created_at", { ascending: false })
-      .limit(200);
+      .limit(250);
     if (error) throw error;
-    res.json({ listings: (data || []).map(serializeListing) });
+    const rows = data || [];
+    const { categoriesById, itemsById } = await loadListingJoinContext();
+    const { partnersByUserId, usersById } = await fetchPartnersAndUsersMap(db, rows.map(r => r.user_id));
+
+    res.json({
+      listings: rows.map(row =>
+        serializeMarketplaceListing(row, {
+          categoriesById,
+          itemsById,
+          partnersByUserId,
+          usersById,
+          includeContact: true,
+          forOwnerOrAdmin: true
+        })
+      )
+    });
   } catch (e) {
+    console.error(e);
     res.status(500).json({ error: "E’lonlarni yuklashda xatolik" });
   }
 });
@@ -1912,20 +2566,247 @@ app.patch("/api/admin/listings/:id/status", requireAdmin, async (req, res) => {
   try {
     const db = requireSupabase();
     const listingId = Number(req.params.id);
-    const status = cleanText(req.body?.status, "");
-    if (!["Moderation", "Published", "Rejected"].includes(status)) {
-      return res.status(400).json({ error: "Noto‘g‘ri status" });
+    const rawMod = cleanText(req.body?.moderationStatus, "");
+    const rawLegacy = cleanText(req.body?.status, "");
+    let modStatus = MODERATION_STATUSES.has(rawMod) ? rawMod : "";
+    if (!modStatus) {
+      if (rawLegacy === "Published") modStatus = "approved";
+      else if (rawLegacy === "Rejected") modStatus = "rejected";
+      else if (rawLegacy === "Moderation") modStatus = "pending";
     }
+    if (!modStatus) {
+      return res.status(400).json({ error: "Noto‘g‘ri moderatsiya statusi" });
+    }
+
+    const reason = cleanText(req.body?.reason, "").slice(0, 600);
+    if (modStatus === "rejected" && !reason) {
+      return res.status(400).json({ error: "Qaytarish sababini kiriting." });
+    }
+
+    const { data: existing } = await db.from("listings").select("*").eq("id", listingId).maybeSingle();
+    if (!existing) return res.status(404).json({ error: "E’lon topilmadi" });
+    const prevMod = legacyToModerationStatus(existing);
+
+    const patch = {
+      moderation_status: modStatus,
+      status: moderationToLegacyStatus(modStatus),
+      rejection_reason: modStatus === "rejected" ? reason : "",
+      updated_at: new Date().toISOString()
+    };
+    if (modStatus === "approved") {
+      patch.published_snapshot = null;
+    }
+
     const { data, error } = await db
       .from("listings")
-      .update({ status, updated_at: new Date().toISOString() })
+      .update(patch)
       .eq("id", listingId)
       .select("*")
       .single();
     if (error) throw error;
-    res.json({ listing: serializeListing(data) });
+
+    await recordModerationLog({
+      db,
+      listingId: data.id,
+      moderatorUserId: req.user.id,
+      fromStatus: prevMod,
+      toStatus: modStatus,
+      reason: reason || (modStatus === "approved" ? "Moderator tomonidan tasdiqlandi" : ""),
+      snapshot: buildPublishedSnapshot(data)
+    });
+
+    if (data.user_id) {
+      const { data: owner } = await db.from("users").select("id, telegram_id").eq("id", data.user_id).maybeSingle();
+      if (owner?.telegram_id) {
+        const msgMap = {
+          approved: `✅ *E’loningiz tasdiqlandi!*\n\n*${data.title}* Marketplace’da faol.`,
+          rejected: `⚠️ *E’loningiz qaytarildi*\n\n*${data.title}*\nSabab: ${reason}\n\nMa’lumotlarni tuzatib qayta yuboring.`,
+          paused: `⏸ *E’loningiz vaqtincha to‘xtatildi:* ${data.title}`,
+          pending: `🔄 *E’loningiz qayta tekshiruvga o‘tkazildi:* ${data.title}`
+        };
+        if (msgMap[modStatus]) {
+          notifyPartnerEvent({
+            userId: owner.id,
+            telegramId: owner.telegram_id,
+            listingId: data.id,
+            eventType: `listing_${modStatus}`,
+            dedupeKey: `admin_mod:${data.id}:${modStatus}:${data.updated_at}`,
+            text: msgMap[modStatus],
+            replyMarkup: {
+              inline_keyboard: [[
+                { text: "📋 E’lonlarim", callback_data: "menu:my_listings" },
+                { text: "🌐 Saytda ochish", url: process.env.PUBLIC_SITE_URL || "https://www.imoraspace.uz" }
+              ]]
+            }
+          }).catch(() => {});
+        }
+      }
+    }
+
+    const { categoriesById, itemsById } = await loadListingJoinContext();
+    const { partnersByUserId, usersById } = await fetchPartnersAndUsersMap(db, [data.user_id]);
+    res.json({
+      listing: serializeMarketplaceListing(data, {
+        categoriesById,
+        itemsById,
+        partnersByUserId,
+        usersById,
+        includeContact: true,
+        forOwnerOrAdmin: true
+      })
+    });
   } catch (e) {
+    console.error(e);
     res.status(500).json({ error: "Statusni yangilashda xatolik" });
+  }
+});
+
+app.patch("/api/admin/partners/:id/verify", requireAdmin, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const partnerId = Number(req.params.id);
+    const verified = Boolean(req.body?.identityVerified);
+    const { data, error } = await db
+      .from("partner_profiles")
+      .update({ identity_verified: verified, updated_at: new Date().toISOString() })
+      .eq("id", partnerId)
+      .select("*")
+      .single();
+    if (error) throw error;
+    res.json({ partnerProfile: serializePartnerProfile(data, null, [], true) });
+  } catch (e) {
+    res.status(500).json({ error: "Hamkor tasdig‘ini yangilashda xatolik" });
+  }
+});
+
+app.get("/api/admin/catalog", requireAdmin, async (_req, res) => {
+  try {
+    const catalog = await getMarketplaceCatalog(true);
+    res.json(catalog);
+  } catch (e) {
+    res.status(500).json({ error: "Katalogni yuklashda xatolik" });
+  }
+});
+
+app.post("/api/admin/categories", requireAdmin, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const domain = ["master", "material", "rental"].includes(req.body?.domain) ? req.body.domain : "master";
+    const name = cleanText(req.body?.name, "").slice(0, 120);
+    if (!name) return res.status(400).json({ error: "Kategoriya nomi kerak" });
+    const slug = `${domain}-${normalizeSearchText(name).replace(/\s+/g, "-")}-${Date.now().toString(36).slice(-4)}`;
+    const { data, error } = await db
+      .from("marketplace_categories")
+      .insert({
+        slug,
+        domain,
+        name,
+        icon: cleanText(req.body?.icon, domain === "master" ? "🛠" : (domain === "rental" ? "🚜" : "🧱")).slice(0, 8),
+        sort_order: Number(req.body?.sortOrder) || 50,
+        is_active: true
+      })
+      .select("*")
+      .single();
+    if (error) throw error;
+    invalidateCatalogCache();
+    res.status(201).json({ category: data });
+  } catch (e) {
+    res.status(500).json({ error: "Kategoriya qo‘shishda xatolik" });
+  }
+});
+
+app.patch("/api/admin/categories/:id", requireAdmin, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const patch = {};
+    if (req.body?.name) patch.name = cleanText(req.body.name, "").slice(0, 120);
+    if (typeof req.body?.isActive === "boolean") patch.is_active = req.body.isActive;
+    const { data, error } = await db
+      .from("marketplace_categories")
+      .update(patch)
+      .eq("id", Number(req.params.id))
+      .select("*")
+      .single();
+    if (error) throw error;
+    invalidateCatalogCache();
+    res.json({ category: data });
+  } catch (e) {
+    res.status(500).json({ error: "Kategoriyani tahrirlashda xatolik" });
+  }
+});
+
+app.post("/api/admin/items", requireAdmin, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const categoryId = Number(req.body?.categoryId);
+    const name = cleanText(req.body?.name, "").slice(0, 120);
+    const defaultUnit = cleanText(req.body?.defaultUnit, "dona").slice(0, 30);
+    if (!categoryId || !name) return res.status(400).json({ error: "Kategoriya va xizmat/mahsulot nomi kerak" });
+    const allowedUnits = Array.isArray(req.body?.allowedUnits) && req.body.allowedUnits.length
+      ? req.body.allowedUnits
+      : [defaultUnit, "kelishiladi"];
+    const slug = `item-${normalizeSearchText(name).replace(/\s+/g, "-")}-${Date.now().toString(36).slice(-4)}`;
+    const { data, error } = await db
+      .from("marketplace_items")
+      .insert({
+        category_id: categoryId,
+        slug,
+        name,
+        default_unit: defaultUnit,
+        allowed_units: allowedUnits,
+        sort_order: Number(req.body?.sortOrder) || 50,
+        is_active: true
+      })
+      .select("*")
+      .single();
+    if (error) throw error;
+    invalidateCatalogCache();
+    res.status(201).json({ item: data });
+  } catch (e) {
+    res.status(500).json({ error: "Element qo‘shishda xatolik" });
+  }
+});
+
+app.post("/api/admin/synonyms", requireAdmin, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const canonicalTerm = cleanText(req.body?.canonicalTerm, "").slice(0, 120);
+    const domain = ["all", "master", "material", "rental"].includes(req.body?.domain) ? req.body.domain : "all";
+    const rawSyns = Array.isArray(req.body?.synonyms)
+      ? req.body.synonyms
+      : String(req.body?.synonyms || "").split(",");
+    const synonyms = rawSyns.map(s => cleanText(s, "")).filter(Boolean).slice(0, 30);
+    if (!canonicalTerm || !synonyms.length) {
+      return res.status(400).json({ error: "Asosiy atama va kamida 1 ta sinonim kiriting" });
+    }
+    const { data, error } = await db
+      .from("search_synonyms")
+      .insert({
+        canonical_term: canonicalTerm,
+        domain,
+        item_id: Number(req.body?.itemId) || null,
+        synonyms,
+        is_active: true
+      })
+      .select("*")
+      .single();
+    if (error) throw error;
+    invalidateCatalogCache();
+    res.status(201).json({ synonym: data });
+  } catch (e) {
+    res.status(500).json({ error: "Sinonim qo‘shishda xatolik" });
+  }
+});
+
+app.delete("/api/admin/synonyms/:id", requireAdmin, async (req, res) => {
+  try {
+    const db = requireSupabase();
+    const { error } = await db.from("search_synonyms").delete().eq("id", Number(req.params.id));
+    if (error) throw error;
+    invalidateCatalogCache();
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: "Sinonimni o‘chirishda xatolik" });
   }
 });
 
