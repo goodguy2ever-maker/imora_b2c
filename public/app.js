@@ -2161,7 +2161,7 @@ function renderProjectOutput(data) {
           <span class="resKpiPill gold">💰 Umumiy smeta: <b>${compactMillion(displayCost)} so‘m</b></span>
           <span class="resKpiPill">⏱ Muddat: <b>${prediction.months || 6} oy</b></span>
           <span class="resKpiPill">👷 Brigada: <b>${prediction.workers || 5} usta</b></span>
-          ${data.marketPricing?.summaryLabel ? `<span class="resKpiPill" title="Smeta narx manbasi">📊 ${escapeHtml(data.marketPricing.summaryLabel)}</span>` : ""}
+          <span class="resKpiPill" title="Smeta narx manbasi">📊 ${escapeHtml(data.marketPricing?.summaryLabel || "SHNK va Logova bozor bazaviy narxlari")}</span>
         </div>
       </div>
       <div class="resExecActions">
@@ -2331,13 +2331,14 @@ function renderMaterialsTable(materials, supplier) {
     const hasEnoughStock = stock >= material.qty;
     const src = material.priceSource;
     const isLiveSrc = src && (src.sourceType === "city-market" || src.sourceType === "national-market");
+    const srcLabel = src?.sourceLabel || "SHNK / Logova bazaviy narxi";
 
     return `
       <tr>
         <td><b>${escapeHtml(material.name)}</b></td>
         <td>
           ${escapeHtml(material.type)}<br><small>${escapeHtml(material.basis || "")}</small>
-          ${src?.sourceLabel ? `<br><span class="priceSourceTag ${isLiveSrc ? "live" : ""}">${escapeHtml(src.sourceLabel)}</span>` : ""}
+          <br><span class="priceSourceTag ${isLiveSrc ? "live" : ""}">${escapeHtml(srcLabel)}</span>
         </td>
         <td>${material.qty.toLocaleString("uz-UZ")} ${escapeHtml(material.unit)}</td>
         <td><b>${escapeHtml(material.packLabel || "-")}</b>${material.wastePct ? `<br><small>+${material.wastePct}% zaxira</small>` : ""}</td>
