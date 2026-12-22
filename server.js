@@ -27,7 +27,7 @@ import {
 } from "./lib/telegramBot.js";
 import { answerFollowupQuestion, generateAiAdvice, getAiConfig, parseHousePromptWithAi } from "./lib/aiAdvisor.js";
 import { calculateBoqEstimate } from "./lib/boqCalculator.js";
-import { inferCatalogKey, resolveMarketplacePricing } from "./lib/marketplacePricing.js";
+import { buildEstimateValidation, inferCatalogKey, resolveMarketplacePricing } from "./lib/marketplacePricing.js";
 
 const app = express();
 const ALLOWED_ORIGINS = new Set([
@@ -1413,6 +1413,18 @@ app.post("/api/plan", aiLimiter, async (req,res)=>{
     const promptAnalysis = parsePromptIntent(prompt);
     const stageCosts = buildStageCosts({materials, workCost, rentCost, transportCost});
     const tiers = buildBudgetTiers({totalCost, totalArea, wallType, materials, priceSources: pricing.priceSources});
+    const validation = buildEstimateValidation({
+      project,
+      geometry,
+      costs: { materialTotal, workCost, rentCost, transportCost, totalCost },
+      marketPricing: pricing.marketSummary,
+      region,
+      wallProfiles,
+      foundationProfiles,
+      roofProfiles,
+      seismic: seismicCoef(seismicZone),
+      engineering
+    });
     const assessment = imoraAssessment({project,materials,tools,pred,materialTotal,totalCost,suppliersMatched});
 
     const fallbackText = localAiAdvice({project,materials,tools,pred,materialTotal,totalCost,suppliersMatched,assessment,promptAnalysis});
@@ -1429,7 +1441,7 @@ app.post("/api/plan", aiLimiter, async (req,res)=>{
 
     res.json({
       project,materials,boq,tools,masters:safeMasters,prediction:pred,suppliers:safeSuppliers,assessment,
-      knowledgeRules:assessment.knowledgeRules,stageCosts,tiers,promptAnalysis,
+      knowledgeRules:assessment.knowledgeRules,stageCosts,tiers,promptAnalysis,validation,
       marketPricing: pricing.marketSummary,
       costs:{materialTotal,workCost,rentCost,transportCost,totalCost},
       aiText: aiResult.text,

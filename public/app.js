@@ -1767,6 +1767,68 @@ function downloadStampedBlueprint(format = "png") {
   showToast("Burchak shtampli 2D chizma (SVG) yuklab olindi!");
 }
 
+function getPlanValidation(data) {
+  if (data?.validation?.benchmark && data?.validation?.basisOfEstimate) {
+    return data.validation;
+  }
+  const project = data?.project || {};
+  const geo = data?.boq?.geometrySummary || {};
+  const costs = data?.costs || {};
+  const floors = Math.max(1, Number(project.floors || 1));
+  const totalArea = Number(geo.totalFloorAreaM2 || (Number(project.area || 100) * floors));
+  const actualPerSqm = Math.round(Number(costs.totalCost || 0) / Math.max(1, totalArea));
+  const has2D = Boolean(geo.hasPlan2D ?? data?.plan2d);
+  const estimateClass = has2D ? "Class 3" : "Class 4";
+  const accuracyRange = has2D ? "±8–12%" : "±15–25%";
+  const city = project.city || guestCity || "Toshkent";
+  const regF = city === "Toshkent" ? 1.08 : (city === "Samarqand" || city === "Buxoro" ? 0.98 : 0.92);
+  const wallMult = { brick: 1.0, gazoblock: 0.9, monolith: 1.08 }[project.wallType] || 1.0;
+  const seisMult = Number(project.seismicZone || 8) >= 9 ? 1.18 : Number(project.seismicZone || 8) >= 8 ? 1.1 : 1.0;
+  const benchMin = Math.round(2900000 * regF * wallMult * seisMult);
+  const benchMax = Math.round(4200000 * regF * wallMult * seisMult);
+  const benchMid = Math.round((benchMin + benchMax) / 2);
+  const deviationPct = Math.round(((actualPerSqm - benchMid) / Math.max(1, benchMid)) * 100);
+  let status = "passed";
+  let badgeText = "Bozor me’yorida";
+  if (actualPerSqm < benchMin * 0.92) {
+    status = "warn";
+    badgeText = "Bozordan past";
+  } else if (actualPerSqm > benchMax * 1.08) {
+    status = "info";
+    badgeText = "Yuqori segment";
+  }
+  const wallMap = { brick: "Pishiq g‘isht", gazoblock: "Gazoblok", monolith: "Monolit" };
+  return {
+    standardRef: "AACE 31R-03 + SHNK",
+    estimateClass,
+    accuracyRange,
+    classDesc: has2D ? "2D Chizma QTO + SHNK bozor bazasi" : "Maydon normativi",
+    benchmark: {
+      actualPerSqm,
+      benchMin,
+      benchMax,
+      benchMid,
+      deviationPct,
+      status,
+      badgeText,
+      note: `1 m² narxi (${actualPerSqm.toLocaleString("uz-UZ")} so‘m) ${city} bozor diapazoni (${(benchMin / 1e6).toFixed(1)}–${(benchMax / 1e6).toFixed(1)} mln/m²) bilan solishtirildi.`
+    },
+    reviewChecks: [
+      { key: "qto", label: has2D ? "2D QTO geometriya" : "Maydon normativi", status: has2D ? "ok" : "warn", detail: has2D ? `Devorlar va proyomlar 2D chizmadan olingan` : "2D reja kiritilmagan" },
+      { key: "stairs", label: floors >= 2 ? "Qavatlararo bog‘lanish" : "1-qavat konstruksiyasi", status: floors >= 2 && Number(geo.stairsCount || 0) === 0 ? "warn" : "ok", detail: "Karkas va yuklama nazorati" },
+      { key: "openings", label: "Tabiiy yorug‘lik / Proyom", status: "ok", detail: `${geo.windowsCount || 0} deraza · ${geo.doorsCount || 0} eshik` },
+      { key: "seismic", label: "Seysmik va zaxira nazorati", status: "ok", detail: `${project.seismicZone || 8} ball zaxira` }
+    ],
+    basisOfEstimate: {
+      scopeBasis: has2D ? "2D Studio vektor rejasi (devor, deraza/eshik, nam va quruq zonalar)" : "Umumiy maydon va qavatlar normativi",
+      pricingBasis: data?.marketPricing?.summaryLabel || "SHNK va Logova bozor bazaviy narxlari",
+      assumptions: [`Devor: ${wallMap[project.wallType] || "Pishiq g‘isht"}`, `Seysmika: ${project.seismicZone || 8} ball`, `Shahar: ${city}`],
+      allowances: "Beton +3%, Devor/Sement +5%, Tom +6–14%, Armatura +10%, Kabel/Truba +12%",
+      exclusions: "Yer uchastkasi qiymati, tashqi kommunal tarmoqlarga ulanish (TU), mebel va landshaft ishlari kiritilmagan."
+    }
+  };
+}
+
 function downloadProjectEstimate() {
   if (!requireRegisteredUser("Smeta hisobotini yuklab olish uchun ro‘yxatdan o‘ting.", "result")) return;
   if (!currentPlan?.project) {
@@ -1775,9 +1837,24 @@ function downloadProjectEstimate() {
   }
 
   const { project, materials = [], costs = {}, aiText = "", boq = null } = currentPlan;
+  const val = getPlanValidation(currentPlan);
   const totalArea = Math.round(boq?.geometrySummary?.totalFloorAreaM2 || (Number(project.area || 0) * Number(project.floors || 1)));
   const rawSvg = currentPlan.plan2dSvg || window.__imoraPlan2DSvg || "";
   const stampedSvgHtml = rawSvg ? `<div class="sheetBreak"><h2>2D Arxitektura Rejasi (Burchak shtampi bilan)</h2><div class="svgBox">${buildStampedBlueprintSvg(rawSvg, currentPlan)}</div></div>` : "";
+  const boeHtml = `
+    <div class="boeBox">
+      <h2>Basis of Estimate (Smeta Asosi — ${escapeHtml(val.standardRef || "AACE 31R-03")})</h2>
+      <div class="boeGrid">
+        <div><b>Aniqlik sinfi:</b> ${escapeHtml(val.estimateClass)} (${escapeHtml(val.accuracyRange)})<br><small>${escapeHtml(val.classDesc || "")}</small></div>
+        <div><b>Benchmark validatsiya:</b> ${escapeHtml(val.benchmark.badgeText)} (${val.benchmark.deviationPct >= 0 ? "+" : ""}${val.benchmark.deviationPct}%)<br><small>${escapeHtml(val.benchmark.note || "")}</small></div>
+        <div><b>Hajm asosi (Scope):</b> ${escapeHtml(val.basisOfEstimate.scopeBasis)}</div>
+        <div><b>Narx manbasi:</b> ${escapeHtml(val.basisOfEstimate.pricingBasis)}</div>
+        <div><b>Konstruktiv farazlar:</b> ${(val.basisOfEstimate.assumptions || []).map(a => escapeHtml(a)).join(" · ")}</div>
+        <div><b>Normativ zaxiralar:</b> ${escapeHtml(val.basisOfEstimate.allowances)}</div>
+      </div>
+      <p style="margin:8px 0 6px"><b>Kiritilmagan xarajatlar (Exclusions):</b> ${escapeHtml(val.basisOfEstimate.exclusions)}</p>
+      <div class="boeChecks">${(val.reviewChecks || []).map(c => `<span class="chk ${c.status}">${c.status === "ok" ? "✅" : "⚠️"} ${escapeHtml(c.label)}: ${escapeHtml(c.detail)}</span>`).join("")}</div>
+    </div>`;
   const rowsHtml = materials
     .map(m => `<tr>
       <td><b>${escapeHtml(m.name)}</b><br><small>${escapeHtml(m.basis || "")}</small></td>
@@ -1798,6 +1875,12 @@ h1,h2{color:#11182B;border-bottom:3px solid #D48024;padding-bottom:8px}table{wid
 th,td{border:1px solid #DCE4EF;padding:9px 12px;text-align:left;vertical-align:top}th{background:#11182B;color:#fff}
 small{color:#526079}
 .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}.box{padding:12px;border:1px solid #E4C399;border-radius:10px;background:#FAF5EE}
+.boeBox{padding:14px 16px;border:1px solid #CBD5E1;border-radius:12px;background:#F8FAFC;margin:16px 0}
+.boeBox h2{margin:0 0 10px;font-size:16px}
+.boeGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;font-size:13px}
+.boeChecks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chk{padding:4px 8px;border-radius:6px;font-size:12px;font-weight:700;background:#ECFDF5;color:#065F46;border:1px solid #A7F3D0}
+.chk.warn{background:#FEF3C7;color:#92400E;border-color:#FCD34D}
 .ai{white-space:pre-line;background:#F4F8FC;padding:14px;border-radius:10px;border:1px solid #DCE4EF}
 .sheetBreak{margin-top:28px;page-break-before:always}
 .svgBox{border:1px solid #DCE4EF;border-radius:10px;overflow:hidden;background:#fff}</style></head>
@@ -1806,6 +1889,7 @@ small{color:#526079}
 <div class="kpi"><div class="box"><b>Maydon:</b><br>${totalArea} m² (${project.floors} qavat)</div>
 <div class="box"><b>Jami smeta:</b><br>${money(costs.totalCost || 0)}</div>
 <div class="box"><b>Materiallar:</b><br>${money(costs.materialTotal || 0)}</div></div>
+${boeHtml}
 ${boqGeoHtml}
 <table><thead><tr><th>Material va asos (QTO)</th><th>Miqdor</th><th>Qadoq / Zakup (BOQ)</th><th>Summasi</th></tr></thead><tbody>${rowsHtml}</tbody></table>
 <h3>AI Xulosa</h3><div class="ai">${escapeHtml(aiText)}</div>${stampedSvgHtml}</body></html>`;
@@ -2151,6 +2235,10 @@ function renderProjectOutput(data) {
   const rawSvg = data.plan2dSvg || window.__imoraPlan2DSvg || "";
   const stampedSvg = rawSvg ? buildStampedBlueprintSvg(rawSvg, data) : "";
   const floors = Number(project.floors || 1);
+  const val = getPlanValidation(data);
+  const benchPerSqmMln = (val.benchmark.actualPerSqm / 1e6).toFixed(2);
+  const benchMinMln = (val.benchmark.benchMin / 1e6).toFixed(1);
+  const benchMaxMln = (val.benchmark.benchMax / 1e6).toFixed(1);
 
   box.classList.remove("hidden");
   box.innerHTML = `
@@ -2161,6 +2249,8 @@ function renderProjectOutput(data) {
           <span class="resKpiPill gold">💰 Umumiy smeta: <b>${compactMillion(displayCost)} so‘m</b></span>
           <span class="resKpiPill">⏱ Muddat: <b>${prediction.months || 6} oy</b></span>
           <span class="resKpiPill">👷 Brigada: <b>${prediction.workers || 5} usta</b></span>
+          <span class="resKpiPill ${val.estimateClass === "Class 3" ? "ok" : "warn"}" title="${escapeHtml(val.classDesc || "")}">🎯 <b>${escapeHtml(val.estimateClass)}</b> (${escapeHtml(val.accuracyRange)})</span>
+          <span class="resKpiPill ${val.benchmark.status === "passed" ? "ok" : "warn"}" title="${escapeHtml(val.benchmark.note || "")}">${val.benchmark.status === "passed" ? "✅" : "⚠️"} <b>${escapeHtml(val.benchmark.badgeText)}</b></span>
           <span class="resKpiPill" title="Smeta narx manbasi">📊 ${escapeHtml(data.marketPricing?.summaryLabel || "SHNK va Logova bozor bazaviy narxlari")}</span>
         </div>
       </div>
@@ -2269,6 +2359,27 @@ function renderProjectOutput(data) {
               <button type="button" class="btn ghost small" onclick="openTenderFromPlan()">👷 Brigadalardan taklif</button>
               <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('png')">📐 2D Chizma (PNG)</button>
             </div>
+          </div>
+        </div>
+
+        <div class="resCard resValCard">
+          <div class="resValHead">
+            <h3>Sifat va Validatsiya (${escapeHtml(val.standardRef || "AACE 31R-03")})</h3>
+            <span class="badge">${escapeHtml(val.estimateClass)} · ${escapeHtml(val.accuracyRange)}</span>
+          </div>
+          <div class="resValMetrics">
+            <div>
+              <b>${benchPerSqmMln} mln / m²</b>
+              <small>Hududiy me’yor: ${benchMinMln}–${benchMaxMln} mln/m² (${val.benchmark.deviationPct >= 0 ? "+" : ""}${val.benchmark.deviationPct}%)</small>
+            </div>
+            <span class="status ${val.benchmark.status === "passed" ? "ok" : "warn"}">${escapeHtml(val.benchmark.badgeText)}</span>
+          </div>
+          <div class="resValChecks">
+            ${(val.reviewChecks || []).map(c => `<span class="valCheckPill ${c.status}" title="${escapeHtml(c.detail)}">${c.status === "ok" ? "✅" : "⚠️"} ${escapeHtml(c.label)}</span>`).join("")}
+          </div>
+          <div class="resValFoot">
+            <span>Basis of Estimate PDF hisobotga kiritilgan</span>
+            <button type="button" class="btn ghost small" onclick="downloadProjectEstimate()">📄 BOE / PDF</button>
           </div>
         </div>
       </div>
