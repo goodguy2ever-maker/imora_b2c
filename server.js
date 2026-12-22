@@ -2,6 +2,7 @@
 import dns from "node:dns";
 dns.setDefaultResultOrder("ipv4first");
 import crypto from "node:crypto";
+import { installServiceRequests } from "./lib/service-requests.js";
 import fs from "node:fs";
 import "dotenv/config";
 import express from "express";
@@ -93,6 +94,8 @@ app.use(cors({
   credentials: true
 }));
 app.use(express.json({ limit: "6mb" }));
+installServiceRequests(app, { requireAuth, requireSupabase });
+
 if (!process.env.VERCEL) {
   app.use(express.static("public"));
 }
