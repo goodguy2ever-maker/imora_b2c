@@ -330,6 +330,7 @@ const ROLE_PAGES = {
     "projects",
     "tenders",
     "marketplace-all",
+    "map",
     "ready-projects",
     "messages",
     "favorites",
@@ -340,13 +341,14 @@ const ROLE_PAGES = {
     "ai3d",
     "result"
   ]),
-  provider: new Set(["provider", "provider-home", "marketplace-all", "market", "settings"]),
+  provider: new Set(["provider", "provider-home", "marketplace-all", "map", "market", "settings"]),
   admin: new Set([
     "admin",
     "customer-home",
     "projects",
     "tenders",
     "marketplace-all",
+    "map",
     "ready-projects",
     "messages",
     "favorites",
@@ -1659,6 +1661,13 @@ function openPage(name, options = {}) {
     if (!currentListings.length) loadListings();
     else renderMarketplaceActiveTab();
   }
+  if (name === "map") {
+    if (!currentListings.length) {
+      loadListings().then(() => window.initAndRender2GisMap?.());
+    } else {
+      window.initAndRender2GisMap?.();
+    }
+  }
   if (name === "provider") {
     loadPartnerDashboard();
   }
@@ -1690,6 +1699,7 @@ function canOpenPage(name) {
       "market",
       "equipment",
       "marketplace-all",
+      "map",
       "tenders",
       "ready-projects",
       "messages",
@@ -3378,6 +3388,20 @@ function renderListings() {
   renderFavorites();
 }
 
+window.getImoraMapBridgeState = function getImoraMapBridgeState() {
+  return {
+    listings: currentListings || [],
+    plan: currentPlan || null,
+    user: currentUser || null,
+    city: currentUser?.city || guestCity || currentPlan?.project?.city || "Toshkent"
+  };
+};
+
+window.openMapPage = function openMapPage(mode = "marketplace") {
+  window.__imoraRequestedMapMode = mode;
+  openPage("map");
+};
+
 function renderFavorites() {
   const box = byId("favoriteListings");
   if (!box) return;
@@ -3878,6 +3902,9 @@ function listingPayloadFromForm(submitAction = "submit") {
     stock: inputNumber("listingStock", 1),
     phone: inputValue("listingPhone").trim() || currentUser?.phone,
     city: inputValue("listingCity", currentUser?.city || "Toshkent"),
+    address: inputValue("listingAddress").trim(),
+    lat: inputValue("listingLat").trim(),
+    lng: inputValue("listingLng").trim(),
     deliveryAvailable: Boolean(byId("listingDeliveryAvail")?.checked),
     note: inputValue("listingNote").trim(),
     photos: listingDraftPhotos,
@@ -3898,6 +3925,9 @@ function fillListingForm(item) {
   if (byId("listingWithOperator")) byId("listingWithOperator").value = String(item.withOperator !== false);
   if (byId("listingAvailability")) byId("listingAvailability").value = item.availabilityStatus || "available";
   if (byId("listingCity") && item.city) byId("listingCity").value = item.city;
+  if (byId("listingAddress")) byId("listingAddress").value = item.address || "";
+  if (byId("listingLat")) byId("listingLat").value = item.hasExactCoords && item.lat != null ? String(item.lat) : "";
+  if (byId("listingLng")) byId("listingLng").value = item.hasExactCoords && item.lng != null ? String(item.lng) : "";
   if (byId("listingPrice")) byId("listingPrice").value = item.price || 0;
   onListingItemSelect(item.unit || "");
   if (byId("listingStock")) byId("listingStock").value = item.stock || 1;
@@ -3912,7 +3942,7 @@ function resetListingForm() {
   editingListingId = null;
   setText("listingFormHeading", "Yangi e’lon joylash");
   byId("listingCancelEdit")?.classList.add("hidden");
-  ["listingTitle", "listingBrandModel", "listingMinPeriod", "listingNote"].forEach(id => {
+  ["listingTitle", "listingBrandModel", "listingMinPeriod", "listingAddress", "listingLat", "listingLng", "listingNote"].forEach(id => {
     const input = byId(id);
     if (input) input.value = "";
   });

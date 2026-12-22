@@ -65,6 +65,12 @@ async function run() {
     assert.ok(rentalCats.length >= 11, `Expected >=11 rental categories, got ${rentalCats.length}`);
     assert.ok((catRes.data.synonyms || []).length >= 10, "Expected >=10 synonym groups");
 
+    // 1b. 2GIS Map config check
+    const mapCfg = await apiJson("/api/map/config");
+    assert.equal(mapCfg.status, 200, "Map config endpoint must return 200");
+    assert.ok(mapCfg.data.apiKey && mapCfg.data.apiKey.length >= 10, "2GIS API key must be served");
+    assert.ok(mapCfg.data.cityCenters?.Toshkent?.lat, "City centers must include Toshkent");
+
     // 2. Guest Marketplace check (existing Avtokran preserved & phone masked)
     const guestListings = await apiJson("/api/listings?kind=rental&q=%D0%B0%D0%B2%D1%82%D0%BE%D0%BA%D1%80%D0%B0%D0%BD");
     assert.equal(guestListings.status, 200);
@@ -174,6 +180,9 @@ async function run() {
         price: 120000,
         unit: "m²",
         city: "Toshkent",
+        address: "Chilonzor tumani, Qatortol 12",
+        lat: 41.2855,
+        lng: 69.2036,
         workAreas: ["Toshkent", "Chilonzor"],
         note: "Tez va toza xizmat",
         submitAction: "pending"
@@ -181,6 +190,9 @@ async function run() {
     });
     assert.equal(createRes.status, 201, `Create failed: ${JSON.stringify(createRes.data)}`);
     const newListing = createRes.data.listing;
+    assert.equal(newListing.lat, 41.2855);
+    assert.equal(newListing.lng, 69.2036);
+    assert.equal(newListing.hasExactCoords, true);
     createdListingIds.push(newListing.id);
     assert.equal(newListing.moderationStatus, "pending");
 

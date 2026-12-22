@@ -30,6 +30,7 @@ import { answerFollowupQuestion, generateAiAdvice, getAiConfig, parseHousePrompt
 import { calculateBoqEstimate } from "./lib/boqCalculator.js";
 import { buildEstimateValidation, inferCatalogKey, resolveMarketplacePricing } from "./lib/marketplacePricing.js";
 import {
+  CITY_CENTERS,
   LISTING_KIND_LABELS,
   LISTING_KIND_TO_TYPE,
   MODERATION_STATUSES,
@@ -421,6 +422,13 @@ function asPositiveNumber(value, field, min = 1, max = 1000000){
 
 function cleanText(value, fallback = ""){
   return String(value ?? fallback).trim().slice(0, 500);
+}
+
+function parseCoord(val, maxAbs = 180) {
+  if (val === null || val === undefined || val === "") return null;
+  const num = Number(val);
+  if (!Number.isFinite(num) || Math.abs(num) > maxAbs) return null;
+  return Number(num.toFixed(6));
 }
 
 function normalizeProject(body){
@@ -1814,6 +1822,13 @@ function matchesSearchFilter(listingDto, searchCtx) {
   return searchCtx.expandedTerms.some(term => hayNorm.includes(term));
 }
 
+app.get("/api/map/config", (_req, res) => {
+  res.json({
+    apiKey: process.env.DGIS_API_KEY || process.env.MAP_2GIS_API_KEY || "049b8100-1f2a-45e2-afa7-12449a09277a",
+    cityCenters: CITY_CENTERS
+  });
+});
+
 app.get("/api/listings", async (req, res) => {
   try {
     const includeContact = Boolean(req.user);
@@ -2045,6 +2060,8 @@ app.put("/api/partner/profile", requireAuth, async (req, res) => {
       region: cleanText(req.body?.region, "Toshkent shahri").slice(0, 80),
       city: cleanText(req.body?.city, userRow.city || "Toshkent").slice(0, 80),
       address: cleanText(req.body?.address, "").slice(0, 200),
+      lat: parseCoord(req.body?.lat, 90),
+      lng: parseCoord(req.body?.lng, 180),
       workAreas: Array.isArray(req.body?.workAreas)
         ? req.body.workAreas.map(s => cleanText(s)).filter(Boolean).slice(0, 15)
         : undefined,
@@ -2143,6 +2160,15 @@ async function parseStructuredListingInput(req, partnerProfile = null, existing 
   const unit = cleanText(req.body?.unit, existing?.unit || item?.default_unit || "dona").slice(0, 40);
   const region = cleanText(req.body?.region, existing?.region || partnerProfile?.region || "").slice(0, 80);
   const city = cleanText(req.body?.city, existing?.city || partnerProfile?.city || req.user?.city || "Toshkent").slice(0, 80);
+  const address = req.body?.address !== undefined
+    ? cleanText(req.body.address, "").slice(0, 240)
+    : cleanText(existing?.address, partnerProfile?.address || "").slice(0, 240);
+  const lat = req.body?.lat !== undefined
+    ? parseCoord(req.body.lat, 90)
+    : (existing?.lat ?? partnerProfile?.lat ?? null);
+  const lng = req.body?.lng !== undefined
+    ? parseCoord(req.body.lng, 180)
+    : (existing?.lng ?? partnerProfile?.lng ?? null);
   const workAreas = Array.isArray(req.body?.workAreas) && req.body.workAreas.length
     ? req.body.workAreas.map(s => cleanText(s)).filter(Boolean).slice(0, 15)
     : (Array.isArray(existing?.work_areas) && existing.work_areas.length
@@ -2201,6 +2227,9 @@ async function parseStructuredListingInput(req, partnerProfile = null, existing 
     ownerPhone,
     region,
     city,
+    address,
+    lat: lat === undefined ? null : lat,
+    lng: lng === undefined ? null : lng,
     workAreas,
     note,
     photos,
@@ -2245,6 +2274,9 @@ app.post("/api/listings", requireAuth, async (req, res) => {
         phone: parsed.phone,
         region: parsed.region,
         city: parsed.city,
+        address: parsed.address,
+        lat: parsed.lat,
+        lng: parsed.lng,
         work_areas: parsed.workAreas,
         note: parsed.note,
         owner_phone: parsed.ownerPhone,
@@ -2372,6 +2404,9 @@ app.put("/api/listings/:id", requireAuth, async (req, res) => {
         phone: parsed.phone,
         region: parsed.region,
         city: parsed.city,
+        address: parsed.address,
+        lat: parsed.lat,
+        lng: parsed.lng,
         work_areas: parsed.workAreas,
         note: parsed.note,
         delivery_available: parsed.deliveryAvailable,
