@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <link rel="stylesheet" href="/master-directory.css">
   <title>IMORA — Uy Qurish AI, 2D/3D Loyihalash, Bill of Quantities Smeta va Qurilish Platformasi</title>
   <meta name="description" content="IMORA — O‘zbekistonda uy qurish uchun AI platforma: 2D arxitektura chizmasi (SVG/DXF), 3D/AR model, aniq QTO / Bill of Quantities material smetasi, SHNK me’yorlari, tasdiqlangan ustalar va qurilish materiallari marketpleysi.">
   <meta name="keywords" content="IMORA, uy loyihasi, 2D chizma, 3D uy modeli, qurilish smetasi, material hisob-kitobi, Bill of Quantities, SHNK, uy qurish narxi, g'isht, gazoblok, Toshkent qurilish, O'zbekiston">
@@ -99,7 +100,7 @@
             "name": "Usta, texnika ijarasi va do‘konlar qanday qo‘shiladi?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Tadbirkorlar «Hamkor kabineti (B2B)» orqali @ImoraSpace_bot bilan 1 bosishda kirib, material/texnika e’lonlarini joylashi, buyurtmalarni boshqarishi va Tender Birjasida ochiq uy qurish zakazlariga taklif yuborishi mumkin."
+              "text": "Tadbirkorlar «Hamkor kabineti (B2B)» orqali @ImoraSpace_bot bilan 1 bosishda kirib, material/texnika e’lonlarini joylashi, buyurtmalarni boshqarishi va Arizalar panelida mijozlar so‘rovlarini ko‘rishi mumkin."
             }
           }
         ]
@@ -405,7 +406,7 @@
       </article>
       <article class="faqCard">
         <h3>Ustalar va qurilish do‘konlari qanday ulanadi?</h3>
-        <p>Hamkor kabineti orqali Telegram (<code>@ImoraSpace_bot</code>) bilan 1 bosishda kirib, material/texnika e’lonlarini joylash, buyurtma olish va Tender Birjasida qatnashish mumkin.</p>
+        <p>Hamkor kabineti orqali Telegram (<code>@ImoraSpace_bot</code>) bilan 1 bosishda kirib, material/texnika e’lonlarini joylash, buyurtma olish va Arizalar panelida mijozlar so‘rovlarini ko‘rish mumkin.</p>
       </article>
     </div>
 
@@ -650,9 +651,9 @@
       <svg class="sideIcon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
       <span class="sideLabel">Proyektlar</span>
     </button>
-    <button data-page="tenders" title="Brigada Tanlovi (Zakaz)" onclick="openPage('tenders')" class="sideLink">
+    <button data-page="tenders" title="Servis uchun ariza" onclick="openPage('tenders')" class="sideLink">
       <svg class="sideIcon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      <span class="sideLabel">Brigada Tanlovi (Zakaz)</span>
+      <span class="sideLabel">Servis uchun ariza</span>
     </button>
     <button data-page="marketplace-all" title="Material, texnika va quruvchilar" onclick="openPage('marketplace-all')" class="sideLink">
       <svg class="sideIcon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
@@ -801,11 +802,12 @@
   <div class="pageHead">
     <span class="badge">IMORA Marketplace</span>
     <h2>Ustalar, Qurilish Materiallari va Texnika Ijarasi</h2>
-    <p>Faqat moderator tasdiqlagan va faol e’lonlar ko‘rinadi. Lotin, kirill yoki ruscha qidiruv ishlaydi.</p>
+    <p>Ustalar ma’lumotnomasi va faol e’lonlarni hudud hamda xizmat turi bo‘yicha ko‘ring.</p>
   </div>
 
   <div class="marketSearchHero glass">
-    <input id="listingSearch" placeholder="Qidirish: g‘isht terish, sement, ekskavator, santexnik..." oninput="onMarketplaceSearchInput()">
+    <input id="listingSearch" placeholder="Qidirish: g‘isht terish, sement, ekskavator, santexnik..." onkeydown="if(event.key==='Enter') renderMarketplaceActiveTab()">
+    <button type="button" class="btn small" onclick="renderMarketplaceActiveTab()">Qidirish</button>
     <div id="mpViewSwitch" class="mpViewSwitch" role="group" aria-label="Ko‘rinish rejimi">
       <button type="button" class="mpViewBtn active" data-mpview="list" onclick="setMarketplaceView('list')">Ro‘yxat</button>
       <button type="button" class="mpViewBtn" data-mpview="map" onclick="setMarketplaceView('map')">Xarita</button>
@@ -843,50 +845,6 @@
         <option value="price_desc">Narx: Qimmat → Arzon</option>
         <option value="views_desc">Ko‘p ko‘rilganlar</option>
       </select>
-      <button type="button" id="mpExtraFiltersToggle" class="btn ghost small mpFilterToggleBtn" onclick="toggleMarketplaceFiltersDrawer()">Filtrlar</button>
-    </div>
-    <div id="mpAdvancedFilters" class="mpAdvancedFilters hidden">
-      <select id="mpFilterItem" onchange="renderMarketplaceActiveTab()">
-        <option value="">Barcha turlar / xizmatlar</option>
-      </select>
-      <select id="mpFilterMasterKind" onchange="renderMarketplaceActiveTab()">
-        <option value="all">Yakka usta va brigada</option>
-        <option value="solo">Faqat yakka usta</option>
-        <option value="brigade">Faqat brigada</option>
-      </select>
-      <select id="mpFilterUnit" onchange="renderMarketplaceActiveTab()">
-        <option value="all">Barcha birliklar</option>
-        <option value="m²">m²</option>
-        <option value="m³">m³</option>
-        <option value="metr">metr</option>
-        <option value="dona">dona</option>
-        <option value="qop">qop</option>
-        <option value="tonna">tonna</option>
-        <option value="soat">soat</option>
-        <option value="kun">kun</option>
-        <option value="kelishiladi">kelishiladi</option>
-      </select>
-      <select id="mpFilterExp" onchange="renderMarketplaceActiveTab()">
-        <option value="0">Tajriba: barchasi</option>
-        <option value="2">2+ yil tajriba</option>
-        <option value="5">5+ yil tajriba</option>
-        <option value="8">8+ yil tajriba</option>
-      </select>
-      <select id="mpFilterOperator" class="hidden" onchange="renderMarketplaceActiveTab()">
-        <option value="all">Operator: barchasi</option>
-        <option value="true">Operator bilan</option>
-        <option value="false">Operatorsiz</option>
-      </select>
-      <select id="mpFilterAvailability" class="hidden" onchange="renderMarketplaceActiveTab()">
-        <option value="all">Mavjudlik: barchasi</option>
-        <option value="available">Mavjud (Bo‘sh)</option>
-        <option value="busy">Band</option>
-      </select>
-      <label id="mpFilterDeliveryWrap" class="mpCheckPill hidden">
-        <input id="mpFilterDelivery" type="checkbox" onchange="renderMarketplaceActiveTab()"> Yetkazib berish bor
-      </label>
-      <input id="listingPriceMin" type="number" min="0" placeholder="Narx dan (so‘m)" oninput="renderMarketplaceActiveTab()">
-      <input id="listingPriceMax" type="number" min="0" placeholder="Narx gacha (so‘m)" oninput="renderMarketplaceActiveTab()">
     </div>
     <div class="marketMetaRow">
       <span id="marketResultCount" class="badge">Yuklanmoqda...</span>
@@ -996,44 +954,22 @@
 
 <section id="page-tenders" class="page">
   <button type="button" class="back" onclick="goBackWorkspace()">← Ortga</button>
-  <div class="pageHead">
-    <span class="badge">Brigadalar Birjasi</span>
-    <h2>Uy qurdirish bo‘yicha zakaz (Tender)</h2>
-    <p>Loyihangiz parametrlarini joylang — operatorlar tekshirgan tasdiqlangan brigadalar narx va muddat taklif qiladi. Raqamingiz siz brigadani tanlamaguncha yopiq turadi.</p>
-  </div>
+  <div class="pageHead"><span class="badge">IMORA servis</span><h2>Servis uchun ariza qoldirish</h2><p>Usta yoki materialni tanlang. Faol hamkorlar arizangizni kabinetda ko‘rishadi.</p></div>
   <div class="layout">
-    <div class="glass">
-      <h3>Yangi zakaz yaratish</h3>
-      <label>Zakaz nomi</label><input id="tenderTitleInput" placeholder="Masalan: 160 m² 2 qavatli Modern uy — Karobka">
-      <div class="grid2">
-        <div>
-          <label>Ish hajmi (Bosqich)</label>
-          <select id="tenderScopeInput">
-            <option value="karobka">Karobka (Poydevor, devor, tom)</option>
-            <option value="pod_klyuch">To‘liq Pod klyuch (Kalitgacha)</option>
-            <option value="pardoz">Ichki pardoz / Remont</option>
-            <option value="engineering">Muhandislik (Elektr, santexnika)</option>
-          </select>
-        </div>
-        <div>
-          <label>Shahar</label>
-          <select id="tenderCityInput">
-            <option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Namangan</option><option>Qo‘qon</option><option>Nukus</option><option>Urganch</option><option>Qarshi</option><option>Navoiy</option>
-          </select>
-        </div>
-      </div>
-      <div class="grid2">
-        <div><label>Maydon (m²)</label><input id="tenderAreaInput" type="number" min="20" value="150"></div>
-        <div><label>Qavatlar</label><input id="tenderFloorsInput" type="number" min="1" max="4" value="2"></div>
-      </div>
-      <label>Taxminiy smeta budjeti (so‘m)</label><input id="tenderBudgetInput" type="number" min="0" value="400000000">
-      <button id="createTenderBtn" type="button" onclick="submitTenderFromForm()" class="btn full mt">Zakazni e’lon qilish (Brigadalarga yuborish)</button>
-    </div>
-
-    <div class="glass">
-      <h3>Mening zakazlarim va kelgan takliflar</h3>
-      <div id="myTendersList" class="cards oneCol"><p>Yuklanmoqda...</p></div>
-    </div>
+    <form class="glass" id="serviceRequestForm" onsubmit="submitServiceRequest(event)">
+      <h3>Yangi ariza</h3>
+      <label>Ariza turi</label><select id="srType" required onchange="updateServiceChoices()"><option value="master">Usta</option><option value="material">Material</option></select>
+      <label>Asosiy sinf</label><select id="srCategory" required onchange="updateServiceWork()"></select>
+      <label>Ish yoki material turi</label><select id="srWork" required></select>
+      <label>Region</label><select id="srRegion" required></select>
+      <div class="grid2"><div><label>Hajm</label><input id="srVolume" type="number" min="0.01" step="any" required></div><div><label>O‘lchov birligi</label><select id="srUnit" required></select></div></div>
+      <label>Ismingiz</label><input id="srName" maxlength="100" required>
+      <label>Telefon</label><input id="srPhone" type="tel" placeholder="+998901234567" required>
+      <label>Qo‘shimcha ma’lumot</label><textarea id="srDetails" maxlength="2000"></textarea>
+      <button id="srSubmit" class="btn full mt" type="submit">Ariza yuborish</button>
+      <p id="srFormStatus" role="status"></p>
+    </form>
+    <div class="glass"><h3>Arizalarim</h3><div id="srMine" class="cards oneCol"></div></div>
   </div>
 </section>
 
@@ -1058,9 +994,9 @@
   <div class="soonPage">
     <span class="badge">Tez kunda</span>
     <h2>Xabarlar</h2>
-    <p>Sotuvchilar, quruvchilar va texnika egalari bilan bevosita chat bo‘limi keyingi bosqichda ulanadi. Hozircha bog‘lanish uchun Marketplace va Brigada Tanlovi bo‘limlaridan foydalanishingiz mumkin.</p>
+    <p>Sotuvchilar, quruvchilar va texnika egalari bilan bevosita chat bo‘limi keyingi bosqichda ulanadi. Hozircha bog‘lanish uchun Marketplace va Servis uchun ariza bo‘limidan foydalanishingiz mumkin.</p>
     <div class="soonActions">
-      <button type="button" class="btn small" onclick="openPage('tenders')">👷 Brigada Tanlovi (Zakaz)</button>
+      <button type="button" class="btn small" onclick="openPage('tenders')">👷 Servis uchun ariza</button>
       <button type="button" class="btn ghost small" onclick="openPage('marketplace-all')">🛒 Marketplace ochish</button>
     </div>
   </div>
@@ -1151,6 +1087,7 @@
       <iframe
         id="imora2dFrame"
         class="studio2dFrame"
+        loading="lazy"
         src="/studio2d/?embed=true&lang=uz"
         title="IMORA 2D Plan Studio"
       ></iframe>
@@ -1285,6 +1222,16 @@
     <div class="providerKpiCard"><span id="pkpiLabel4">Moderator izohlari / Buyurtma</span><b id="provKpi4">0</b></div>
   </div>
 
+  <div class="glass" style="margin-bottom:14px">
+    <h3>Arizalar</h3>
+    <div class="grid2">
+      <div><label>Ish yoki material sinfi</label><select id="srInboxCategory" onchange="byId('srInboxWork').value = ''; loadServiceInbox()"></select></div>
+      <div><label>Region</label><select id="srInboxRegion" onchange="loadServiceInbox()"></select></div>
+    </div>
+    <label>Ish turi</label><select id="srInboxWork" onchange="loadServiceInbox()"></select>
+    <button type="button" class="btn ghost small" onclick="loadServiceInbox()">Yangilash</button>
+    <div id="srInbox" class="cards oneCol" aria-live="polite"></div>
+  </div>
   <!-- TAB: OVERVIEW -->
   <div id="pvtab-overview" class="pvTabPanel active">
     <div id="partnerModNotesBox" class="glass hidden" style="margin-bottom:14px"></div>
@@ -1588,7 +1535,7 @@
     <div><span class="badge">Natija</span><h2>AI bashorat va smeta</h2><p>Uyingiz uchun qancha material, qancha vaqt va qancha pul kerakligi.</p></div>
     <div class="resultHeadActions">
       <button type="button" class="btn small" onclick="openMapPage('boq')">Eng yaqin do‘konlar (2GIS)</button>
-      <button type="button" class="btn small" onclick="openTenderFromPlan()">Brigadalardan taklif olish</button>
+      <button type="button" class="btn small" onclick="openTenderFromPlan()">Servis uchun ariza qoldirish</button>
       <button type="button" class="btn ghost small" onclick="downloadProjectEstimate()">Chop etish / PDF</button>
       <button type="button" class="btn ghost small" onclick="saveCurrentProjectManually()">Loyihani saqlash</button>
     </div>
@@ -1770,9 +1717,8 @@
 </main>
 </div>
 </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="app.js"></script>
+<script src="service-requests.js"></script>
 <script src="planner3d.js"></script>
 <script src="map2gis.js"></script>
 </body>

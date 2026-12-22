@@ -2,6 +2,7 @@
 import dns from "node:dns";
 dns.setDefaultResultOrder("ipv4first");
 import crypto from "node:crypto";
+import { installServiceRequests } from "./lib/service-requests.js";
 import fs from "node:fs";
 import "dotenv/config";
 import express from "express";
@@ -93,6 +94,7 @@ app.use(cors({
   credentials: true
 }));
 app.use(express.json({ limit: "6mb" }));
+
 if (!process.env.VERCEL) {
   app.use(express.static("public"));
 }
@@ -359,15 +361,10 @@ async function loadPartnerBundleForUser(db, userId) {
     .eq("user_id", userId)
     .maybeSingle();
   if (!profile) return null;
-  const { data: services } = await db
-    .from("partner_services")
-    .select("category_id, item_id")
-    .eq("partner_id", profile.id);
-  const { data: userRow } = await db
-    .from("users")
-    .select("id, name, phone, city, telegram_id, telegram_username")
-    .eq("id", userId)
-    .maybeSingle();
+  const [{ data: services }, { data: userRow }] = await Promise.all([
+    db.from("partner_services").select("category_id, item_id").eq("partner_id", profile.id),
+    db.from("users").select("id, name, phone, city, telegram_id, telegram_username").eq("id", userId).maybeSingle()
+  ]);
   return serializePartnerProfile(profile, userRow, services || [], true);
 }
 
@@ -392,16 +389,25 @@ async function attachAuth(req, _res, next) {
   req.sessionId = null;
   req.sessionExpiresAt = null;
   req.rawSessionToken = "";
-  const token = extractSessionToken(req);
+  let token;
+  try { token = extractSessionToken(req); } catch (_e) { return next(); }
   if (!token || !hasSupabase()) return next();
 
   try {
-    const tokenHash = hashToken(token);
-    const { data: session } = await supabase
-      .from("user_sessions")
-      .select("id, user_id, expires_at")
-      .eq("token_hash", tokenHash)
-      .maybeSingle();
+    const lookupSession = async value => {
+      const { data, error } = await supabase.from("user_sessions")
+        .select("id, user_id, expires_at").eq("token_hash", hashToken(value)).maybeSingle();
+      if (error) throw error;
+      return data;
+    };
+    let session = await lookupSession(token);
+    if (!session || new Date(session.expires_at).getTime() <= Date.now()) {
+      const cookieToken = parseCookies(req.headers.cookie)[SESSION_COOKIE] || "";
+      if (cookieToken && cookieToken !== token) {
+        session = await lookupSession(cookieToken);
+        token = cookieToken;
+      }
+    }
 
     const expMs = session ? new Date(session.expires_at).getTime() : 0;
     if (!session || expMs <= Date.now()) {
@@ -416,6 +422,7 @@ async function attachAuth(req, _res, next) {
 
     if (user && !user.is_blocked) {
       const premiumMap = await getPremiumUsersMap(supabase);
+      req.premiumMap = premiumMap;
       req.user = serializeUser(user, premiumMap);
       req.sessionId = session.id;
       req.sessionExpiresAt = session.expires_at;
@@ -456,7 +463,13 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-app.use(attachAuth);
+app.use((req, res, next) => {
+  if (req.method === "GET" && ["/api/master-directory", "/api/service-catalog", "/api/marketplace/catalog"].includes(req.path)) return next();
+  return attachAuth(req, res, next);
+});
+
+// Protected service routes must run after the session has been resolved.
+installServiceRequests(app, { requireAuth, requireSupabase });
 
 // Bozor hamkorlari faqat Supabase listings (Published) jadvalidan olinadi — statik mock ro‘yxat ishlatilmaydi
 const suppliers = [];
@@ -1432,7 +1445,7 @@ app.get("/api/auth/me", async (req, res) => {
   const [partnerProfile, premiumMap] = hasSupabase()
     ? await Promise.all([
         loadPartnerBundleForUser(supabase, req.user.id).catch(() => null),
-        getPremiumUsersMap(supabase)
+        Promise.resolve(req.premiumMap || {})
       ])
     : [null, {}];
   const projectLimit = await getUserMonthlyProjectLimit(hasSupabase() ? supabase : null, req.user, premiumMap);

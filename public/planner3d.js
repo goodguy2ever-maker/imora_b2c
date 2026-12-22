@@ -1237,6 +1237,25 @@ function createFurnitureMesh3D(item, floorBaseY, X, Z, mats) {
   return g;
 }
 
+let threeLibraryPromise = null;
+function ensureThreeLibrary() {
+  if (typeof THREE !== "undefined" && THREE.OrbitControls) return Promise.resolve();
+  if (!threeLibraryPromise) {
+    const loadScript = src => new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = src;
+      script.onload = resolve;
+      script.onerror = () => { script.remove(); reject(new Error("3D kutubxona yuklanmadi")); };
+      document.head.appendChild(script);
+    });
+    threeLibraryPromise = (async () => {
+      if (typeof THREE === "undefined") await loadScript("https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js");
+      if (!THREE.OrbitControls) await loadScript("https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js");
+    })().catch(error => { threeLibraryPromise = null; throw error; });
+  }
+  return threeLibraryPromise;
+}
+
 window.build3D = function (targetId) {
   if (targetId && typeof targetId === "string") {
     active3DContainerId = targetId;
@@ -1245,10 +1264,35 @@ window.build3D = function (targetId) {
     else active3DContainerId = "viewer3d";
   }
   const wrap = document.getElementById(active3DContainerId) || document.getElementById("viewer3d");
-  if (!wrap || typeof THREE === "undefined") return;
+  if (!wrap) return;
+  if (typeof THREE === "undefined" || !THREE.OrbitControls) {
+    const requestedId = active3DContainerId;
+    ensureThreeLibrary().then(() => {
+      if (active3DContainerId === requestedId && wrap.isConnected && wrap.getClientRects().length) window.build3D(requestedId);
+    }).catch(() => {
+      if (typeof showToast === "function") showToast("3D kutubxonani yuklab bo‘lmadi. Qayta urinib ko‘ring.", false);
+    });
+    return;
+  }
 
   if (three?.raf) cancelAnimationFrame(three.raf);
+  if (three?.visibilityObserver) three.visibilityObserver.disconnect();
+  if (three?.scene) {
+    const geometries = new Set(), materials = new Set(), textures = new Set();
+    three.scene.traverse(object => {
+      if (object.geometry) geometries.add(object.geometry);
+      for (const material of (Array.isArray(object.material) ? object.material : [object.material])) {
+        if (!material) continue;
+        materials.add(material);
+        for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
+      }
+    });
+    geometries.forEach(value => value.dispose());
+    materials.forEach(value => value.dispose());
+    textures.forEach(value => value.dispose());
+  }
   if (three?.envRT) three.envRT.dispose();
+  if (three?.controls) three.controls.dispose();
   if (three?.renderer) three.renderer.dispose();
   wrap.innerHTML = "";
 
@@ -1262,7 +1306,7 @@ window.build3D = function (targetId) {
 
   const camera = new THREE.PerspectiveCamera(44, W / H, 0.1, 2000);
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
   renderer.setSize(W, H);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -2348,6 +2392,13 @@ window.build3D = function (targetId) {
     sun, hemi, porchLight, matGlass, matLampGlow,
     envRT, raf: null, auto: true, meta: { span, topY }
   };
+  let inView = true;
+  if (typeof IntersectionObserver !== "undefined") {
+    three.visibilityObserver = new IntersectionObserver(entries => {
+      inView = entries.some(entry => entry.isIntersecting);
+    });
+    three.visibilityObserver.observe(wrap);
+  }
 
   renderer.domElement.addEventListener("pointerdown", () => {
     if (three) three.auto = false;
@@ -2356,6 +2407,7 @@ window.build3D = function (targetId) {
   function loop() {
     if (!three) return;
     three.raf = requestAnimationFrame(loop);
+    if (document.hidden || !inView) return;
     if (three.auto) house.rotation.y += 0.0022;
     if (controls) controls.update();
     renderer.render(scene, camera);
@@ -2401,10 +2453,6 @@ window.startHouseAR = async function () {
     statusEl.classList.remove("hidden");
   };
 
-  if (typeof THREE === "undefined") {
-    setStatus("3D kutubxona yuklanmadi.");
-    return;
-  }
   if (!navigator.xr) {
     setStatus("Bu brauzerda WebXR AR qo‘llab-quvvatlanmaydi. Android Chrome + ARCore da sinab ko‘ring.");
     return;
@@ -2416,6 +2464,10 @@ window.startHouseAR = async function () {
   } catch (_e) {}
   if (!supported) {
     setStatus("Bu qurilmada immersive AR topilmadi.");
+    return;
+  }
+  try { await ensureThreeLibrary(); } catch (_e) {
+    setStatus("3D kutubxona yuklanmadi.");
     return;
   }
 
