@@ -1186,8 +1186,7 @@ function updateSessionTimersUi() {
   const daysLeft = Math.max(1, Math.ceil((new Date(meta.expiresAt).getTime() - Date.now()) / 86400000));
 
   if (badge) {
-    badge.classList.remove("hidden");
-    badge.textContent = `🟢 Seans ${clock} · ${daysLeft} kun`;
+    badge.classList.add("hidden");
   }
   if (details) {
     details.textContent = `Faol seans vaqti: ${clock} · Muddati: ${daysLeft} kun (har 5 daqiqada avtomatik uzaytiriladi, «Chiqish» bosilmaguncha tizimdan chiqmaydi).`;
@@ -2310,7 +2309,7 @@ function getPlanValidation(data) {
     ],
     basisOfEstimate: {
       scopeBasis: has2D ? "2D Studio vektor rejasi (devor, deraza/eshik, nam va quruq zonalar)" : "Umumiy maydon va qavatlar normativi",
-      pricingBasis: data?.marketPricing?.summaryLabel || "SHNK bozor bazaviy narxlari",
+      pricingBasis: String(data?.marketPricing?.summaryLabel || "SHNK bozor bazaviy narxlari").replace(/\s+va\s+Logova/gi, "").replace(/\s*\/\s*Logova/gi, ""),
       assumptions: [`Devor: ${wallMap[project.wallType] || "Pishiq g‘isht"}`, `Seysmika: ${project.seismicZone || 8} ball`, `Shahar: ${city}`],
       allowances: "Beton +3%, Devor/Sement +5%, Tom +6–14%, Armatura +10%, Kabel/Truba +12%",
       exclusions: "Yer uchastkasi qiymati, tashqi kommunal tarmoqlarga ulanish (TU), mebel va landshaft ishlari kiritilmagan."
