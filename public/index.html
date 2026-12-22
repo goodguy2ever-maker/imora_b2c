@@ -628,7 +628,7 @@
     </div>
 
     <div id="tgAuthError" class="tgErrorBox hidden"></div>
-    <button type="button" onclick="backToLanding()" class="regBackLink">← Bosh sahifaga qaytish</button>
+    <button id="regBackToHomeBtn" type="button" onclick="backToLanding()" class="regBackLink">← Bosh sahifaga qaytish</button>
   </div>
 </section>
 
@@ -1125,7 +1125,10 @@
 
 <section id="page-market" class="page">
   <button class="back" onclick="openResultOutput()">← Ortga</button>
-  <div class="pageHead"><span class="badge">AI hisob-kitob</span><h2>To‘liq material hisob-kitobi</h2></div>
+  <div class="pageHead" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px">
+    <div><span class="badge">AI hisob-kitob</span><h2>To‘liq material hisob-kitobi</h2></div>
+    <button type="button" class="btn small" onclick="openMapPage('boq')">🗺️ Eng yaqin do‘konlar (2GIS)</button>
+  </div>
   <div class="kpis"><div><b id="totalCost">0</b><small>Umumiy budjet</small></div><div><b id="materialCost">0</b><small>Material</small></div><div><b id="workersCount">0</b><small>Ishchilar</small></div><div><b id="duration">0</b><small>Muddat</small></div></div>
   <div class="tableBox"><table><thead><tr><th>Material</th><th>Turi</th><th>Miqdor</th><th>Qadoq / Zakup (Bill of Quantities)</th><th>Jami</th><th>Sotuvchi</th><th>Status</th><th>Amal</th></tr></thead><tbody id="materialsBody"></tbody></table></div>
   <div class="cards" id="supplierCards"></div>

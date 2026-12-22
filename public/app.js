@@ -242,6 +242,10 @@ window.addEventListener("message", event => {
         return;
       }
       expectedSurvey2DSpec = null;
+    } else if (currentActivePage !== "planner" && currentPlan?.project && plan) {
+      const curFl = Number(currentPlan.project.floors || 1);
+      const genFl = Number(plan.spec?.floors || plan.floors?.length || 1);
+      if (curFl !== genFl) return;
     }
     syncPlannerInputsFrom2D(plan, svg);
     if (pendingSurveyPlanResolver) {
@@ -500,6 +504,10 @@ function openLoginCard(reason = "", track = "login") {
   const backBtn = byId("backToGateBtn");
   if (backBtn) {
     backBtn.classList.toggle("hidden", window.location.pathname === "/logova");
+  }
+  const homeBackBtn = byId("regBackToHomeBtn");
+  if (homeBackBtn) {
+    homeBackBtn.textContent = pendingAuthReturnPage ? "← Natijaga / Kabinetga qaytish" : "← Bosh sahifaga qaytish";
   }
 
   byId("landingPage")?.classList.add("hidden");
@@ -2489,6 +2497,16 @@ function renderProjectOutput(data) {
   const rawSvg = data.plan2dSvg || window.__imoraPlan2DSvg || "";
   const stampedSvg = rawSvg ? buildStampedBlueprintSvg(rawSvg, data) : "";
   const floors = Number(project.floors || 1);
+  window.__imoraExpectedFloors = floors;
+  if (data.plan2d && Array.isArray(data.plan2d.floors) && data.plan2d.floors.length) {
+    window.__imoraPlan2D = data.plan2d;
+  }
+  if (typeof window.setPlannerParam === "function") {
+    window.setPlannerParam("floors", floors);
+    if (project.style) window.setPlannerParam("style", project.style);
+    if (project.wallType) window.setPlannerParam("wallType", project.wallType);
+    if (project.roofType) window.setPlannerParam("roofType", project.roofType);
+  }
   const val = getPlanValidation(data);
   const benchPerSqmMln = (val.benchmark.actualPerSqm / 1e6).toFixed(2);
   const benchMinMln = (val.benchmark.benchMin / 1e6).toFixed(1);
@@ -2509,6 +2527,7 @@ function renderProjectOutput(data) {
         </div>
       </div>
       <div class="resExecActions">
+        <button type="button" class="btn ghost small" onclick="openMapPage('boq')">🗺️ 2GIS Xarita</button>
         <button type="button" class="btn ghost small" onclick="saveCurrentProjectManually()">💾 Saqlash</button>
         <button type="button" class="btn small" onclick="downloadProjectEstimate()">📥 Chop etish / PDF</button>
       </div>
@@ -2605,6 +2624,7 @@ function renderProjectOutput(data) {
           <div class="resCtaGroup">
             <button type="button" class="resMarketCta" onclick="openPage('market')">To‘liq Material (Bill of Quantities) va Brigada tanlash →</button>
             <div class="resSubActions">
+              <button type="button" class="btn ghost small" onclick="openMapPage('boq')">🗺️ Eng yaqin do‘konlar</button>
               <button type="button" class="btn ghost small" onclick="openTenderFromPlan()">👷 Brigadalardan taklif</button>
               <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('png')">📐 2D Chizma (PNG)</button>
             </div>

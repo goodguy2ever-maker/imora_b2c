@@ -1938,9 +1938,9 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
 .toast {
   position: fixed;
   left: 50%;
-  top: 84px;
-  bottom: auto;
-  transform: translateX(-50%) translateY(-16px);
+  top: auto;
+  bottom: 24px;
+  transform: translateX(-50%) translateY(16px);
   background: var(--navy);
   color: #FFFFFF;
   padding: 14px 22px;

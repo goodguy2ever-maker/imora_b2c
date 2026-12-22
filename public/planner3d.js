@@ -1529,8 +1529,10 @@ window.build3D = function (targetId) {
 
   let topY = plinthH + planner.floors * fh;
   if (doc2d) {
-    const flCount = doc2d.floors.length;
-    const baseFloor = doc2d.floors[0];
+    const expectedLimit = Math.max(1, Number(window.__imoraExpectedFloors || doc2d.floors.length || 1));
+    const activeDocFloors = doc2d.floors.slice(0, expectedLimit);
+    const flCount = activeDocFloors.length;
+    const baseFloor = activeDocFloors[0];
     if (baseFloor?.footprintPolygon?.length >= 3) {
       const plinthMesh = extrudePlanPolygon(baseFloor.footprintPolygon, X, Z, plinthH, matPlinth);
       if (plinthMesh) {
@@ -1540,7 +1542,7 @@ window.build3D = function (targetId) {
     }
 
     let currentTopY = plinthH;
-    doc2d.floors.forEach((floor, fi) => {
+    activeDocFloors.forEach((floor, fi) => {
       const fg = new THREE.Group();
       house.add(fg);
       floorGroups.push(fg);
@@ -1728,7 +1730,7 @@ window.build3D = function (targetId) {
     });
 
     topY = currentTopY;
-    const topFloor = doc2d.floors[flCount - 1];
+    const topFloor = activeDocFloors[flCount - 1];
     const roofPoly = (topFloor?.overhangPolygon && topFloor.overhangPolygon.length >= 3)
       ? topFloor.overhangPolygon
       : topFloor?.footprintPolygon;
