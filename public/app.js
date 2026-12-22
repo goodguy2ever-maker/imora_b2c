@@ -681,7 +681,20 @@ async function finishGuestSurvey() {
   postToStudio2D("IMORA_SET_SPEC", specPatch);
   if (surveyAnswers.prompt) postToStudio2D("IMORA_SET_PROMPT", surveyAnswers.prompt);
 
-  await enterGuestApp("result");
+  // Clear previous plan output while computing fresh survey estimate
+  currentPlan = null;
+  window.__imoraExpectedFloors = surveyFloors;
+  await enterGuestApp("result", { skipRenderExisting: true });
+  // Re-assert user survey choices after any DOM/app initialization
+  if (byId("pStyle")) byId("pStyle").value = surveyAnswers.style;
+  if (byId("style")) byId("style").value = surveyAnswers.style;
+  if (byId("pWall")) byId("pWall").value = surveyAnswers.wallType;
+  if (byId("wallType")) byId("wallType").value = surveyAnswers.wallType;
+  if (typeof window.setPlannerParam === "function") {
+    window.setPlannerParam("floors", surveyAnswers.floors);
+    window.setPlannerParam("style", surveyAnswers.style);
+    window.setPlannerParam("wallType", surveyAnswers.wallType);
+  }
   setAiLoadingState(true);
   await waitForFresh2DPlan(2800);
   await createPlan();
@@ -1487,7 +1500,7 @@ async function refreshProviderDashboard() {
   showToast("Kabinet ma’lumotlari yangilandi.");
 }
 
-async function enterGuestApp(initialPage = "customer-home") {
+async function enterGuestApp(initialPage = "customer-home", options = {}) {
   guestSessionActive = true;
   byId("landingPage")?.classList.add("hidden");
   byId("registerPage")?.classList.add("hidden");
@@ -1511,7 +1524,7 @@ async function enterGuestApp(initialPage = "customer-home") {
 
   setRoleMode("customer");
   loadMarketplaceCatalog();
-  if (currentPlan?.project) {
+  if (!options.skipRenderExisting && currentPlan?.project) {
     renderResult(currentPlan);
   }
   openPage(initialPage);
@@ -1836,8 +1849,8 @@ function buildPlanPayload() {
     rooms: inputNumber("rooms"),
     budget: inputNumber("budget"),
     city: currentUser?.city || guestCity || "Toshkent",
-    style: inputValue("style", "Modern"),
-    wallType: inputValue("wallType", "brick"),
+    style: inputValue("style") || inputValue("pStyle") || "Modern",
+    wallType: inputValue("wallType") || inputValue("pWall") || "brick",
     foundationType: inputValue("foundationType", "strip"),
     roofType: inputValue("roofType", "metal"),
     seismicZone: inputNumber("seismicZone", 8),
