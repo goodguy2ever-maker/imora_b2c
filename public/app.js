@@ -563,9 +563,6 @@ function pickSurveyOption(key, value, btnEl) {
   if (key === "area" && byId("surveyAreaCustom")) {
     byId("surveyAreaCustom").value = String(value);
   }
-  if (key === "budget" && byId("surveyBudgetCustom")) {
-    byId("surveyBudgetCustom").value = String(value);
-  }
 }
 
 function renderSurveyStep() {
@@ -579,7 +576,7 @@ function renderSurveyStep() {
   const prevBtn = byId("surveyPrevBtn");
   const nextBtn = byId("surveyNextBtn");
   if (prevBtn) prevBtn.textContent = currentSurveyStep === 1 ? "← Bosh sahifaga" : "← Ortga";
-  if (nextBtn) nextBtn.textContent = currentSurveyStep === 4 ? "📊 Natija va 3D modelni ko‘rish →" : "Keyingi →";
+  if (nextBtn) nextBtn.textContent = currentSurveyStep === 4 ? "📊 AI smeta natijasini ko‘rish →" : "Keyingi →";
 }
 
 function prevSurveyStep() {
@@ -606,13 +603,7 @@ function nextSurveyStep() {
     renderSurveyStep();
     return;
   }
-  const enteredBudget = Number(byId("surveyBudgetCustom")?.value || surveyAnswers.budget || 0);
-  if (!Number.isFinite(enteredBudget) || enteredBudget < 30 || enteredBudget > 20000) {
-    showToast("Iltimos, mo‘ljallangan byudjetni kiriting (masalan: 650 mln).", false);
-    byId("surveyBudgetCustom")?.focus();
-    return;
-  }
-  surveyAnswers.budget = enteredBudget;
+  surveyAnswers.budget = 0;
   finishGuestSurvey();
 }
 
@@ -621,10 +612,7 @@ async function finishGuestSurvey() {
   if (Number.isFinite(customArea) && customArea >= 30) {
     surveyAnswers.area = customArea;
   }
-  const customBudget = Number(byId("surveyBudgetCustom")?.value || surveyAnswers.budget);
-  if (Number.isFinite(customBudget) && customBudget >= 30) {
-    surveyAnswers.budget = customBudget;
-  }
+  surveyAnswers.budget = 0;
   const promptText = inputValue("surveyPromptInput").trim();
   const wallLabelMap = { brick: "Pishiq g‘isht", gazoblock: "Gazoblok", monolith: "Monolit" };
   surveyAnswers.prompt = promptText ||
@@ -642,7 +630,6 @@ async function finishGuestSurvey() {
   if (byId("style")) byId("style").value = surveyAnswers.style;
   if (byId("pWall")) byId("pWall").value = surveyAnswers.wallType;
   if (byId("wallType")) byId("wallType").value = surveyAnswers.wallType;
-  if (byId("budget")) byId("budget").value = String(surveyAnswers.budget);
   if (byId("prompt")) byId("prompt").value = surveyAnswers.prompt;
 
   if (typeof window.setPlannerTotalArea === "function") window.setPlannerTotalArea(surveyAnswers.area);
@@ -1126,7 +1113,7 @@ async function loadUserWorkspaceData() {
     if (projRes.ok) {
       const projData = await projRes.json();
       if (Array.isArray(projData.projects)) {
-        savedProjects = projData.projects;
+        savedProjects = dedupeSavedProjects(projData.projects);
         localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(savedProjects));
       }
     }
@@ -1585,6 +1572,7 @@ async function enterApp() {
   // Persist guest trial plan seamlessly into the newly authenticated user's account
   const guestPlanJson = localStorage.getItem(STORAGE_GUEST_PLAN_KEY);
   if (guestPlanJson) {
+    localStorage.removeItem(STORAGE_GUEST_PLAN_KEY);
     try {
       const parsedGuestPlan = JSON.parse(guestPlanJson);
       if (parsedGuestPlan?.project) {
@@ -1599,7 +1587,6 @@ async function enterApp() {
         }
       }
     } catch (_e) {}
-    localStorage.removeItem(STORAGE_GUEST_PLAN_KEY);
   }
 }
 
@@ -1831,7 +1818,7 @@ function buildPlanPayload() {
     area: inputNumber("area"),
     floors: inputNumber("floors"),
     rooms: inputNumber("rooms"),
-    budget: inputNumber("budget"),
+    budget: inputNumber("budget", 0),
     city: currentUser?.city || guestCity || "Toshkent",
     style: inputValue("style") || inputValue("pStyle") || "Modern",
     wallType: inputValue("wallType") || inputValue("pWall") || "brick",
@@ -2399,18 +2386,66 @@ function handleDownload3DSnapshot() {
   }
 }
 
+function buildPlanSignature(data) {
+  const p = data?.project || {};
+  const area = Math.round(Number(p.area || 0) * Number(p.floors || 1));
+  const total = Math.round(Number(data?.costs?.totalCost || 0));
+  return [
+    String(p.city || "").trim().toLowerCase(),
+    area,
+    Number(p.floors || 1),
+    Number(p.rooms || 0),
+    String(p.style || "").trim().toLowerCase(),
+    String(p.wallType || "").trim().toLowerCase(),
+    String(p.foundationType || "").trim().toLowerCase(),
+    String(p.roofType || "").trim().toLowerCase(),
+    total
+  ].join("|");
+}
+
+function dedupeSavedProjects(list) {
+  const out = [];
+  const seenIds = new Set();
+  const seenSigs = new Set();
+  for (const item of Array.isArray(list) ? list : []) {
+    if (!item || typeof item !== "object") continue;
+    const idKey = item.dbId ? `db:${item.dbId}` : (item.id ? `id:${item.id}` : "");
+    const sig = buildPlanSignature(item.plan);
+    if ((idKey && seenIds.has(idKey)) || (sig && seenSigs.has(sig))) continue;
+    if (idKey) seenIds.add(idKey);
+    if (sig) seenSigs.add(sig);
+    out.push(item);
+  }
+  return out;
+}
+
 async function saveCurrentProjectManually() {
   if (!requireRegisteredUser("Loyihani profilingizga saqlash uchun ro‘yxatdan o‘ting.", "result")) return;
   if (!currentPlan?.project) {
     showToast("Avval loyiha smetasini yarating.", false);
     return;
   }
-  await saveProjectSnapshot(currentPlan);
-  showToast("Loyiha profilingizga saqlandi!");
+  const result = await saveProjectSnapshot(currentPlan);
+  showToast(result?.alreadySaved ? "Ushbu loyiha allaqachon saqlangan!" : "Loyiha profilingizga saqlandi!");
 }
 
 async function saveProjectSnapshot(data) {
-  if (!data?.project || !currentUser) return;
+  if (!data?.project || !currentUser) return { saved: false };
+
+  const sig = buildPlanSignature(data);
+  const existingIdx = savedProjects.findIndex(
+    p => (data._savedProjectId && p.id === data._savedProjectId) || buildPlanSignature(p.plan) === sig
+  );
+  if (existingIdx !== -1) {
+    const existing = savedProjects[existingIdx];
+    data._savedProjectId = existing.id;
+    savedProjects[existingIdx] = { ...existing, plan: data };
+    savedProjects = dedupeSavedProjects(savedProjects);
+    localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(savedProjects));
+    renderHomeProjects();
+    renderSavedProjects();
+    return { saved: true, alreadySaved: true, item: savedProjects[existingIdx] };
+  }
 
   const totalArea = Math.round(Number(data.project.area) * Number(data.project.floors));
   const title = `${totalArea} m² ${data.project.style || "uy"} loyihasi`;
@@ -2427,10 +2462,12 @@ async function saveProjectSnapshot(data) {
     if (res.project) item = res.project;
   } catch (_e) {}
 
-  savedProjects = [item, ...savedProjects].slice(0, 12);
+  data._savedProjectId = item.id;
+  savedProjects = dedupeSavedProjects([item, ...savedProjects]).slice(0, 12);
   localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(savedProjects));
   renderHomeProjects();
   renderSavedProjects();
+  return { saved: true, alreadySaved: false, item };
 }
 
 function projectCard(project, index, compact = false) {
@@ -2451,7 +2488,6 @@ function projectCard(project, index, compact = false) {
         ${compact ? "" : `
           <div class="projectActions">
             <button onclick="restoreProject(${index}, 'result')" class="ord">AI xulosa</button>
-            <button onclick="restoreProject(${index}, 'ai3d')" class="ord ghostAction">3D model</button>
           </div>
           <small>${months ? `${months} oy taxmin` : "Smeta va maslahat saqlangan"}</small>
         `}

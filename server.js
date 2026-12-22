@@ -463,13 +463,15 @@ function normalizeProject(body){
   const foundationType = cleanText(body.foundationType, "strip");
   const roofType = cleanText(body.roofType, "metal");
   const seismicZone = asPositiveNumber(body.seismicZone || 8, "Seysmik zona", 6, 10);
+  const rawBudget = Number(body.budget);
+  const budget = Number.isFinite(rawBudget) && rawBudget > 0 ? Math.min(100000, rawBudget) : 0;
   return {
     prompt: cleanText(body.prompt),
     user: body.user || null,
     area: asPositiveNumber(body.area, "Maydon", 20, 1000),
     floors: asPositiveNumber(body.floors, "Qavat", 1, 5),
     rooms: asPositiveNumber(body.rooms, "Xona", 1, 30),
-    budget: asPositiveNumber(body.budget || 1, "Budjet", 1, 100000),
+    budget,
     city: cleanText(body.city, "Toshkent"),
     style: cleanText(body.style, "Modern"),
     wallType: ["brick", "gazoblock", "monolith"].includes(wallType) ? wallType : "brick",
@@ -751,8 +753,8 @@ function applicableKnowledgeRules(project){
 function imoraAssessment({project,materials,tools,pred,materialTotal,totalCost,suppliersMatched}){
   const totalArea = Number(project.area) * Number(project.floors);
   const perSqm = Math.round(totalCost / totalArea);
-  const budgetSom = Number(project.budget) * 1000000;
-  const budgetGap = budgetSom - totalCost;
+  const budgetSom = Number(project.budget) > 0 ? Number(project.budget) * 1000000 : 0;
+  const budgetGap = budgetSom > 0 ? budgetSom - totalCost : null;
   const topSupplier = suppliersMatched[0];
   const wall = wallProfiles[project.wallType]?.label || wallProfiles.brick.label;
   const foundation = foundationProfiles[project.foundationType]?.label || foundationProfiles.strip.label;
@@ -771,7 +773,7 @@ function imoraAssessment({project,materials,tools,pred,materialTotal,totalCost,s
   if(Number(project.seismicZone) >= 9) riskFlags.push("9 ball seysmik zona konstruktiv yechim va armatura zaxirasini mutaxassis bilan tekshirishni talab qiladi.");
   if(project.foundationType === "slab" || project.foundationType === "pile") riskFlags.push(`${foundation} uchun geologiya xulosasi va grunt ko‘rsatkichlari ayniqsa muhim.`);
   if(project.roofType === "flat") riskFlags.push("Yassi tomda gidroizolyatsiya, suv chiqarish va ekspluatatsiya qatlamlari alohida tekshiriladi.");
-  if(budgetGap < 0) riskFlags.push("Kiritilgan budjet dastlabki hisobdan past; scope yoki material variantlarini qayta tanlash kerak.");
+  if(budgetSom > 0 && budgetGap < 0) riskFlags.push("Kiritilgan budjet dastlabki hisobdan past; scope yoki material variantlarini qayta tanlash kerak.");
   if(suppliersMatched.length && topSupplier?.inventoryFit < 75) riskFlags.push("Eng mos hamkorda ham barcha material/texnika to‘liq jamlanmagan bo‘lishi mumkin.");
   else if(!suppliersMatched.length) riskFlags.push("Tanlangan shaharda tasdiqlangan bozor hamkorlari hali qo‘shilmoqda.");
   const missingInputs = [
@@ -829,9 +831,11 @@ function localAiAdvice({project,materials,tools,pred,materialTotal,totalCost,sup
   const engineering = ai.engineeringSystems
     .map(system => `${system.name}: ${system.requiredInputs.slice(0,3).join(", ")}`)
     .join("; ");
-  const budgetLine = ai.budgetGap >= 0
-    ? `Kiritilgan budjet bilan dastlabki hisob orasida ${ai.budgetGap.toLocaleString("uz-UZ")} so‘m zaxira bor.`
-    : `Budjet taxminan ${Math.abs(ai.budgetGap).toLocaleString("uz-UZ")} so‘mga yetmayapti; scope, tom materiali, pardoz va yetkazib berish variantlarini qayta ko‘rish kerak.`;
+  const budgetLine = (ai.budgetSom > 0 && ai.budgetGap !== null)
+    ? (ai.budgetGap >= 0
+      ? `Kiritilgan budjet bilan dastlabki hisob orasida ${ai.budgetGap.toLocaleString("uz-UZ")} so‘m zaxira bor.`
+      : `Budjet taxminan ${Math.abs(ai.budgetGap).toLocaleString("uz-UZ")} so‘mga yetmayapti; scope, tom materiali, pardoz va yetkazib berish variantlarini qayta ko‘rish kerak.`)
+    : "";
   const promptNoteLine = promptAnalysis?.notes?.length
     ? `Sizning so‘rovingiz bo‘yicha (${promptAnalysis.tierLabel}):\n- ${promptAnalysis.notes.join("\n- ")}`
     : "";
@@ -841,7 +845,7 @@ function localAiAdvice({project,materials,tools,pred,materialTotal,totalCost,sup
     `Loyiha: ${project.area} m² maydon, ${project.floors} qavat, ${project.rooms} xona. Umumiy qurilish maydoni ${ai.totalArea} m² deb olindi.`,
     `Tanlangan konstruktiv parametrlar: devor - ${ai.selectedProfiles.wall}, poydevor - ${ai.selectedProfiles.foundation}, tom - ${ai.selectedProfiles.roof}, seysmik zona - ${ai.selectedProfiles.seismicZone}.`,
     `Materiallar taxminiy qiymati ${materialTotal.toLocaleString("uz-UZ")} so‘m, ishchi kuchi, ijara va transport bilan jami ${totalCost.toLocaleString("uz-UZ")} so‘m. 1 m² uchun o‘rtacha ${ai.perSqm.toLocaleString("uz-UZ")} so‘m chiqmoqda.`,
-    budgetLine,
+    ...(budgetLine ? [budgetLine] : []),
     `Eng mos ta’minotchi: ${ai.topSupplier?.name || "hali tanlanmagan"} (${ai.topSupplier?.score || 0}% moslik, ombor mosligi ${ai.topSupplier?.inventoryFit || 0}%).`,
     `Kerakli texnika: ${tools.map(t=>`${t.name} ${t.qty} ta`).join(", ")}.`,
     `Boshlashdan oldin kerak bo‘ladigan hujjatlar: ${requiredDocs}.`,

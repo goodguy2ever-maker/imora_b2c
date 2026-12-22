@@ -534,10 +534,8 @@
       </div>
 
       <div id="surveyStep4" class="surveyStep hidden">
-        <h3>Taxminiy byudjet va istaklaringiz?</h3>
-        <p>Shundan so‘ng darhol AI smeta va 3D uyingiz ochiladi (1 marta bepul).</p>
-        <label for="surveyBudgetCustom">Mo‘ljallangan byudjet (mln so‘m)</label>
-        <input id="surveyBudgetCustom" type="number" min="30" max="20000" value="" placeholder="Masalan: 650" oninput="surveyAnswers.budget = Number(this.value) || 0">
+        <h3>Loyiha bo‘yicha istaklaringiz?</h3>
+        <p>Shundan so‘ng darhol AI smeta va chizmangiz tayyor bo‘ladi (1 marta bepul).</p>
         <label for="surveyPromptInput">Qo‘shimcha xohish (ixtiyoriy)</label>
         <input id="surveyPromptInput" placeholder="Masalan: Katta oshxona, tejamkor material, tez bitish">
       </div>
@@ -784,7 +782,7 @@
 
 <section id="page-projects" class="page">
   <button type="button" class="back" onclick="goBackWorkspace()">← Ortga</button>
-  <div class="pageHead"><span class="badge">Proyektlar</span><h2>Saqlangan uy proyektlari</h2><p>Oldin hisoblangan xarajatlar, 3D model va AI xulosani shu yerdan ochasiz.</p></div>
+  <div class="pageHead"><span class="badge">Proyektlar</span><h2>Saqlangan uy proyektlari</h2><p>Oldin hisoblangan smeta xarajatlari va AI xulosani shu yerdan ochasiz.</p></div>
   <div class="projectsPageGrid" id="savedProjects"></div>
 </section>
 
@@ -1096,16 +1094,6 @@
         <h3>2D Arxitektura Rejasi</h3>
         <span id="plannerLiveSummary" class="badge">160 m² · 2 qavat</span>
       </div>
-      <div class="studio2dTopActions">
-        <label class="studio2dLangWrap" for="studio2dLang">
-          <span>2D Til</span>
-          <select id="studio2dLang" onchange="setStudio2DLang(this.value)">
-            <option value="uz" selected>O‘zbekcha</option>
-            <option value="ru">Русский</option>
-            <option value="en">English</option>
-          </select>
-        </label>
-      </div>
     </div>
 
     <div class="glass studio2dFrameWrap">
@@ -1133,13 +1121,12 @@
         <div><label>Tom turi</label><select id="pRoof" onchange="setPlannerParam('roofType',this.value)"><option value="metal">Metallocherepitsa</option><option value="soft">Yumshoq tom</option><option value="flat">Yassi tom</option></select></div>
         <div><label>Poydevor</label><select id="foundationType"><option value="strip">Lentasimon</option><option value="slab">Plita</option><option value="pile">Qoziqli</option></select></div>
         <div><label>Seysmik zona</label><select id="seismicZone"><option value="7">7 ball</option><option selected value="8">8 ball</option><option value="9">9 ball</option></select></div>
-        <div><label>Budjet (mln so‘m)</label><input id="budget" type="number" min="50" value="650"></div>
         <div><label>Tashqi devor qalinligi</label><select id="wallThickness"><option value="0.38" selected>38 sm (1.5 g‘isht)</option><option value="0.25">25 sm (1 g‘isht)</option><option value="0.30">30 sm (Gazoblok)</option><option value="0.40">40 sm (Issiq blok)</option></select></div>
         <div><label>Qavatlararo yopma</label><select id="slabType"><option value="monolith" selected>Monolit plita</option><option value="hollow_pk">Zavod plitasi (PK)</option></select></div>
         <div><label>Poydevor chuqurligi</label><select id="foundationDepth"><option value="0.9">0.9 m (ixcham)</option><option value="1.0" selected>1.0 m (standart)</option><option value="1.2">1.2 m (kuchaytirilgan)</option><option value="1.5">1.5 m (podval / chuqur)</option></select></div>
       </div>
 
-      <label style="margin-top:14px;display:block">AI smeta va byudjet uchun qo‘shimcha talablar (xonalarni yuqoridagi 2D studiyada sozlang)</label>
+      <label style="margin-top:14px;display:block">AI smeta va loyiha uchun qo‘shimcha talablar (xonalarni yuqoridagi 2D studiyada sozlang)</label>
       <div class="promptChips">
         <button type="button" class="pChip" onclick="appendPromptTag('Arzonroq tejamkor variant kerak.')">Arzonroq</button>
         <button type="button" class="pChip" onclick="appendPromptTag('Issiqlik saqlovchi energotejamkor uy.')">Issiqlik saqlash</button>
@@ -1150,7 +1137,6 @@
 
       <div class="studio2dBottomActions">
         <button id="plannerAiBtn" type="button" onclick="createPlan()" class="btn">📊 AI hisob-kitob (material, smeta, ustalar)</button>
-        <button type="button" onclick="openModelFromPlanner()" class="btn ghost">🏠 3D modelni ko‘rish</button>
       </div>
 
       <!-- 2D Studio bilan sinxronlanadigan yashirin maydonlar -->
