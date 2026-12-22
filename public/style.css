@@ -1,6 +1,10 @@
 :root {
-  --bg: #F4F8FC;
-  --bg-soft: #ECF2F8;
+  --bg: #F5F4EE;
+  --bg-soft: #ECEAE1;
+  --grid-line: rgba(17, 24, 43, 0.055);
+  --grid-pattern:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
   --surface: #FFFFFF;
   --navy: #11182B;
   --navy-deep: #0B1120;
@@ -26,7 +30,10 @@ html { scroll-behavior: smooth; }
 body {
   margin: 0;
   font-family: "Plus Jakarta Sans", Inter, system-ui, -apple-system, sans-serif;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image: var(--grid-pattern);
+  background-size: 24px 24px;
+  background-attachment: fixed;
   color: var(--text);
   -webkit-font-smoothing: antialiased;
 }
@@ -37,24 +44,12 @@ body {
 .landing {
   min-height: 100vh;
   position: relative;
-  background:
-    radial-gradient(circle at 85% 12%, rgba(212, 128, 36, 0.10), transparent 36%),
-    radial-gradient(circle at 12% 38%, rgba(17, 24, 43, 0.05), transparent 40%),
-    linear-gradient(180deg, #F4F8FC 0%, #FFFFFF 48%, #F4F8FC 100%);
+  background: transparent;
   overflow-x: hidden;
 }
 
 .blueprintBg {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.45;
-  background-image:
-    linear-gradient(to right, rgba(17, 24, 43, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(17, 24, 43, 0.035) 1px, transparent 1px);
-  background-size: 64px 64px;
-  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.6) 0%, transparent 80%);
+  display: none;
 }
 
 .landingNav {
@@ -66,7 +61,7 @@ body {
   justify-content: space-between;
   gap: 24px;
   padding: 14px 6%;
-  background: rgba(244, 248, 252, 0.86);
+  background: rgba(245, 244, 238, 0.88);
   backdrop-filter: blur(20px);
   border-bottom: 1px solid var(--line);
 }
@@ -912,9 +907,7 @@ body {
   place-items: center;
   position: relative;
   overflow: hidden;
-  background:
-    radial-gradient(circle at 80% 15%, rgba(212, 128, 36, 0.14), transparent 38%),
-    linear-gradient(135deg, #F4F8FC 0%, #FFFFFF 100%);
+  background: radial-gradient(circle at 80% 15%, rgba(212, 128, 36, 0.09), transparent 38%), transparent;
 }
 
 .blob {
@@ -1117,7 +1110,7 @@ textarea { min-height: 135px; resize: vertical; }
   justify-content: space-between;
   align-items: center;
   padding: 14px 6%;
-  background: rgba(244, 248, 252, 0.88);
+  background: rgba(245, 244, 238, 0.88);
   backdrop-filter: blur(18px);
   border-bottom: 1px solid var(--line);
 }
@@ -1161,7 +1154,7 @@ textarea { min-height: 135px; resize: vertical; }
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
   min-height: calc(100vh - 73px);
-  background: var(--bg);
+  background: transparent;
   transition: grid-template-columns 0.2s ease;
 }
 
