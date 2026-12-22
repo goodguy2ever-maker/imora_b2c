@@ -59,7 +59,7 @@ function renderDirectoryMasterCard(m) {
       <div><h3>${escapeHtml(m.name)}</h3><div class="directoryMasterRole">${escapeHtml(m.specialty)}</div></div></div>
     <div class="directoryMasterFacts"><span>${escapeHtml(m.region)}</span><span>${escapeHtml(m.experience)} tajriba</span></div>
     <p class="directoryMasterDesc">${escapeHtml(m.description)}</p>
-    <div class="directoryMasterFoot"><span class="directoryMasterStatus">Hisob ulanmagan</span>
+    <div class="directoryMasterFoot"><span class="directoryMasterStatus">Ma’lumotnoma</span>
       <button type="button" onclick="showMasterContact(${i})">Telefon</button></div>
     <p id="masterContact_${i}" class="directoryMasterContact" aria-live="polite"></p>
   </article>`;
@@ -72,7 +72,12 @@ async function showMasterContact(i) {
   try {
     const data = await requestJson('/api/master-directory/' + encodeURIComponent(key) + '/contact');
     if (data.error) throw new Error(data.error);
-    byId('masterContact_' + i).textContent = data.phone;
+    const contact = byId('masterContact_' + i);
+    if (!contact) return;
+    const link = document.createElement('a');
+    link.textContent = data.phone;
+    link.href = 'tel:' + String(data.phone).replace(/[^+\d]/g, '');
+    contact.replaceChildren(link);
   } catch (e) { showToast(e.message || 'Telefonni yuklab bo‘lmadi.', false); }
 }
 
@@ -130,7 +135,20 @@ async function loadServiceRequestPage() {
     const data = await requestJson('/api/service-requests/mine');
     if (data.error) throw new Error(data.error);
     mine.innerHTML = data.requests?.length ? data.requests.map(r => serviceRequestCard(r)).join('') : '<p>Hali ariza yo‘q.</p>';
-  } catch (e) { if (mine) mine.textContent = e.message || 'Arizalarni yuklab bo‘lmadi.'; }
+  } catch (e) {
+    if (!mine) return;
+    if (String(e.message).includes('Telegram orqali tizimga kiring')) {
+      mine.replaceChildren();
+      const message = document.createElement('p');
+      message.textContent = 'Sessiya tugagan. Arizalarni ko‘rish uchun qayta kiring.';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn small';
+      button.textContent = 'Tizimga kirish';
+      button.onclick = () => { pendingAuthReturnPage = 'tenders'; openLoginCard('Sessiyani yangilang.', 'gate'); };
+      mine.append(message, button);
+    } else mine.textContent = e.message || 'Arizalarni yuklab bo‘lmadi.';
+  }
 }
 
 async function submitServiceRequest(event) {

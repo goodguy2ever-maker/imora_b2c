@@ -806,7 +806,8 @@
   </div>
 
   <div class="marketSearchHero glass">
-    <input id="listingSearch" placeholder="Qidirish: g‘isht terish, sement, ekskavator, santexnik..." oninput="onMarketplaceSearchInput()">
+    <input id="listingSearch" placeholder="Qidirish: g‘isht terish, sement, ekskavator, santexnik..." onkeydown="if(event.key==='Enter') renderMarketplaceActiveTab()">
+    <button type="button" class="btn small" onclick="renderMarketplaceActiveTab()">Qidirish</button>
     <div id="mpViewSwitch" class="mpViewSwitch" role="group" aria-label="Ko‘rinish rejimi">
       <button type="button" class="mpViewBtn active" data-mpview="list" onclick="setMarketplaceView('list')">Ro‘yxat</button>
       <button type="button" class="mpViewBtn" data-mpview="map" onclick="setMarketplaceView('map')">Xarita</button>
@@ -844,50 +845,6 @@
         <option value="price_desc">Narx: Qimmat → Arzon</option>
         <option value="views_desc">Ko‘p ko‘rilganlar</option>
       </select>
-      <button type="button" id="mpExtraFiltersToggle" class="btn ghost small mpFilterToggleBtn" onclick="toggleMarketplaceFiltersDrawer()">Filtrlar</button>
-    </div>
-    <div id="mpAdvancedFilters" class="mpAdvancedFilters hidden">
-      <select id="mpFilterItem" onchange="renderMarketplaceActiveTab()">
-        <option value="">Barcha turlar / xizmatlar</option>
-      </select>
-      <select id="mpFilterMasterKind" onchange="renderMarketplaceActiveTab()">
-        <option value="all">Yakka usta va brigada</option>
-        <option value="solo">Faqat yakka usta</option>
-        <option value="brigade">Faqat brigada</option>
-      </select>
-      <select id="mpFilterUnit" onchange="renderMarketplaceActiveTab()">
-        <option value="all">Barcha birliklar</option>
-        <option value="m²">m²</option>
-        <option value="m³">m³</option>
-        <option value="metr">metr</option>
-        <option value="dona">dona</option>
-        <option value="qop">qop</option>
-        <option value="tonna">tonna</option>
-        <option value="soat">soat</option>
-        <option value="kun">kun</option>
-        <option value="kelishiladi">kelishiladi</option>
-      </select>
-      <select id="mpFilterExp" onchange="renderMarketplaceActiveTab()">
-        <option value="0">Tajriba: barchasi</option>
-        <option value="2">2+ yil tajriba</option>
-        <option value="5">5+ yil tajriba</option>
-        <option value="8">8+ yil tajriba</option>
-      </select>
-      <select id="mpFilterOperator" class="hidden" onchange="renderMarketplaceActiveTab()">
-        <option value="all">Operator: barchasi</option>
-        <option value="true">Operator bilan</option>
-        <option value="false">Operatorsiz</option>
-      </select>
-      <select id="mpFilterAvailability" class="hidden" onchange="renderMarketplaceActiveTab()">
-        <option value="all">Mavjudlik: barchasi</option>
-        <option value="available">Mavjud (Bo‘sh)</option>
-        <option value="busy">Band</option>
-      </select>
-      <label id="mpFilterDeliveryWrap" class="mpCheckPill hidden">
-        <input id="mpFilterDelivery" type="checkbox" onchange="renderMarketplaceActiveTab()"> Yetkazib berish bor
-      </label>
-      <input id="listingPriceMin" type="number" min="0" placeholder="Narx dan (so‘m)" oninput="renderMarketplaceActiveTab()">
-      <input id="listingPriceMax" type="number" min="0" placeholder="Narx gacha (so‘m)" oninput="renderMarketplaceActiveTab()">
     </div>
     <div class="marketMetaRow">
       <span id="marketResultCount" class="badge">Yuklanmoqda...</span>

@@ -286,7 +286,7 @@ let currentListings = [];
 let currentOwnListings = [];
 let currentOrders = [];
 let editingListingId = null;
-let savedProjects = JSON.parse(localStorage.getItem(STORAGE_PROJECTS_KEY) || "[]");
+let savedProjects = [];
 let favoriteListingIds = JSON.parse(localStorage.getItem(STORAGE_FAVORITES_KEY) || "[]");
 let telegramPollTimer = null;
 let phoneOtpState = { phone: "", requestId: "" };
@@ -1762,24 +1762,17 @@ async function init() {
   const wantsLogova = window.location.pathname === "/logova";
   const hadCachedUser = Boolean(currentUser && currentUser.id);
 
-  // Instant zero-flicker restore: if logged in before, stay straight inside the workspace immediately
-  if (hadCachedUser) {
-    if (currentUser.profileCompleted || currentUser.isAdmin) {
-      await enterApp();
-      if (wantsLogova && currentUser.isAdmin) openAdminPanel();
-    } else {
-      await handleAuthenticatedUser(currentUser, "");
-    }
-  }
-
   try {
-    const response = await fetch("/api/auth/me", {
-      headers: authHeaders(),
-      credentials: "same-origin"
-    });
+    let response = await fetch("/api/auth/me", { credentials: "same-origin" });
+    if (response.status === 401 && authToken) {
+      response = await fetch("/api/auth/me", { headers: authHeaders(), credentials: "same-origin" });
+    }
     if (response.ok) {
       const data = await response.json();
       if (data.user) {
+        // /auth/me refreshes the HttpOnly session cookie after successful validation.
+        authToken = "";
+        localStorage.removeItem(STORAGE_TOKEN_KEY);
         currentUser = data.user;
         localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
         syncUserProjectLimit(data.projectLimit || data.user.projectLimit, data.managerContact);
@@ -1790,16 +1783,12 @@ async function init() {
         recordSessionMeta(data.sessionExpiresAt);
         setText("userMini", currentUserLabel());
         updateSwitchRoleButton();
-        if (!hadCachedUser) {
-          if (currentUser.profileCompleted || currentUser.isAdmin) {
-            await enterApp();
-          } else {
-            await handleAuthenticatedUser(currentUser, "", data.partnerProfile || null);
-          }
-          if (wantsLogova && data.user.isAdmin) openAdminPanel();
-        } else if (currentUser.role === "provider") {
-          adaptProviderSidebarAndTabs();
+        if (currentUser.profileCompleted || currentUser.isAdmin) {
+          await enterApp();
+        } else {
+          await handleAuthenticatedUser(currentUser, "", data.partnerProfile || null);
         }
+        if (wantsLogova && data.user.isAdmin) openAdminPanel();
         return;
       }
     }
@@ -1821,8 +1810,10 @@ async function init() {
       return;
     }
   } catch (_e) {
-    // Transient network/server error: keep cached session active and retry on keepalive timer
-    if (hadCachedUser) return;
+    if (hadCachedUser) {
+      showToast("Sessiyani tekshirib bo‘lmadi. Internetni tekshirib sahifani yangilang.", false);
+      return;
+    }
   }
 
   stopSessionKeepaliveTimers();

@@ -395,16 +395,25 @@ async function attachAuth(req, _res, next) {
   req.sessionId = null;
   req.sessionExpiresAt = null;
   req.rawSessionToken = "";
-  const token = extractSessionToken(req);
+  let token;
+  try { token = extractSessionToken(req); } catch (_e) { return next(); }
   if (!token || !hasSupabase()) return next();
 
   try {
-    const tokenHash = hashToken(token);
-    const { data: session } = await supabase
-      .from("user_sessions")
-      .select("id, user_id, expires_at")
-      .eq("token_hash", tokenHash)
-      .maybeSingle();
+    const lookupSession = async value => {
+      const { data, error } = await supabase.from("user_sessions")
+        .select("id, user_id, expires_at").eq("token_hash", hashToken(value)).maybeSingle();
+      if (error) throw error;
+      return data;
+    };
+    let session = await lookupSession(token);
+    if (!session || new Date(session.expires_at).getTime() <= Date.now()) {
+      const cookieToken = parseCookies(req.headers.cookie)[SESSION_COOKIE] || "";
+      if (cookieToken && cookieToken !== token) {
+        session = await lookupSession(cookieToken);
+        token = cookieToken;
+      }
+    }
 
     const expMs = session ? new Date(session.expires_at).getTime() : 0;
     if (!session || expMs <= Date.now()) {
@@ -459,7 +468,10 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-app.use(attachAuth);
+app.use((req, res, next) => {
+  if (req.method === "GET" && ["/api/master-directory", "/api/service-catalog"].includes(req.path)) return next();
+  return attachAuth(req, res, next);
+});
 
 // Bozor hamkorlari faqat Supabase listings (Published) jadvalidan olinadi — statik mock ro‘yxat ishlatilmaydi
 const suppliers = [];
