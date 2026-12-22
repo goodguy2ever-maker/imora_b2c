@@ -286,7 +286,7 @@ let currentListings = [];
 let currentOwnListings = [];
 let currentOrders = [];
 let editingListingId = null;
-let savedProjects = [];
+let savedProjects = JSON.parse(localStorage.getItem(STORAGE_PROJECTS_KEY) || "[]");
 let favoriteListingIds = JSON.parse(localStorage.getItem(STORAGE_FAVORITES_KEY) || "[]");
 let telegramPollTimer = null;
 let phoneOtpState = { phone: "", requestId: "" };
@@ -1413,18 +1413,16 @@ async function toggleWorkspaceRole() {
   showToast("Ro‘yxatdan o‘tishdagi profilingiz o‘zgarmaydi.", false);
 }
 
-let marketplaceCatalogPending = null;
 async function loadMarketplaceCatalog() {
   if (marketplaceCatalog.categories?.length) return marketplaceCatalog;
-  if (!marketplaceCatalogPending) marketplaceCatalogPending = (async () => {
-    try {
-      const res = await fetch("/api/marketplace/catalog", { credentials: "same-origin" });
-      const data = await res.json();
-      if (res.ok && Array.isArray(data.categories)) marketplaceCatalog = data;
-    } catch (_e) {}
-    return marketplaceCatalog;
-  })().finally(() => { marketplaceCatalogPending = null; });
-  return marketplaceCatalogPending;
+  try {
+    const res = await fetch("/api/marketplace/catalog", { credentials: "same-origin" });
+    const data = await res.json();
+    if (data && Array.isArray(data.categories)) {
+      marketplaceCatalog = data;
+    }
+  } catch (_e) {}
+  return marketplaceCatalog;
 }
 
 function adaptProviderSidebarAndTabs() {
@@ -1599,14 +1597,11 @@ function updateProviderKpis() {
 }
 
 async function loadPartnerDashboard() {
-  if (typeof loadServiceInbox === 'function') loadServiceInbox();
   if (!currentUser) return;
   providerDataFetchedAt = Date.now();
+  await loadMarketplaceCatalog();
   try {
-    const [data] = await Promise.all([
-      requestJson("/api/partner/dashboard"),
-      loadMarketplaceCatalog()
-    ]);
+    const data = await requestJson("/api/partner/dashboard");
     if (data && !data.error) {
       partnerDashboardState = data;
       if (data.partnerProfile) {
@@ -1664,10 +1659,13 @@ async function enterGuestApp(initialPage = "customer-home", options = {}) {
   updateSwitchRoleButton();
 
   setRoleMode("customer");
+  loadMarketplaceCatalog();
   if (!options.skipRenderExisting && currentPlan?.project) {
     renderResult(currentPlan);
   }
   openPage(initialPage);
+  loadListings();
+  loadVerifiedBuilders();
 }
 
 function handleTopAuthAction() {
@@ -1700,6 +1698,7 @@ async function enterApp() {
   fillSettingsForm();
 
   setRoleMode(currentUser.role || "customer");
+  loadMarketplaceCatalog();
 
   if (isProviderOnly) {
     adaptProviderSidebarAndTabs();
@@ -1710,7 +1709,7 @@ async function enterApp() {
     }
     openProviderTab(activeProviderTab === "listings" ? "overview" : (activeProviderTab || "overview"));
     localStorage.removeItem(STORAGE_GUEST_PLAN_KEY);
-    loadPartnerDashboard();
+    Promise.allSettled([loadPartnerDashboard(), loadListings()]);
     return;
   }
 
@@ -1724,6 +1723,9 @@ async function enterApp() {
   }
 
   const workspaceTask = loadUserWorkspaceData();
+  loadListings();
+  loadVerifiedBuilders();
+  loadOrders();
   if (currentUser.isAdmin) {
     loadMyBuilderProfile();
     loadTendersData();
@@ -1759,17 +1761,24 @@ async function init() {
   const wantsLogova = window.location.pathname === "/logova";
   const hadCachedUser = Boolean(currentUser && currentUser.id);
 
-  try {
-    let response = await fetch("/api/auth/me", { credentials: "same-origin" });
-    if (response.status === 401 && authToken) {
-      response = await fetch("/api/auth/me", { headers: authHeaders(), credentials: "same-origin" });
+  // Instant zero-flicker restore: if logged in before, stay straight inside the workspace immediately
+  if (hadCachedUser) {
+    if (currentUser.profileCompleted || currentUser.isAdmin) {
+      await enterApp();
+      if (wantsLogova && currentUser.isAdmin) openAdminPanel();
+    } else {
+      await handleAuthenticatedUser(currentUser, "");
     }
+  }
+
+  try {
+    const response = await fetch("/api/auth/me", {
+      headers: authHeaders(),
+      credentials: "same-origin"
+    });
     if (response.ok) {
       const data = await response.json();
       if (data.user) {
-        // /auth/me refreshes the HttpOnly session cookie after successful validation.
-        authToken = "";
-        localStorage.removeItem(STORAGE_TOKEN_KEY);
         currentUser = data.user;
         localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
         syncUserProjectLimit(data.projectLimit || data.user.projectLimit, data.managerContact);
@@ -1780,12 +1789,16 @@ async function init() {
         recordSessionMeta(data.sessionExpiresAt);
         setText("userMini", currentUserLabel());
         updateSwitchRoleButton();
-        if (currentUser.profileCompleted || currentUser.isAdmin) {
-          await enterApp();
-        } else {
-          await handleAuthenticatedUser(currentUser, "", data.partnerProfile || null);
+        if (!hadCachedUser) {
+          if (currentUser.profileCompleted || currentUser.isAdmin) {
+            await enterApp();
+          } else {
+            await handleAuthenticatedUser(currentUser, "", data.partnerProfile || null);
+          }
+          if (wantsLogova && data.user.isAdmin) openAdminPanel();
+        } else if (currentUser.role === "provider") {
+          adaptProviderSidebarAndTabs();
         }
-        if (wantsLogova && data.user.isAdmin) openAdminPanel();
         return;
       }
     }
@@ -1807,10 +1820,8 @@ async function init() {
       return;
     }
   } catch (_e) {
-    if (hadCachedUser) {
-      showToast("Sessiyani tekshirib bo‘lmadi. Internetni tekshirib sahifani yangilang.", false);
-      return;
-    }
+    // Transient network/server error: keep cached session active and retry on keepalive timer
+    if (hadCachedUser) return;
   }
 
   stopSessionKeepaliveTimers();
@@ -1894,15 +1905,13 @@ function openPage(name, options = {}) {
       syncMarketplaceFilterOptions();
       renderMarketplaceActiveTab();
     });
+    if (!currentListings.length) loadListings();
+    else renderMarketplaceActiveTab();
   }
   if (name === "provider") {
     loadPartnerDashboard();
   }
-  if (name === "favorites") {
-    renderFavorites();
-    loadListings().then(renderFavorites);
-  }
-  if (name === "market" || name === "equipment") loadListings();
+  if (name === "favorites") renderFavorites();
   if (name === "settings") {
     fillSettingsForm();
     updateProjectLimitUI();
@@ -3083,7 +3092,7 @@ function renderProjectOutput(data) {
             <button type="button" class="resMarketCta" onclick="openPage('market')">To‘liq Material (Bill of Quantities) va Brigada tanlash →</button>
             <div class="resSubActions">
               <button type="button" class="btn ghost small" onclick="openMapPage('boq')">Eng yaqin do‘konlar</button>
-              <button type="button" class="btn ghost small" onclick="openTenderFromPlan()">Servis uchun ariza</button>
+              <button type="button" class="btn ghost small" onclick="openTenderFromPlan()">Brigadalardan taklif</button>
               <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('png')">2D Chizma (PNG)</button>
             </div>
           </div>
@@ -3791,11 +3800,7 @@ function resetMarketplaceFilters() {
   renderMarketplaceActiveTab();
 }
 
-let marketplaceRenderVersion = 0;
-let marketplaceFetchController = null;
 async function renderMarketplaceActiveTab() {
-  const version = ++marketplaceRenderVersion;
-  const tab = activeMarketplaceTab;
   const params = new URLSearchParams();
   params.set("kind", activeMarketplaceTab);
   const q = inputValue("listingSearch").trim();
@@ -3828,29 +3833,18 @@ async function renderMarketplaceActiveTab() {
   if (pMin) params.set("priceMin", pMin);
   if (pMax) params.set("priceMax", pMax);
 
-  let items = [];
-  marketplaceFetchController?.abort();
-  const controller = new AbortController();
-  marketplaceFetchController = controller;
-  const directoryTask = getMasterDirectory();
+  let items = currentListings;
   try {
     const res = await fetch(`/api/listings?${params.toString()}`, {
       headers: authHeaders(),
-      credentials: "same-origin",
-      signal: controller.signal
+      credentials: "same-origin"
     });
     const data = await res.json();
     if (Array.isArray(data.listings)) items = data.listings;
     if (data.groupedCounts) marketplaceCounts = data.groupedCounts;
-  } catch (_e) {
-    if (controller.signal.aborted) return;
-  }
+  } catch (_e) {}
 
-  const directory = await directoryTask;
-  if (version !== marketplaceRenderVersion || tab !== activeMarketplaceTab) return;
-  currentListings = items;
-  const masterTotal = (marketplaceCounts.service || 0) + directory.length;
-  setText("mpTabCountService", String(masterTotal));
+  setText("mpTabCountService", String(marketplaceCounts.service || 0));
   setText("mpTabCountProduct", String(marketplaceCounts.product || 0));
   setText("mpTabCountRental", String(marketplaceCounts.rental || 0));
 
@@ -3865,20 +3859,18 @@ async function renderMarketplaceActiveTab() {
   const hint = byId("marketSearchCrossHint");
   if (hint) {
     if (q) {
-      hint.textContent = `Qidiruv natijasi: Ustalar (${masterTotal}) · Materiallar (${marketplaceCounts.product || 0}) · Texnika (${marketplaceCounts.rental || 0})`;
+      hint.textContent = `Qidiruv natijasi: Ustalar (${marketplaceCounts.service || 0}) · Materiallar (${marketplaceCounts.product || 0}) · Texnika (${marketplaceCounts.rental || 0})`;
       hint.classList.remove("hidden");
     } else {
       hint.classList.add("hidden");
     }
   }
-  const directoryMatches = tab === 'service' ? filterMasterDirectory(directory, { q, city, catId, itemId, pMin, pMax, unit }) : [];
-  const resultCount = sorted.length + directoryMatches.length;
-  setText("marketResultCount", `Topildi: ${resultCount} ta natija`);
+  setText("marketResultCount", `Topildi: ${sorted.length} ta tasdiqlangan e’lon`);
 
   const allBox = byId("allListings");
   if (allBox) {
-    allBox.innerHTML = resultCount
-      ? sorted.map(item => listingCard(item)).join("") + directoryMatches.map(renderDirectoryMasterCard).join("")
+    allBox.innerHTML = sorted.length
+      ? sorted.map(item => listingCard(item)).join("")
       : `<div class="emptyState" style="grid-column:1/-1"><h3>Bu bo‘limda mos tasdiqlangan e’lon topilmadi.</h3><p>Boshqa tabni ko‘ring yoki filtrlarni tozalang.</p><button type="button" class="btn small" onclick="resetMarketplaceFilters()">Tozalash</button></div>`;
   }
   window.renderEmbeddedMarketplaceMap?.(sorted);
@@ -5040,7 +5032,7 @@ async function saveAdminPrices() {
 let verifiedBuilders = [];
 let builderDraftPhotos = [];
 let myBuilderProfile = null;
-
+let tendersState = { myTenders: [], openTenders: [], myBuilderStatus: "none" };
 let adminBuilders = [];
 
 function renderThumbStrip(photos = []) {
@@ -5264,15 +5256,203 @@ function renderVerifiedBuilders() {
 }
 
 function openTenderFromPlan() {
-  if (!requireRegisteredUser("Servis uchun ariza qoldirishga tizimga kiring.", "tenders")) return;
+  if (!requireRegisteredUser("Brigadalardan narx taklifi (Tender) olish uchun ro‘yxatdan o‘ting.", "tenders")) return;
+  if (currentPlan?.project) {
+    const p = currentPlan.project;
+    const totalArea = Math.round(Number(p.area || 150) * Number(p.floors || 1));
+    if (byId("tenderTitleInput")) {
+      byId("tenderTitleInput").value = `${totalArea} m² ${p.floors || 1} qavatli ${p.style || "Modern"} uy`;
+    }
+    if (byId("tenderCityInput")) byId("tenderCityInput").value = p.city || currentUser?.city || "Toshkent";
+    if (byId("tenderAreaInput")) byId("tenderAreaInput").value = String(totalArea);
+    if (byId("tenderFloorsInput")) byId("tenderFloorsInput").value = String(p.floors || 2);
+    if (byId("tenderBudgetInput")) byId("tenderBudgetInput").value = String(Math.round(currentPlan.costs?.totalCost || 400000000));
+  }
   openPage("tenders");
-  const p = currentPlan?.project;
-  const details = byId("srDetails");
-  if (p && details && !details.value) {
-    details.value = `Loyiha: ${p.style || "Modern"}, ${p.floors || 1} qavat, ${p.area || ""} m².`;
+}
+
+async function submitTenderFromForm() {
+  if (!requireRegisteredUser("Zakaz joylash uchun ro‘yxatdan o‘ting.", "tenders")) return;
+  const title = inputValue("tenderTitleInput").trim();
+  const scope = inputValue("tenderScopeInput", "karobka");
+  const city = inputValue("tenderCityInput", currentUser?.city || "Toshkent");
+  const area = inputNumber("tenderAreaInput", 150);
+  const floors = inputNumber("tenderFloorsInput", 2);
+  const budgetEst = inputNumber("tenderBudgetInput", 0);
+
+  if (!title) {
+    showToast("Zakaz nomini kiriting.", false);
+    return;
+  }
+
+  const btn = setButtonBusy("createTenderBtn", "Yuborilmoqda...");
+  try {
+    const data = await postJson("/api/tenders", {
+      title,
+      scope,
+      city,
+      area,
+      floors,
+      wallType: currentPlan?.project?.wallType || "brick",
+      budgetEst,
+      planSummary: currentPlan ? {
+        style: currentPlan.project?.style,
+        wallType: currentPlan.project?.wallType,
+        totalCost: currentPlan.costs?.totalCost
+      } : {}
+    });
+    if (data.error) {
+      showToast(data.error, false);
+      return;
+    }
+    showToast(data.message || "Zakaz e’lon qilindi!");
+    await loadTendersData();
+  } catch (_e) {
+    showToast("Zakaz yuborishda xatolik.", false);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Zakazni e’lon qilish (Brigadalarga yuborish)";
+    }
   }
 }
-async function loadTendersData() { return loadServiceRequestPage(); }
+
+async function loadTendersData() {
+  const myBox = byId("myTendersList");
+  const builderBox = byId("openTendersForBuilder");
+  if (!currentUser) {
+    if (myBox) myBox.innerHTML = "<p>Zakaz yaratish va kelgan takliflarni ko‘rish uchun ro‘yxatdan o‘ting.</p>";
+    return;
+  }
+  try {
+    const data = await requestJson("/api/tenders");
+    if (data.error) return;
+    tendersState = data;
+    renderMyTenders();
+    renderOpenTendersForBuilder();
+    updateProviderKpis();
+  } catch (_e) {}
+}
+
+function renderMyTenders() {
+  const box = byId("myTendersList");
+  if (!box) return;
+  const list = tendersState.myTenders || [];
+  if (!list.length) {
+    box.innerHTML = "<p>Hali uy qurish zakazi bermagansiz. Chapdagi forma orqali yoki AI Smeta natijasidan zakaz yarating.</p>";
+    return;
+  }
+
+  box.innerHTML = list.map(t => {
+    const bids = t.bids || [];
+    const statusLabel = t.status === "open" ? "Ochiq (Taklif yig‘ilmoqda)" : (t.status === "in_progress" ? "Brigada tanlangan ✓" : "Bekor qilingan");
+    const statusCls = t.status === "in_progress" ? "ok" : (t.status === "open" ? "warn" : "bad");
+    return `
+      <div class="itemCard">
+        <span class="status ${statusCls}">${statusLabel} · ${bids.length}/${t.maxBids} taklif</span>
+        <h3>${escapeHtml(t.title)}</h3>
+        <p><b>Yo‘nalish:</b> ${escapeHtml(t.scopeLabel)} · <b>Shahar:</b> ${escapeHtml(t.city)}</p>
+        <p><b>Hajm:</b> ${t.area} m² (${t.floors} qavat) · <b>Smeta:</b> ${money(t.budgetEst)}</p>
+        ${t.status === "open" ? `<button type="button" class="ord danger" onclick="cancelTender('${escapeHtml(t.id)}')">Zakazni bekor qilish</button>` : ""}
+        <div class="tenderBidList">
+          ${bids.length ? bids.map(b => {
+            const br = b.builder || {};
+            const isAccepted = b.status === "accepted";
+            return `
+              <div class="tenderBidCard ${isAccepted ? "accepted" : ""}">
+                <b>${escapeHtml(br.companyName || "Brigada")}</b> · ${escapeHtml(br.city || t.city)} (${br.experienceYears || 1} yil, ${br.teamSize || 4} kishi)
+                <p><b>Taklif:</b> ${money(b.price)} · <b>Muddat:</b> ${b.durationDays} kun</p>
+                ${b.note ? `<p>${escapeHtml(b.note)}</p>` : ""}
+                ${renderThumbStrip(br.portfolioPhotos)}
+                ${isAccepted
+                  ? `<p><b>✅ Tanlangan! Telefon:</b> ${escapeHtml(br.phone || "-")}</p>`
+                  : (t.status === "open" ? `<button type="button" class="btn small" onclick="selectTenderBid('${escapeHtml(t.id)}','${escapeHtml(b.id)}')">✅ Shu brigadani tanlash</button>` : "")
+                }
+              </div>
+            `;
+          }).join("") : "<small>Hali brigadalardan taklif kelmagan. Tasdiqlangan brigadalarga xabar yuborilgan.</small>"}
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function renderOpenTendersForBuilder() {
+  const box = byId("openTendersForBuilder");
+  if (!box) return;
+  const list = tendersState.openTenders || [];
+  const isVerified = tendersState.myBuilderStatus === "verified" || currentUser?.isAdmin;
+
+  if (!list.length) {
+    box.innerHTML = "<p>Hozircha ochiq uy qurish zakazlari yo‘q.</p>";
+    return;
+  }
+
+  box.innerHTML = list.map(t => {
+    const myBid = t.myBid;
+    const isAccepted = myBid?.status === "accepted";
+    return `
+      <div class="itemCard">
+        <span class="status ${isAccepted ? "ok" : "warn"}">${escapeHtml(t.scopeLabel)} · ${t.bidsCount}/${t.maxBids} taklif</span>
+        <h3>${escapeHtml(t.title)}</h3>
+        <p><b>Shahar:</b> ${escapeHtml(t.city)} · <b>Maydon:</b> ${t.area} m² (${t.floors} qavat)</p>
+        <p><b>Mijoz taxminiy byudjeti:</b> ${money(t.budgetEst)}</p>
+        <p><b>Mijoz telefoni:</b> ${isAccepted ? escapeHtml(t.contactPhone) : "+998 •• ••• •• •• (Mijoz sizni tanlagach ochiladi)"}</p>
+        ${myBid ? `
+          <div class="tenderBidCard ${isAccepted ? "accepted" : ""}">
+            <b>Sizning taklifingiz:</b> ${money(myBid.price)} · ${myBid.durationDays} kun (${escapeHtml(myBid.status)})
+          </div>
+        ` : (isVerified ? `
+          <div class="bidFormGrid">
+            <input id="bidPrice_${escapeHtml(t.id)}" type="number" min="100000" placeholder="Taklif narxi (so‘m)">
+            <input id="bidDays_${escapeHtml(t.id)}" type="number" min="1" max="730" placeholder="Muddat (kun)" value="60">
+          </div>
+          <input id="bidNote_${escapeHtml(t.id)}" placeholder="Tajriba, kafolat yoki izohingiz">
+          <button type="button" class="btn small mt" onclick="submitTenderBid('${escapeHtml(t.id)}')">📩 Taklif yuborish</button>
+        ` : `<p style="color:var(--orange);font-weight:700">⚠ Taklif yuborish uchun yuqoridagi Quruvchi profilingizni yuboring va operator tasdiqlashini kuting.</p>`)}
+      </div>
+    `;
+  }).join("");
+}
+
+async function submitTenderBid(tenderId) {
+  const price = Number(byId(`bidPrice_${tenderId}`)?.value || 0);
+  const durationDays = Number(byId(`bidDays_${tenderId}`)?.value || 45);
+  const note = String(byId(`bidNote_${tenderId}`)?.value || "").trim();
+  if (!price || price < 100000) {
+    showToast("To‘g‘ri taklif narxini kiriting.", false);
+    return;
+  }
+  const data = await postJson(`/api/tenders/${tenderId}/bids`, { price, durationDays, note });
+  if (data.error) {
+    showToast(data.error, false);
+    return;
+  }
+  showToast(data.message || "Taklifingiz yuborildi!");
+  await loadTendersData();
+}
+
+async function selectTenderBid(tenderId, bidId) {
+  if (!confirm("Ushbu brigadani tanlaysizmi? Tanlangach telefon raqamlaringiz ochiladi.")) return;
+  const data = await postJson(`/api/tenders/${tenderId}/bids/${bidId}/select`, {});
+  if (data.error) {
+    showToast(data.error, false);
+    return;
+  }
+  showToast(data.message || "Brigada tanlandi!");
+  await loadTendersData();
+}
+
+async function cancelTender(tenderId) {
+  if (!confirm("Zakazni bekor qilasizmi?")) return;
+  const data = await requestJson(`/api/tenders/${tenderId}/cancel`, { method: "PATCH" });
+  if (data.error) {
+    showToast(data.error, false);
+    return;
+  }
+  showToast("Zakaz bekor qilindi.");
+  await loadTendersData();
+}
 
 /* ===== IMORA Logova Admin Builder Sorting & Operator Calls ===== */
 async function loadAdminBuilders() {

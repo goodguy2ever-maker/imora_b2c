@@ -1,13 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "redirects": [
-    {
-      "source": "/",
-      "has": [{ "type": "host", "value": "logova.imoraspace.uz" }],
-      "destination": "/logova",
-      "permanent": false
-    }
-  ],
   "rewrites": [
     {
       "source": "/",
