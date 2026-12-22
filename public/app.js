@@ -1902,6 +1902,7 @@ function openPage(name, options = {}) {
   if (name === "projects") renderSavedProjects();
   if (name === "tenders") loadTendersData();
   if (name === "marketplace-all") {
+    if (typeof loadMasterDirectory === 'function') loadMasterDirectory();
     loadMarketplaceCatalog().then(() => {
       syncMarketplaceFilterOptions();
       renderMarketplaceActiveTab();

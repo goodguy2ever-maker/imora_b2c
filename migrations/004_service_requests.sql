@@ -38,6 +38,20 @@ ALTER TABLE public.service_categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.service_regions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.service_units ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.service_requests ENABLE ROW LEVEL SECURITY;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.service_categories, public.service_regions, public.service_units, public.service_requests TO service_role;
+-- Unclaimed directory entries can be linked to verified accounts later.
+CREATE TABLE IF NOT EXISTS public.master_directory (
+  source_key text PRIMARY KEY,
+  name text NOT NULL,
+  specialty text NOT NULL,
+  experience text NOT NULL DEFAULT '',
+  description text NOT NULL DEFAULT '',
+  region text NOT NULL,
+  phone text NOT NULL,
+  published boolean NOT NULL DEFAULT false
+);
+ALTER TABLE public.master_directory ENABLE ROW LEVEL SECURITY;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.master_directory TO service_role;
 
 DO $seed$
 DECLARE root_id bigint;

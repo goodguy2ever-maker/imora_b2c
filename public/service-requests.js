@@ -3,6 +3,33 @@ let serviceCatalogPromise;
 let serviceInboxType;
 let serviceInboxVersion = 0;
 
+async function loadMasterDirectory() {
+  const box = byId('masterDirectory');
+  if (!box) return;
+  try {
+    const data = await requestJson('/api/master-directory');
+    if (data.error) throw new Error(data.error);
+    box.innerHTML = data.masters?.length ? data.masters.map((m, i) => `
+      <div class="itemCard"><h3>${escapeHtml(m.name)}</h3>
+      <p>${escapeHtml(m.specialty)} · ${escapeHtml(m.region)}</p>
+      <p>${escapeHtml(m.experience)}</p><p>${escapeHtml(m.description)}</p>
+      <button type="button" class="btn ghost small" onclick="showMasterContact(${i})">Telefon</button>
+      <p id="masterContact_${i}"></p></div>`).join('') : '<p>Ustalar hali kiritilmagan.</p>';
+    window.masterDirectoryKeys = (data.masters || []).map(m => m.source_key);
+  } catch (e) { box.textContent = e.message || 'Katalogni yuklab bo‘lmadi.'; }
+}
+
+async function showMasterContact(i) {
+  if (!requireRegisteredUser('Telefonni ko‘rish uchun tizimga kiring.', 'marketplace-all')) return;
+  const key = window.masterDirectoryKeys?.[i];
+  if (!key) return;
+  try {
+    const data = await requestJson('/api/master-directory/' + encodeURIComponent(key) + '/contact');
+    if (data.error) throw new Error(data.error);
+    byId('masterContact_' + i).textContent = data.phone;
+  } catch (e) { showToast(e.message || 'Telefonni yuklab bo‘lmadi.', false); }
+}
+
 async function getServiceCatalog() {
   if (serviceCatalog) return serviceCatalog;
   if (!serviceCatalogPromise) serviceCatalogPromise = requestJson('/api/service-catalog').then(data => {
