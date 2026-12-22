@@ -2261,54 +2261,49 @@ function renderProjectOutput(data) {
     </div>
 
     <div class="resExecSplit">
-      <div class="resVisualCard">
-        <div class="resVisualViewport">
-          <div id="result3dPane" class="${activeResultVisualMode === "3d" ? "" : "hidden"}">
-            <div id="resultViewer3d" class="res3dStage"></div>
-            <div id="resSunPopover" class="resSunPopover hidden">
-              <label class="sunSliderWrap">
-                <span>☀️ Soat:</span>
-                <input id="res3dSunSlider" type="range" min="6" max="21" step="0.25" value="15.5" oninput="set3DSunHour(this.value)">
-                <b id="res3dSunTime">15:30</b>
-              </label>
-              <div class="resCamChips">
-                <button type="button" class="res3dBtn" onclick="set3DCameraPreset('facade')">Fasad</button>
-                <button type="button" class="res3dBtn" onclick="set3DCameraPreset('courtyard')">Hovli</button>
-                <button type="button" class="res3dBtn" onclick="set3DCameraPreset('top')">Tepadan</button>
+      <div class="resLeftCol">
+        <div class="resVisualCard">
+          <div class="resVisualViewport">
+            <div id="result3dPane">
+              <div id="resultViewer3d" class="res3dStage"></div>
+              <div id="resSunPopover" class="resSunPopover hidden">
+                <label class="sunSliderWrap">
+                  <span>☀️ Soat:</span>
+                  <input id="res3dSunSlider" type="range" min="6" max="21" step="0.25" value="15.5" oninput="set3DSunHour(this.value)">
+                  <b id="res3dSunTime">15:30</b>
+                </label>
+                <div class="resCamChips">
+                  <button type="button" class="res3dBtn" onclick="set3DCameraPreset('facade')">Fasad</button>
+                  <button type="button" class="res3dBtn" onclick="set3DCameraPreset('courtyard')">Hovli</button>
+                  <button type="button" class="res3dBtn" onclick="set3DCameraPreset('top')">Tepadan</button>
+                </div>
+              </div>
+              <div class="res3dControls">
+                <button type="button" class="res3dBtn active" data-view="all" onclick="set3DFloorView('all')">Fasad</button>
+                <button type="button" class="res3dBtn" data-view="floor1" onclick="set3DFloorView('floor1')">1-qavat</button>
+                ${floors >= 2 ? `<button type="button" class="res3dBtn" data-view="floor2" onclick="set3DFloorView('floor2')">2-qavat</button>` : ""}
+                <button type="button" class="res3dBtn" data-view="cutaway" onclick="set3DFloorView('cutaway')">Tomni yechish</button>
+                <button type="button" class="res3dBtn" id="res3dSunBtn" onclick="toggleResSunPopover()">☀️ Quyosh</button>
+                <button type="button" class="res3dBtn" onclick="handleDownload3DSnapshot()">📸 Snapshot</button>
+                <button type="button" class="res3dBtn" onclick="openPage('ai3d')">AR</button>
               </div>
             </div>
-            <div class="res3dControls">
-              <button type="button" class="res3dBtn active" data-view="all" onclick="set3DFloorView('all')">Fasad</button>
-              <button type="button" class="res3dBtn" data-view="floor1" onclick="set3DFloorView('floor1')">1-qavat</button>
-              ${floors >= 2 ? `<button type="button" class="res3dBtn" data-view="floor2" onclick="set3DFloorView('floor2')">2-qavat</button>` : ""}
-              <button type="button" class="res3dBtn" data-view="cutaway" onclick="set3DFloorView('cutaway')">Tomni yechish</button>
-              <button type="button" class="res3dBtn" id="res3dSunBtn" onclick="toggleResSunPopover()">☀️ Quyosh</button>
-              <button type="button" class="res3dBtn" onclick="handleDownload3DSnapshot()">📸 Snapshot</button>
-              <button type="button" class="res3dBtn" onclick="openPage('ai3d')">AR</button>
-            </div>
-          </div>
-
-          <div id="result2dPane" class="res2dStage ${activeResultVisualMode === "2d" ? "" : "hidden"}">
-            <div class="res2dTopBar">
-              <span class="badge">GOST / SHNK Burchak shtampli chizma</span>
-              <div class="resExportMenu">
-                <button type="button" class="btn small" onclick="downloadStampedBlueprint('pdf')">📄 PDF (A3)</button>
-                <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('png')">🖼️ HD PNG</button>
-                <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('svg')">📐 SVG</button>
-              </div>
-            </div>
-            ${stampedSvg
-              ? `<div class="stampedPreviewWrap">${stampedSvg}</div>`
-              : `<div class="emptyState"><p>2D chizma hali yuklanmadi. Planner orqali qayta yarating.</p></div>`
-            }
           </div>
         </div>
 
-        <div class="resViewSwitchWrap">
-          <div class="resViewSwitch">
-            <button type="button" class="resSwitchBtn ${activeResultVisualMode === "3d" ? "active" : ""}" data-mode="3d" onclick="switchResultVisual('3d')">3D Model</button>
-            <button type="button" class="resSwitchBtn ${activeResultVisualMode === "2d" ? "active" : ""}" data-mode="2d" onclick="switchResultVisual('2d')">2D Arxitektura chizmasi</button>
+        <div id="result2dPane" class="res2dCard">
+          <div class="res2dTopBar">
+            <span class="badge">2D Arxitektura chizmasi · GOST / SHNK</span>
+            <div class="resExportMenu">
+              <button type="button" class="btn small" onclick="downloadStampedBlueprint('pdf')">📄 PDF (A3)</button>
+              <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('png')">🖼️ HD PNG</button>
+              <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('svg')">📐 SVG</button>
+            </div>
           </div>
+          ${stampedSvg
+            ? `<div class="stampedPreviewWrap">${stampedSvg}</div>`
+            : `<div class="emptyState"><p>2D chizma hali yuklanmadi. Planner orqali qayta yarating.</p></div>`
+          }
         </div>
       </div>
 
