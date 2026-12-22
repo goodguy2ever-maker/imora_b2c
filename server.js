@@ -27,6 +27,7 @@ import {
 } from "./lib/telegramBot.js";
 import { answerFollowupQuestion, generateAiAdvice, getAiConfig, parseHousePromptWithAi } from "./lib/aiAdvisor.js";
 import { calculateBoqEstimate } from "./lib/boqCalculator.js";
+import { inferCatalogKey, resolveMarketplacePricing } from "./lib/marketplacePricing.js";
 
 const app = express();
 const ALLOWED_ORIGINS = new Set([
@@ -184,6 +185,7 @@ function serializeListing(row, includeContact = true) {
     business: row.business,
     type: row.type,
     typeLabel: row.type_label,
+    catalogKey: row.catalog_key || inferCatalogKey({ type: row.type, title: row.title }),
     title: row.title,
     price: Number(row.price) || 0,
     unit: row.unit || "dona",
@@ -197,6 +199,21 @@ function serializeListing(row, includeContact = true) {
     createdAt: row.created_at,
     updatedAt: row.updated_at || null
   };
+}
+
+async function getPublishedListingsForPricing() {
+  if (hasSupabase()) {
+    try {
+      const { data, error } = await supabase
+        .from("listings")
+        .select("*")
+        .eq("status", "Published");
+      if (!error && Array.isArray(data)) {
+        return data.map(row => serializeListing(row, true));
+      }
+    } catch (_e) {}
+  }
+  return listings.filter(l => (l.status || "Published") === "Published");
 }
 
 function serializeOrder(row) {
@@ -477,7 +494,7 @@ function materialsCalc({area,floors,rooms,style,wallType,foundationType,roofType
   ];
   return list.map(x=>({...x,total:Math.round(x.qty*x.unitPrice)}));
 }
-function toolsCalc({area,floors}){
+function toolsCalc({area,floors,resolvedRent = rentPerDay}){
   const totalArea = Number(area)*Number(floors);
   const digDays = Math.max(3, Math.min(7, Math.ceil(Number(area)/70)+2));
   const concreteDays = Math.max(3, Math.min(8, Math.ceil(totalArea/75)+1));
@@ -493,12 +510,12 @@ function toolsCalc({area,floors}){
   ];
   if(Number(floors)>=2) tools.push({key:"crane", name:"Kran", category:"Texnika", qty:1, days:craneDays, purpose:"Yuqori qavatga yuk ko‘tarish"});
   return tools.map(t=>{
-    const pricePerDay = rentPerDay[t.key] || 100000;
+    const pricePerDay = resolvedRent[t.key] || rentPerDay[t.key] || 100000;
     const total = pricePerDay * t.qty * t.days;
     return {...t, pricePerDay, total};
   });
 }
-function mastersCalc({area,floors,wallType,roofType,city,geometry}){
+function mastersCalc({area,floors,wallType,roofType,city,geometry,resolvedMasterRates = {}}){
   const totalArea = geometry ? Number(geometry.totalFloorAreaM2 || Number(area)*Number(floors)) : Number(area)*Number(floors);
   const region = cityCoef(city);
   const wallArea = geometry
@@ -525,7 +542,8 @@ function mastersCalc({area,floors,wallType,roofType,city,geometry}){
   };
   return masterCatalog.map(m=>{
     const n = need[m.key] || {qty:1, basis:""};
-    const regionalRate = Math.round(m.rate * region.factor);
+    const baseRate = resolvedMasterRates[m.key] || m.rate;
+    const regionalRate = Math.round(baseRate * region.factor);
     const total = Math.round(regionalRate * n.qty);
     return {
       key:m.key, role:m.role, rating:m.rating, city:m.city, phone:m.phone,
@@ -549,15 +567,37 @@ function buildStageCosts({materials, workCost, rentCost, transportCost}){
     { key:"pardoz", name:"5. Deraza, eshik va ichki pardoz", cost: Math.round(byStage.pardoz + workCost * 0.25 + extra * 0.10) }
   ];
 }
-function buildBudgetTiers({totalCost, totalArea}){
-  const make = (key, title, factor, desc) => {
-    const cost = Math.round(totalCost * factor);
-    return { key, title, cost, perSqm: Math.round(cost / Math.max(1, totalArea)), desc };
-  };
+function buildBudgetTiers({totalCost, totalArea, wallType = "brick", materials = [], priceSources = {}}){
+  let econDelta = 0;
+  let premDelta = 0;
+  let marketSpreadCount = 0;
+  for (const m of materials) {
+    const k = m.key === "brick" ? (wallType || "brick") : m.key;
+    const src = priceSources[k];
+    if (src && src.sampleCount >= 2 && src.effectivePrice > 0) {
+      marketSpreadCount += 1;
+      econDelta += m.total * ((src.p25 / src.effectivePrice) - 1);
+      premDelta += m.total * ((src.p75 / src.effectivePrice) - 1);
+    } else {
+      econDelta += m.total * -0.16;
+      premDelta += m.total * 0.24;
+    }
+  }
+  const nonMaterialCost = Math.max(0, totalCost - materials.reduce((s, m) => s + Number(m.total || 0), 0));
+  const econCost = Math.round(totalCost + econDelta - nonMaterialCost * 0.14);
+  const premCost = Math.round(totalCost + premDelta + nonMaterialCost * 0.20);
+  const make = (key, title, cost, desc) => ({
+    key,
+    title,
+    cost: Math.max(1000000, cost),
+    perSqm: Math.round(Math.max(1000000, cost) / Math.max(1, totalArea)),
+    marketBacked: marketSpreadCount > 0,
+    desc
+  });
   return [
-    make("ekonom", "Ekonom", 0.84, "Gazoblok / iqtisodiy tom va bazaviy pardoz bilan tejamkor variant"),
-    make("standart", "Standart", 1.0, "Tanlangan parametrlar bo‘yicha muvozanatli me’yoriy smeta"),
-    make("premium", "Premium", 1.24, "Kuchaytirilgan izolyatsiya, premium fasad va to‘liq dizayn pardoz")
+    make("ekonom", "Ekonom", econCost, marketSpreadCount ? "Bozordagi arzon takliflar (P25) va tejamkor pardoz" : "Gazoblok / iqtisodiy tom va bazaviy pardoz bilan tejamkor variant"),
+    make("standart", "Standart", Math.round(totalCost), marketSpreadCount ? "Shahardagi do‘konlar medianasi va me’yoriy smeta" : "Tanlangan parametrlar bo‘yicha muvozanatli me’yoriy smeta"),
+    make("premium", "Premium", premCost, marketSpreadCount ? "Yuqori segment (P75) materiallar va to‘liq dizayn pardoz" : "Kuchaytirilgan izolyatsiya, premium fasad va to‘liq dizayn pardoz")
   ];
 }
 function matchSuppliers(materials, tools, city){
@@ -1303,7 +1343,18 @@ app.post("/api/plan", aiLimiter, async (req,res)=>{
     const project = normalizeProject(req.body);
     const {prompt,area,floors,rooms,budget,city,style,user,wallType,foundationType,roofType,seismicZone}=project;
     const region = cityCoef(city);
-    const activePrices = await getLivePrices();
+    const [activePrices, publishedListings] = await Promise.all([
+      getLivePrices(),
+      getPublishedListingsForPricing()
+    ]);
+    const pricing = resolveMarketplacePricing({
+      listings: publishedListings,
+      city,
+      regionFactor: region.factor,
+      basePrices: activePrices,
+      rentPerDay,
+      masterCatalog
+    });
     const plan2d = req.body?.plan2d && Array.isArray(req.body.plan2d.floors) ? req.body.plan2d : null;
     const engineering = {
       wallThickness: req.body?.wallThickness,
@@ -1311,19 +1362,46 @@ app.post("/api/plan", aiLimiter, async (req,res)=>{
       slabType: req.body?.slabType,
       roofPitch: req.body?.roofPitch
     };
-    const { materials, boq, geometry } = calculateBoqEstimate({
+    const { materials: rawMaterials, boq, geometry } = calculateBoqEstimate({
       project,
       plan2d,
       engineering,
-      activePrices,
+      activePrices: pricing.resolvedMaterials,
       wallProfiles,
       foundationProfiles,
       roofProfiles,
       seismicCoef,
       cityCoef
     });
-    const tools=toolsCalc({area:Number(area),floors:Number(floors)});
-    const masters=mastersCalc({area:Number(area),floors:Number(floors),wallType,roofType,city,geometry});
+    const includeContact = Boolean(req.user);
+    const maskOffers = offers => (offers || []).map(o => ({
+      ...o,
+      phone: includeContact ? o.phone : maskPhoneForGuest(o.phone),
+      phoneLocked: !includeContact
+    }));
+    const materials = rawMaterials.map(m => {
+      const lookupKey = m.key === "brick" ? (wallType || "brick") : m.key;
+      const src = pricing.priceSources[lookupKey] || null;
+      return {
+        ...m,
+        catalogKey: lookupKey,
+        priceSource: src ? { sourceType: src.sourceType, sourceLabel: src.sourceLabel, sampleCount: src.sampleCount } : null,
+        marketOffers: maskOffers(pricing.offersByKey[lookupKey])
+      };
+    });
+    const tools = toolsCalc({area:Number(area),floors:Number(floors),resolvedRent:pricing.resolvedRent}).map(t => ({
+      ...t,
+      priceSource: pricing.priceSources[t.key]?.sourceLabel || null,
+      marketOffers: maskOffers(pricing.offersByKey[t.key])
+    }));
+    const masters = mastersCalc({area:Number(area),floors:Number(floors),wallType,roofType,city,geometry,resolvedMasterRates:pricing.resolvedMasterRates}).map(ms => {
+      const k = ms.key === "concrete" ? "concrete_work" : ms.key;
+      return {
+        ...ms,
+        priceSource: pricing.priceSources[k]?.sourceLabel || null,
+        marketOffers: maskOffers(pricing.offersByKey[k])
+      };
+    });
     const suppliersMatched=matchSuppliers(materials,tools,city);
     const pred=prediction({area,floors});
     const materialTotal=materials.reduce((s,m)=>s+m.total,0);
@@ -1334,7 +1412,7 @@ app.post("/api/plan", aiLimiter, async (req,res)=>{
     const totalArea = geometry?.totalFloorAreaM2 || (Number(area) * Number(floors));
     const promptAnalysis = parsePromptIntent(prompt);
     const stageCosts = buildStageCosts({materials, workCost, rentCost, transportCost});
-    const tiers = buildBudgetTiers({totalCost, totalArea});
+    const tiers = buildBudgetTiers({totalCost, totalArea, wallType, materials, priceSources: pricing.priceSources});
     const assessment = imoraAssessment({project,materials,tools,pred,materialTotal,totalCost,suppliersMatched});
 
     const fallbackText = localAiAdvice({project,materials,tools,pred,materialTotal,totalCost,suppliersMatched,assessment,promptAnalysis});
@@ -1342,7 +1420,6 @@ app.post("/api/plan", aiLimiter, async (req,res)=>{
       {project,materials,tools,costs:{materialTotal,workCost,rentCost,transportCost,totalCost},stageCosts,assessment,promptAnalysis},
       fallbackText
     );
-    const includeContact = Boolean(req.user);
     const safeSuppliers = includeContact
       ? suppliersMatched
       : suppliersMatched.map(s => ({ ...s, phone: maskPhoneForGuest(s.phone), phoneLocked: true }));
@@ -1353,6 +1430,7 @@ app.post("/api/plan", aiLimiter, async (req,res)=>{
     res.json({
       project,materials,boq,tools,masters:safeMasters,prediction:pred,suppliers:safeSuppliers,assessment,
       knowledgeRules:assessment.knowledgeRules,stageCosts,tiers,promptAnalysis,
+      marketPricing: pricing.marketSummary,
       costs:{materialTotal,workCost,rentCost,transportCost,totalCost},
       aiText: aiResult.text,
       aiProvider: aiResult.provider,
@@ -1567,6 +1645,7 @@ app.post("/api/listings", requireAuth, async (req,res)=>{
     const unit = cleanText(req.body.unit, "dona");
     const city = cleanText(req.body.city, req.user?.city || "Toshkent");
     const note = cleanText(req.body.note);
+    const catalogKey = inferCatalogKey({ type, title, catalogKey: cleanText(req.body.catalogKey) });
     const ownerPhone = cleanText(req.user?.phone || req.body.owner?.phone || phone, "");
 
     if (hasSupabase()) {
@@ -1577,6 +1656,7 @@ app.post("/api/listings", requireAuth, async (req,res)=>{
           business,
           type,
           type_label: listingTypeLabels[type],
+          catalog_key: catalogKey || null,
           title,
           price,
           unit,
@@ -1599,6 +1679,7 @@ app.post("/api/listings", requireAuth, async (req,res)=>{
       business,
       type,
       typeLabel: listingTypeLabels[type],
+      catalogKey,
       title,
       price,
       unit,
@@ -1637,6 +1718,7 @@ app.put("/api/listings/:id", requireAuth, async (req,res)=>{
     const unit = cleanText(req.body.unit, "dona");
     const city = cleanText(req.body.city, req.user?.city || "Toshkent");
     const note = cleanText(req.body.note);
+    const catalogKey = inferCatalogKey({ type, title, catalogKey: cleanText(req.body.catalogKey) });
 
     if (hasSupabase()) {
       const listingId = Number(req.params.id);
@@ -1665,6 +1747,7 @@ app.put("/api/listings/:id", requireAuth, async (req,res)=>{
           business,
           type,
           type_label: listingTypeLabels[type],
+          catalog_key: catalogKey || null,
           title,
           price,
           unit,
@@ -1698,6 +1781,7 @@ app.put("/api/listings/:id", requireAuth, async (req,res)=>{
       business,
       type,
       typeLabel: listingTypeLabels[type],
+      catalogKey,
       title,
       price,
       unit,

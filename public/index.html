@@ -1056,6 +1056,20 @@
   </div>
 </section>
 
+<div id="marketOfferModal" class="offerModalBackdrop hidden" onclick="if(event.target===this) closeMaterialOffersModal()">
+  <div class="offerModalCard">
+    <div class="canvasHead" style="margin-bottom:10px">
+      <div>
+        <span class="badge">Jonli Marketplace Do‘konlari</span>
+        <h3 id="offerModalTitle" style="margin:6px 0 2px">Material takliflari</h3>
+        <small id="offerModalSub" style="color:var(--muted)"></small>
+      </div>
+      <button type="button" class="sideCloseBtn" style="display:inline-flex" onclick="closeMaterialOffersModal()" aria-label="Yopish">✕</button>
+    </div>
+    <div id="offerModalList" class="offerModalList"></div>
+  </div>
+</div>
+
 <section id="page-equipment" class="page">
   <button type="button" class="back" onclick="goBackWorkspace()">← Ortga</button>
   <div class="pageHead"><span class="badge">Texnika va ustalar</span><h2>Ijara texnikasi va ustalar</h2><p>Loyiha hajmiga qarab kerakli texnika, ijara narxi va ustalar chiqadi. To‘g‘ridan-to‘g‘ri band qilishingiz mumkin.</p></div>
@@ -1115,10 +1129,11 @@
           </div>
         </div>
         <div class="grid2">
-          <div><label>Tur</label><select id="listingType"><option value="material">Material sotuvchi</option><option value="equipment">Texnika ijara</option><option value="service">Usta / brigada</option></select></div>
-          <div><label>Mahsulot yoki xizmat</label><input id="listingTitle" placeholder="M400 sement, ekskavator, suvoqchi"></div>
+          <div><label>Tur</label><select id="listingType" onchange="syncListingCatalogOptions()"><option value="material">Material sotuvchi</option><option value="equipment">Texnika ijara</option><option value="service">Usta / brigada</option></select></div>
+          <div><label>BOQ standart kategoriyasi</label><select id="listingCatalogKey" onchange="onListingCatalogChange(this.value)"></select></div>
         </div>
-        <div class="grid2"><div><label>Narx (so‘m)</label><input id="listingPrice" type="number" value="68000"></div><div><label>Birlik</label><input id="listingUnit" placeholder="qop / kun / m²" value="qop"></div></div>
+        <label>Mahsulot yoki xizmat nomi</label><input id="listingTitle" placeholder="M400 sement, Pishiq g‘isht, Ekskavator">
+        <div class="grid2"><div><label>Narx (so‘m)</label><input id="listingPrice" type="number" value="68000"></div><div><label>Birlik (BOQ standarti)</label><input id="listingUnit" placeholder="qop / dona / kun / m²" value="qop"></div></div>
         <div class="grid2"><div><label>Ombor / quvvat</label><input id="listingStock" type="number" value="1000"></div><div><label>Telefon</label><input id="listingPhone" placeholder="+998 90 123 45 67"></div></div>
         <label>Izoh</label><textarea id="listingNote" placeholder="Yetkazib berish, kafolat, hudud yoki ish tajribasi"></textarea>
         <button id="listingSubmit" onclick="createListing()" class="btn full">E’lonni joylash</button>

@@ -142,6 +142,7 @@ function toggleDesktopSidebar() {
 }
 
 window.addEventListener("DOMContentLoaded", () => {
+  if (typeof syncListingCatalogOptions === "function") syncListingCatalogOptions();
   const layout = document.querySelector(".appLayout");
   if (layout) {
     try {
@@ -1060,6 +1061,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function prefillProviderFormDefaults() {
+  if (typeof syncListingCatalogOptions === "function") syncListingCatalogOptions();
   if (!currentUser) return;
   if (byId("listingBusiness") && !byId("listingBusiness").value.trim()) {
     byId("listingBusiness").value = currentUser.name || "";
@@ -2159,6 +2161,7 @@ function renderProjectOutput(data) {
           <span class="resKpiPill gold">💰 Umumiy smeta: <b>${compactMillion(displayCost)} so‘m</b></span>
           <span class="resKpiPill">⏱ Muddat: <b>${prediction.months || 6} oy</b></span>
           <span class="resKpiPill">👷 Brigada: <b>${prediction.workers || 5} usta</b></span>
+          ${data.marketPricing?.summaryLabel ? `<span class="resKpiPill" title="Smeta narx manbasi">📊 ${escapeHtml(data.marketPricing.summaryLabel)}</span>` : ""}
         </div>
       </div>
       <div class="resExecActions">
@@ -2322,22 +2325,110 @@ function renderMaterialsTable(materials, supplier) {
   if (!tableBody) return;
 
   tableBody.innerHTML = materials.map((material, index) => {
-    const stock = supplier?.stock?.[material.key] || 0;
+    const offers = Array.isArray(material.marketOffers) ? material.marketOffers : [];
+    const bestOffer = offers[0] || null;
+    const stock = bestOffer ? Number(bestOffer.stock || 0) : (supplier?.stock?.[material.key] || 0);
     const hasEnoughStock = stock >= material.qty;
+    const src = material.priceSource;
+    const isLiveSrc = src && (src.sourceType === "city-market" || src.sourceType === "national-market");
 
     return `
       <tr>
         <td><b>${escapeHtml(material.name)}</b></td>
-        <td>${escapeHtml(material.type)}<br><small>${escapeHtml(material.basis || "")}</small></td>
+        <td>
+          ${escapeHtml(material.type)}<br><small>${escapeHtml(material.basis || "")}</small>
+          ${src?.sourceLabel ? `<br><span class="priceSourceTag ${isLiveSrc ? "live" : ""}">${escapeHtml(src.sourceLabel)}</span>` : ""}
+        </td>
         <td>${material.qty.toLocaleString("uz-UZ")} ${escapeHtml(material.unit)}</td>
         <td><b>${escapeHtml(material.packLabel || "-")}</b>${material.wastePct ? `<br><small>+${material.wastePct}% zaxira</small>` : ""}</td>
         <td><b>${money(material.total)}</b></td>
-        <td>${escapeHtml(supplier?.name || "-")}<br><small>Ombor: ${stock.toLocaleString("uz-UZ")}</small></td>
+        <td>
+          ${bestOffer
+            ? `<b>🏪 ${escapeHtml(bestOffer.business)}</b><br><small>${money(bestOffer.normalizedPrice)} / ${escapeHtml(material.unit)} · Ombor: ${stock.toLocaleString("uz-UZ")}</small><br><button type="button" class="marketChooseBtn" onclick="openMaterialOffersModal(${index})">Do‘kon tanlash (${offers.length})</button>`
+            : `${escapeHtml(supplier?.name || "-")}<br><small>Ombor: ${stock.toLocaleString("uz-UZ")}</small>`
+          }
+        </td>
         <td><span class="status ${hasEnoughStock ? "ok" : "bad"}">${hasEnoughStock ? "Bor" : "Yetmaydi"}</span></td>
-        <td><button class="ord" id="ord${index}" onclick="orderMaterial(${index})">Buyurtma</button></td>
+        <td><button class="ord" id="ord${index}" onclick="${offers.length ? `openMaterialOffersModal(${index})` : `orderMaterial(${index})`}">${offers.length ? "Tanlash" : "Buyurtma"}</button></td>
       </tr>
     `;
   }).join("");
+}
+
+function openMaterialOffersModal(materialIndex) {
+  const material = currentPlan?.materials?.[materialIndex];
+  const modal = byId("marketOfferModal");
+  if (!material || !modal) return;
+
+  const offers = Array.isArray(material.marketOffers) ? material.marketOffers : [];
+  setText("offerModalTitle", `${material.name} — Do‘kon takliflari`);
+  setText(
+    "offerModalSub",
+    `Kerakli hajm: ${Number(material.qty).toLocaleString("uz-UZ")} ${material.unit} (${material.packLabel || "-"}) · ${material.priceSource?.sourceLabel || "Bozor takliflari"}`
+  );
+
+  const list = byId("offerModalList");
+  if (list) {
+    list.innerHTML = offers.length
+      ? offers.map((offer, oi) => {
+          const estTotal = Math.round(Number(offer.normalizedPrice || material.unitPrice) * Number(material.qty || 1));
+          const locked = !currentUser || offer.phoneLocked;
+          return `
+            <div class="offerStoreRow">
+              <div>
+                <b>${escapeHtml(offer.business)} · ${escapeHtml(offer.city)}</b>
+                <small>${escapeHtml(offer.title)} · ${money(offer.price)} / ${escapeHtml(offer.unit)} (${money(offer.normalizedPrice)} / ${escapeHtml(material.unit)})</small>
+                <small>Ombor: ${Number(offer.stock || 0).toLocaleString("uz-UZ")} · Aloqa: ${locked ? "+998 •• ••• •• ••" : escapeHtml(offer.phone || "-")}</small>
+              </div>
+              <div style="text-align:right">
+                <div style="font-weight:800;color:var(--navy);margin-bottom:6px">${money(estTotal)}</div>
+                ${locked
+                  ? `<button type="button" class="btn small" onclick="closeMaterialOffersModal(); requireRegisteredUser('Do‘kon raqamini ko‘rish va buyurtma berish uchun ro‘yxatdan o‘ting.', 'market')">🔓 Kirish / Buyurtma</button>`
+                  : `<button type="button" class="ord" id="offerOrd_${materialIndex}_${oi}" onclick="orderMaterialFromOffer(${materialIndex}, ${oi})">Shu do‘kondan buyurtma</button>`
+                }
+              </div>
+            </div>
+          `;
+        }).join("")
+      : `<p>Bu material uchun hozircha mos do‘kon topilmadi.</p>`;
+  }
+  modal.classList.remove("hidden");
+}
+
+function closeMaterialOffersModal() {
+  byId("marketOfferModal")?.classList.add("hidden");
+}
+
+async function orderMaterialFromOffer(materialIndex, offerIndex) {
+  if (!requireRegisteredUser("Do‘kondan buyurtma berish uchun ro‘yxatdan o‘ting.", "market")) return;
+  const material = currentPlan?.materials?.[materialIndex];
+  const offer = material?.marketOffers?.[offerIndex];
+  if (!material || !offer) return;
+
+  const estTotal = Math.round(Number(offer.normalizedPrice || material.unitPrice) * Number(material.qty || 1));
+  const btn = setButtonBusy(`offerOrd_${materialIndex}_${offerIndex}`);
+  const result = await postJson("/api/order", {
+    item: `${material.name} (${offer.title})`,
+    qty: `${material.qty} ${material.unit}`,
+    supplier: offer.business,
+    price: estTotal,
+    phone: offer.phone,
+    listingId: offer.id,
+    providerPhone: offer.phone,
+    user: currentUser
+  });
+
+  if (result.error) {
+    showToast(result.error, false);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Shu do‘kondan buyurtma";
+    }
+    return;
+  }
+
+  showToast(`${offer.business} ga buyurtma yuborildi (${result.order.id})`);
+  markButtonDone(btn, "Buyurtma berildi");
 }
 
 function renderSuppliers(suppliers) {
@@ -2863,10 +2954,74 @@ function renderProviderOrders() {
   `).join("");
 }
 
+const MARKET_CATALOG_OPTIONS = {
+  material: [
+    { key: "brick", label: "Pishiq g‘isht (dona)", unit: "dona", sample: "Pishiq g‘isht M150" },
+    { key: "gazoblock", label: "Gazoblok / Penoblok (blok)", unit: "blok", sample: "Gazoblok 600×300×200" },
+    { key: "monolith", label: "Monolit / Karkas blok (blok)", unit: "blok", sample: "Monolit karkas bloki" },
+    { key: "cement", label: "Sement M400/M500 (50 kg qop)", unit: "qop", sample: "M400 Sement 50 kg" },
+    { key: "concrete", label: "Tayyor beton M250/M300 (m³)", unit: "m³", sample: "Tayyor beton M300" },
+    { key: "rebar", label: "Armatura A500C (tonna)", unit: "tonna", sample: "Armatura A500C 12mm" },
+    { key: "sand", label: "Qurilish qumi (m³)", unit: "m³", sample: "Yuvilgan daryo qumi" },
+    { key: "gravel", label: "Shag‘al / Sheben (m³)", unit: "m³", sample: "5-20 fraksiya shag‘al" },
+    { key: "roof", label: "Tom qoplama (m²)", unit: "m²", sample: "Metallocherepitsa 0.45mm" },
+    { key: "insulation", label: "Issiqlik / Gidroizolyatsiya (m²)", unit: "m²", sample: "Bazalt plita 50mm" },
+    { key: "windows", label: "Deraza / Eshik (ta)", unit: "ta", sample: "PVC energotejamkor deraza" },
+    { key: "engineering", label: "Elektr va santexnika to‘plami (m²)", unit: "m²", sample: "Elektr + santexnika komplekt" },
+    { key: "finishing", label: "Ichki pardoz / Kafel (m²)", unit: "m²", sample: "Kafel va pardoz paketi" }
+  ],
+  equipment: [
+    { key: "excavator", label: "Ekskavator (kun)", unit: "kun", sample: "Ekskavator ijarasi" },
+    { key: "mixer", label: "Beton mikser (kun)", unit: "kun", sample: "Beton mikser 7 m³" },
+    { key: "truck", label: "Yuk mashina / Samosval (kun)", unit: "kun", sample: "HOWO samosval" },
+    { key: "crane", label: "Avtokran (kun)", unit: "kun", sample: "Avtokran 25t" },
+    { key: "tools", label: "Qurilish asboblari (kun)", unit: "kun", sample: "Perforator va lazer nivelir" }
+  ],
+  service: [
+    { key: "foundation", label: "Poydevorchi brigada (loyiha)", unit: "loyiha", sample: "Poydevor quyish brigadasi" },
+    { key: "mason", label: "G‘isht teruvchi / banno (m²)", unit: "m²", sample: "G‘isht va gazoblok terish" },
+    { key: "concrete_work", label: "Beton ustasi (loyiha)", unit: "loyiha", sample: "Monolit va kamar betonlash" },
+    { key: "roofer", label: "Tom yopuvchi usta (m²)", unit: "m²", sample: "Tom yopish brigadasi" },
+    { key: "electric", label: "Elektrik (m²)", unit: "m²", sample: "Ichki elektr montaji" },
+    { key: "plumber", label: "Santexnik (m²)", unit: "m²", sample: "Santexnika va issiq pol" },
+    { key: "plaster", label: "Suvoqchi / Pardozchi (m²)", unit: "m²", sample: "Suvoq va malyar ishlari" },
+    { key: "tiler", label: "Kafel ustasi (m²)", unit: "m²", sample: "Kafel terish xizmati" }
+  ]
+};
+
+function syncListingCatalogOptions(selectedKey = "") {
+  const typeEl = byId("listingType");
+  const catEl = byId("listingCatalogKey");
+  if (!typeEl || !catEl) return;
+  const list = MARKET_CATALOG_OPTIONS[typeEl.value] || MARKET_CATALOG_OPTIONS.material;
+  catEl.innerHTML = `<option value="">Avtomatik aniqlash</option>` +
+    list.map(opt => `<option value="${opt.key}">${escapeHtml(opt.label)}</option>`).join("");
+  if (selectedKey && list.some(o => o.key === selectedKey)) {
+    catEl.value = selectedKey;
+  } else if (!selectedKey && list[0]) {
+    catEl.value = list[0].key;
+    onListingCatalogChange(list[0].key, true);
+  }
+}
+
+function onListingCatalogChange(key, keepTitle = false) {
+  const typeEl = byId("listingType");
+  const list = MARKET_CATALOG_OPTIONS[typeEl?.value || "material"] || [];
+  const item = list.find(o => o.key === key);
+  if (!item) return;
+  const unitEl = byId("listingUnit");
+  if (unitEl) unitEl.value = item.unit;
+  const titleEl = byId("listingTitle");
+  if (titleEl && !keepTitle && !titleEl.value.trim()) {
+    titleEl.placeholder = item.sample;
+  }
+}
+
 function listingPayloadFromForm() {
   return {
     business: inputValue("listingBusiness").trim() || currentUser?.name,
     type: inputValue("listingType"),
+    catalogKey: inputValue("listingCatalogKey"),
     title: inputValue("listingTitle").trim(),
     price: inputNumber("listingPrice"),
     unit: inputValue("listingUnit").trim(),
@@ -2881,6 +3036,7 @@ function listingPayloadFromForm() {
 function fillListingForm(item) {
   byId("listingBusiness").value = item.business || "";
   byId("listingType").value = item.type || "material";
+  syncListingCatalogOptions(item.catalogKey || "");
   if (byId("listingCity") && item.city) byId("listingCity").value = item.city;
   byId("listingTitle").value = item.title || "";
   byId("listingPrice").value = item.price || 0;
