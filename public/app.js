@@ -2671,7 +2671,6 @@ function projectCard(project, index, compact = false) {
   const p = data.project || {};
   const totalArea = Math.round(Number(p.area || 0) * Number(p.floors || 1));
   const totalCost = data.costs?.totalCost || 0;
-  const months = data.prediction?.months || 0;
   return `
     <div class="projectCard">
       <div class="projectImage">
@@ -2685,7 +2684,6 @@ function projectCard(project, index, compact = false) {
           <div class="projectActions">
             <button onclick="restoreProject(${index}, 'result')" class="ord">AI xulosa</button>
           </div>
-          <small>${months ? `${months} oy taxmin` : "Smeta va maslahat saqlangan"}</small>
         `}
       </div>
     </div>
