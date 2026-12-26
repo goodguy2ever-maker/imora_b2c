@@ -27,8 +27,13 @@
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 
+html {
+  overflow-x: hidden;
+}
+
 body {
   margin: 0;
+  overflow-x: hidden;
   font-family: "Plus Jakarta Sans", Inter, system-ui, -apple-system, sans-serif;
   background-color: var(--bg);
   background-image: var(--grid-pattern);
@@ -5193,7 +5198,7 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
 
 .srLayout {
   display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
   gap: 16px;
   align-items: start;
 }
@@ -5201,6 +5206,8 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
 .srFormCard,
 .srMinePanel {
   padding: 20px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .srFormHeader,
@@ -5301,6 +5308,14 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
   background: #f1f5f9;
   color: var(--navy);
   flex-shrink: 0;
+}
+
+.srTypeIcon svg {
+  width: 20px;
+  height: 20px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
 }
 
 .srTypeCard.active .srTypeIcon {
