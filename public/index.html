@@ -1817,6 +1817,24 @@
 </main>
 </div>
 </div>
+<script>
+try {
+  if (localStorage.getItem("imora_user")) {
+    var lp = document.getElementById("landingPage");
+    var ap = document.getElementById("app");
+    if (lp) lp.classList.add("hidden");
+    if (ap) ap.classList.remove("hidden");
+    var sp = sessionStorage.getItem("imora_active_page");
+    if (sp) {
+      var targetSec = document.getElementById("page-" + sp);
+      if (targetSec) {
+        document.querySelectorAll("#app .page").forEach(function (el) { el.classList.remove("active"); });
+        targetSec.classList.add("active");
+      }
+    }
+  }
+} catch (_e) {}
+</script>
 <script src="app.js"></script>
 <script src="service-requests.js"></script>
 <script src="planner3d.js"></script>

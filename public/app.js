@@ -1521,6 +1521,7 @@ function openProviderTab(tabName = "overview", options = {}) {
     if (providerTabHistory.length > 20) providerTabHistory.shift();
   }
   activeProviderTab = tabName;
+  try { sessionStorage.setItem("imora_active_pvtab", tabName); } catch (_e) {}
   if (currentActivePage !== "provider" && canOpenPage("provider")) {
     openPage("provider", { fromBack: options.fromBack });
   }
@@ -1704,21 +1705,28 @@ async function enterApp() {
   if (isProviderOnly) {
     adaptProviderSidebarAndTabs();
     prefillProviderFormDefaults();
-    openHome();
     if (window.innerWidth > 1050) {
       document.querySelector(".appLayout")?.classList.add("sidebarCollapsed");
     }
-    openProviderTab(activeProviderTab === "listings" ? "overview" : (activeProviderTab || "overview"));
+    const savedPvTab = (() => { try { return sessionStorage.getItem("imora_active_pvtab") || ""; } catch (_e) { return ""; } })();
+    const targetPvTab = savedPvTab || (activeProviderTab === "listings" ? "overview" : (activeProviderTab || "overview"));
+    openProviderTab(targetPvTab);
     localStorage.removeItem(STORAGE_GUEST_PLAN_KEY);
     loadPartnerDashboard();
     return;
   }
 
-  // Open home/target immediately, load customer data in parallel
+  // Open target/saved page immediately, load customer data in parallel
   const returnTarget = pendingAuthReturnPage;
   pendingAuthReturnPage = "";
+  const savedPage = (() => { try { return sessionStorage.getItem("imora_active_page") || ""; } catch (_e) { return ""; } })();
   if (returnTarget && canOpenPage(returnTarget)) {
     openPage(returnTarget);
+  } else if (savedPage && savedPage !== "landing" && canOpenPage(savedPage)) {
+    openPage(savedPage);
+    if (savedPage === "result" && currentPlan?.project) {
+      renderResult(currentPlan);
+    }
   } else {
     openHome();
   }
@@ -1835,6 +1843,10 @@ async function logout() {
   localStorage.removeItem(STORAGE_TOKEN_KEY);
   localStorage.removeItem(STORAGE_SESSION_META_KEY);
   localStorage.removeItem("imora_partner_profile");
+  try {
+    sessionStorage.removeItem("imora_active_page");
+    sessionStorage.removeItem("imora_active_pvtab");
+  } catch (_e) {}
   location.reload();
 }
 
@@ -1855,6 +1867,7 @@ function openPage(name, options = {}) {
     if (pageHistory.length > 20) pageHistory.shift();
   }
   currentActivePage = name;
+  try { sessionStorage.setItem("imora_active_page", name); } catch (_e) {}
   document.querySelectorAll(".page").forEach(page => page.classList.remove("active"));
   byId(`page-${name}`)?.classList.add("active");
   updateSidebarActive(name);
