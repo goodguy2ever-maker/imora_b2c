@@ -2119,7 +2119,8 @@ function generateUpperFloorSchematicSvg(floorData, floorNumber, totalFloors, pro
     const sy = y => +(oy + (Number(y || 0) - minY) * scale).toFixed(1);
 
     const roomsMarkup = rooms.map(r => {
-      const fill = r.zoneTone === "wet" ? "#dbeafe" : (r.zoneTone === "outdoor" ? "#f1f5f9" : "#eef6ff");
+      const fill = r.zoneTone === "wet" ? "#EFE4D4" : ((r.zoneTone === "service" || r.zoneTone === "outdoor") ? "#F6EFE3" : "#FCFBF7");
+      const label = escapeHtml(r.label || r.name || ({ bedroom: "Yotoqxona", bathroom: "Sanuzel", wc: "Hojatxona", living: "Mehmonxona", kitchen: "Oshxona", hallway: "Koridor", study: "Kabinet", wardrobe: "Garderob", utility: "Qozonxona", entry: "Kirish", terrace: "Terrasa" }[r.category] || "Xona"));
       if (Array.isArray(r.polygon) && r.polygon.length >= 3) {
         const pts = r.polygon.map(p => `${sx(p.x)},${sy(p.y)}`).join(" ");
         const cx = r.polygon.reduce((s, p) => s + Number(p.x || 0), 0) / r.polygon.length;
@@ -2128,7 +2129,27 @@ function generateUpperFloorSchematicSvg(floorData, floorNumber, totalFloors, pro
           const n = r.polygon[(idx + 1) % r.polygon.length];
           return acc + (Number(p.x) * Number(n.y) - Number(n.x) * Number(p.y));
         }, 0) / 2).toFixed(1);
-        return `<polygon points="${pts}" fill="${fill}" stroke="none"/><text x="${sx(cx)}" y="${sy(cy) - 4}" text-anchor="middle" font-size="13" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${escapeHtml(r.label || r.name || "Xona")}</text><text x="${sx(cx)}" y="${sy(cy) + 14}" text-anchor="middle" font-size="12" font-weight="700" font-family="Arial,sans-serif" fill="#475569">${areaVal} m²</text>`;
+        return `<polygon points="${pts}" fill="${fill}" stroke="none"/><text x="${sx(cx)}" y="${sy(cy) - 4}" text-anchor="middle" font-size="13" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${label}</text><text x="${sx(cx)}" y="${sy(cy) + 14}" text-anchor="middle" font-size="12" font-weight="700" font-family="Arial,sans-serif" fill="#475569">${areaVal} m²</text>`;
+      }
+      if (Number.isFinite(Number(r.x)) && Number.isFinite(Number(r.y)) && Number(r.width) > 0 && Number(r.depth) > 0) {
+        const rx = sx(r.x), ry = sy(r.y);
+        const rw = +(Number(r.width) * scale).toFixed(1);
+        const rh = +(Number(r.depth) * scale).toFixed(1);
+        const cx = +(rx + rw / 2).toFixed(1);
+        const cy = +(ry + rh / 2).toFixed(1);
+        const areaVal = Number(r.areaM2 || (Number(r.width) * Number(r.depth))).toFixed(1);
+        let furn = "";
+        if (r.category === "bedroom" && rw > 55 && rh > 55) {
+          const bw = Math.min(rw * 0.56, 62), bh = Math.min(rh * 0.44, 46);
+          furn = `<rect x="${rx + 8}" y="${cy - bh / 2}" width="${bw}" height="${bh}" rx="3" fill="#F4EAD9" stroke="#475569" stroke-width="1"/><rect x="${rx + 11}" y="${cy - bh / 2 + 4}" width="${bw * 0.25}" height="${bh * 0.36}" rx="2" fill="#D8B994" stroke="#475569" stroke-width="0.8"/><rect x="${rx + 11}" y="${cy + 3}" width="${bw * 0.25}" height="${bh * 0.36}" rx="2" fill="#D8B994" stroke="#475569" stroke-width="0.8"/>`;
+        } else if (r.category === "bathroom" && rw > 45 && rh > 45) {
+          furn = `<rect x="${rx + 7}" y="${ry + rh - 26}" width="${Math.min(rw * 0.58, 56)}" height="18" rx="7" fill="#FFFFFF" stroke="#475569" stroke-width="1"/><rect x="${rx + 11}" y="${ry + rh - 22}" width="${Math.min(rw * 0.46, 44)}" height="10" rx="4" fill="#F4EAD9" stroke="#475569" stroke-width="0.8"/>`;
+        } else if (r.category === "wc" && rw > 34 && rh > 36) {
+          furn = `<ellipse cx="${rx + rw - 16}" cy="${ry + 18}" rx="7" ry="9" fill="#FFFFFF" stroke="#475569" stroke-width="1"/>`;
+        } else if (r.category === "study" && rw > 45 && rh > 45) {
+          furn = `<rect x="${rx + 8}" y="${ry + 8}" width="${Math.min(rw * 0.5, 48)}" height="18" rx="2" fill="#F4EAD9" stroke="#475569" stroke-width="1"/>`;
+        }
+        return `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="${fill}" stroke="none"/>${furn}<text x="${cx}" y="${cy - 4}" text-anchor="middle" font-size="13" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${label}</text><text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="12" font-weight="700" font-family="Arial,sans-serif" fill="#475569">${areaVal} m²</text>`;
       }
       return "";
     }).join("");
@@ -2136,8 +2157,8 @@ function generateUpperFloorSchematicSvg(floorData, floorNumber, totalFloors, pro
     const stairsMarkup = stairs.map(st => {
       const x = sx(st.x || minX + spanX * 0.42);
       const y = sy(st.y || minY + 0.4);
-      const w = Math.max(46, Number(st.widthM || 1.2) * scale);
-      const h = Math.max(85, Number(st.lengthM || 2.8) * scale);
+      const w = Math.max(46, Number(st.widthM || st.width || 1.2) * scale);
+      const h = Math.max(85, Number(st.lengthM || st.depth || 2.8) * scale);
       const treads = Array.from({ length: 8 }, (_, k) => {
         const ty = y + (h / 8) * (k + 1);
         return `<line x1="${x}" y1="${ty}" x2="${x + w}" y2="${ty}" stroke="#334155" stroke-width="1"/>`;
@@ -2151,12 +2172,14 @@ function generateUpperFloorSchematicSvg(floorData, floorNumber, totalFloors, pro
     }).join("");
 
     const opMarkup = openings.map(op => {
-      const x = sx(op.cx);
-      const y = sy(op.cy);
+      const cxRaw = op.cx ?? ((Number(op.x1 || 0) + Number(op.x2 || 0)) / 2 || op.x || 0);
+      const cyRaw = op.cy ?? ((Number(op.y1 || 0) + Number(op.y2 || 0)) / 2 || op.y || 0);
+      const x = sx(cxRaw);
+      const y = sy(cyRaw);
       if (op.kind === "window") {
         return `<rect x="${x - 16}" y="${y - 5}" width="32" height="10" fill="#ffffff" stroke="#11182B" stroke-width="1.6"/><line x1="${x - 16}" y1="${y}" x2="${x + 16}" y2="${y}" stroke="#64748b" stroke-width="1.2"/>`;
       }
-      return `<circle cx="${x}" cy="${y}" r="8" fill="#ffffff" stroke="#D48024" stroke-width="1.5"/>`;
+      return `<path d="M ${x - 12} ${y} A 14 14 0 0 1 ${x + 2} ${y - 14} L ${x + 2} ${y} Z" fill="#F3E7D3" fill-opacity="0.55" stroke="#475569" stroke-width="1"/>`;
     }).join("");
 
     const wM = spanX.toFixed(2).replace(".", ",");
@@ -2193,7 +2216,7 @@ function generateUpperFloorSchematicSvg(floorData, floorNumber, totalFloors, pro
           { lbl: "Kabinet / Bolalar xonasi", x: x0 + 400, y: y0 + 230, w: 280, h: 210, a: (flArea * 0.17).toFixed(1) }
         ];
     bodySvg = bedrooms.map(r => `
-      <rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="${r.wet ? "#dbeafe" : "#eef6ff"}" stroke="#11182B" stroke-width="5"/>
+      <rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="${r.wet ? "#EFE4D4" : "#FCFBF7"}" stroke="#11182B" stroke-width="5"/>
       <text x="${r.x + r.w / 2}" y="${r.y + r.h / 2 - 6}" text-anchor="middle" font-size="14" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${r.lbl}</text>
       <text x="${r.x + r.w / 2}" y="${r.y + r.h / 2 + 14}" text-anchor="middle" font-size="13" font-weight="700" font-family="Arial,sans-serif" fill="#475569">${r.a} m²</text>
     `).join("") + `
@@ -2298,7 +2321,6 @@ function buildStampedBlueprintSvg(rawSvg, planData, sheetNum = 1, totalSheets = 
   </svg>
 
   <g id="imora-title-block" transform="translate(766, 784)">
-    <text x="0" y="-8" font-size="11" font-weight="700" font-family="Arial,sans-serif" fill="#64748B">GOST / SHNK BURCHAK SHTAMPI</text>
     <rect x="0" y="0" width="604" height="176" fill="#FFFFFF" stroke="#11182B" stroke-width="2"/>
     <line x1="210" y1="0" x2="210" y2="176" stroke="#11182B" stroke-width="1.5"/>
     <line x1="210" y1="48" x2="604" y2="48" stroke="#11182B" stroke-width="1.2"/>
@@ -2360,12 +2382,13 @@ function downloadStampedBlueprint(format = "png") {
   if (format === "pdf") {
     const win = window.open("", "_blank");
     if (!win) {
-      showToast("Brauzerda pop-up oynaga ruxsat bering yoki PNG/SVG yuklab oling.", false);
+      showToast("Brauzerda pop-up oynaga ruxsat bering yoki SVG yuklab oling.", false);
       return;
     }
-    win.document.write(`<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>IMORA 2D Arxitektura Chizmasi — ${totalArea} m²</title><style>@page{size:A3 landscape;margin:6mm}body{margin:0;display:flex;align-items:center;justify-content:center;background:#fff}svg{width:100%;height:auto;max-height:100vh}</style></head><body>${stamped}<script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`);
+    const allPagesHtml = sheets.map(sh => `<div class="pdfSheet">${sh.svg}</div>`).join("");
+    win.document.write(`<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>IMORA Arxitektura Chizmasi — ${totalArea} m²</title><style>@page{size:A3 landscape;margin:6mm}body{margin:0;background:#fff}.pdfSheet{display:flex;align-items:center;justify-content:center;page-break-after:always}.pdfSheet:last-child{page-break-after:auto}svg{width:100%;height:auto;max-height:100vh}</style></head><body>${allPagesHtml}<script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`);
     win.document.close();
-    showToast("A3 formatdagi PDF chop etish oynasi ochildi!");
+    showToast(`A3 formatdagi PDF (${sheets.length} qavat) chop etish oynasi ochildi!`);
     return;
   }
 
@@ -2481,32 +2504,28 @@ function getPlanValidation(data) {
   };
 }
 
+function isEstimateUnlocked() {
+  return Boolean(currentUser?.isPremium || currentUser?.isAdmin);
+}
+
 function downloadProjectEstimate() {
   if (!requireRegisteredUser("Smeta hisobotini yuklab olish uchun ro‘yxatdan o‘ting.", "result")) return;
   if (!currentPlan?.project) {
     showToast("Avval loyiha smetasini yarating.", false);
     return;
   }
+  if (!isEstimateUnlocked()) {
+    openPremiumLimitModal(true);
+    showToast("To‘liq smeta hisobotini yuklab olish uchun Premium faollashtiring.", false);
+    return;
+  }
 
   const { project, materials = [], costs = {}, aiText = "", boq = null } = currentPlan;
-  const val = getPlanValidation(currentPlan);
   const totalArea = Math.round(boq?.geometrySummary?.totalFloorAreaM2 || (Number(project.area || 0) * Number(project.floors || 1)));
-  const rawSvg = currentPlan.plan2dSvg || window.__imoraPlan2DSvg || "";
-  const stampedSvgHtml = rawSvg ? `<div class="sheetBreak"><h2>2D Arxitektura Rejasi (Burchak shtampi bilan)</h2><div class="svgBox">${buildStampedBlueprintSvg(rawSvg, currentPlan)}</div></div>` : "";
-  const boeHtml = `
-    <div class="boeBox">
-      <h2>Basis of Estimate (Smeta Asosi — ${escapeHtml(val.standardRef || "AACE 31R-03")})</h2>
-      <div class="boeGrid">
-        <div><b>Aniqlik sinfi:</b> ${escapeHtml(val.estimateClass)} (${escapeHtml(val.accuracyRange)})<br><small>${escapeHtml(val.classDesc || "")}</small></div>
-        <div><b>Benchmark validatsiya:</b> ${escapeHtml(val.benchmark.badgeText)} (${val.benchmark.deviationPct >= 0 ? "+" : ""}${val.benchmark.deviationPct}%)<br><small>${escapeHtml(val.benchmark.note || "")}</small></div>
-        <div><b>Hajm asosi (Scope):</b> ${escapeHtml(val.basisOfEstimate.scopeBasis)}</div>
-        <div><b>Narx manbasi:</b> ${escapeHtml(val.basisOfEstimate.pricingBasis)}</div>
-        <div><b>Konstruktiv farazlar:</b> ${(val.basisOfEstimate.assumptions || []).map(a => escapeHtml(a)).join(" · ")}</div>
-        <div><b>Normativ zaxiralar:</b> ${escapeHtml(val.basisOfEstimate.allowances)}</div>
-      </div>
-      <p style="margin:8px 0 6px"><b>Kiritilmagan xarajatlar (Exclusions):</b> ${escapeHtml(val.basisOfEstimate.exclusions)}</p>
-      <div class="boeChecks">${(val.reviewChecks || []).map(c => `<span class="chk ${c.status}">${c.status === "ok" ? "✅" : "⚠️"} ${escapeHtml(c.label)}: ${escapeHtml(c.detail)}</span>`).join("")}</div>
-    </div>`;
+  const sheets = buildBlueprintSheetsForPlan(currentPlan);
+  const stampedSvgHtml = sheets.length
+    ? sheets.map(sh => `<div class="sheetBreak"><h2>Arxitektura Rejasi — ${escapeHtml(sh.label)}</h2><div class="svgBox">${sh.svg}</div></div>`).join("")
+    : "";
   const rowsHtml = materials
     .map(m => `<tr>
       <td><b>${escapeHtml(m.name)}</b><br><small>${escapeHtml(m.basis || "")}</small></td>
@@ -2521,27 +2540,20 @@ function downloadProjectEstimate() {
       <div class="box"><b>Sof devor &amp; Proyomlar:</b><br>${boq.geometrySummary.extNetWallAreaM2} m² · ${boq.geometrySummary.windowsCount} deraza (${boq.geometrySummary.windowsAreaM2} m²)</div>
       <div class="box"><b>Tom &amp; Nam zona:</b><br>Tom ${boq.geometrySummary.roofProjAreaM2} m² · Sanuzel ${boq.geometrySummary.wetAreaM2} m²</div>
     </div>` : "";
-  const html = `<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>IMORA Bill of Quantities Smeta — ${totalArea} m²</title>
+  const html = `<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>IMORA Smeta Vedomosti — ${totalArea} m²</title>
 <style>body{font-family:Segoe UI,Arial,sans-serif;max-width:980px;margin:28px auto;padding:0 20px;color:#11182B}
 h1,h2{color:#11182B;border-bottom:3px solid #D48024;padding-bottom:8px}table{width:100%;border-collapse:collapse;margin:18px 0}
 th,td{border:1px solid #DCE4EF;padding:9px 12px;text-align:left;vertical-align:top}th{background:#11182B;color:#fff}
 small{color:#526079}
 .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}.box{padding:12px;border:1px solid #E4C399;border-radius:10px;background:#FAF5EE}
-.boeBox{padding:14px 16px;border:1px solid #CBD5E1;border-radius:12px;background:#F8FAFC;margin:16px 0}
-.boeBox h2{margin:0 0 10px;font-size:16px}
-.boeGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;font-size:13px}
-.boeChecks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.chk{padding:4px 8px;border-radius:6px;font-size:12px;font-weight:700;background:#ECFDF5;color:#065F46;border:1px solid #A7F3D0}
-.chk.warn{background:#FEF3C7;color:#92400E;border-color:#FCD34D}
 .ai{white-space:pre-line;background:#F4F8FC;padding:14px;border-radius:10px;border:1px solid #DCE4EF}
 .sheetBreak{margin-top:28px;page-break-before:always}
 .svgBox{border:1px solid #DCE4EF;border-radius:10px;overflow:hidden;background:#fff}</style></head>
-<body><h1>IMORA — Muhandislik Bill of Quantities va Qurilish Smeta Vedomosti</h1>
-<p><b>Buyurtmachi:</b> ${escapeHtml(currentUser?.name || "")} (${escapeHtml(currentUser?.phone || "")}) · <b>Shahar:</b> ${escapeHtml(project.city)} · <b>Usul:</b> ${escapeHtml(boq?.methodLabel || "Bill of Quantities")}</p>
+<body><h1>IMORA — Muhandislik Qurilish Smeta Vedomosti</h1>
+<p><b>Buyurtmachi:</b> ${escapeHtml(currentUser?.name || "")} (${escapeHtml(currentUser?.phone || "")}) · <b>Shahar:</b> ${escapeHtml(project.city)}</p>
 <div class="kpi"><div class="box"><b>Maydon:</b><br>${totalArea} m² (${project.floors} qavat)</div>
 <div class="box"><b>Jami smeta:</b><br>${money(costs.totalCost || 0)}</div>
 <div class="box"><b>Materiallar:</b><br>${money(costs.materialTotal || 0)}</div></div>
-${boeHtml}
 ${boqGeoHtml}
 <table><thead><tr><th>Material va asos (QTO)</th><th>Miqdor</th><th>Qadoq / Zakup (Bill of Quantities)</th><th>Summasi</th></tr></thead><tbody>${rowsHtml}</tbody></table>
 <h3>AI Xulosa</h3><div class="ai">${escapeHtml(aiText)}</div>${stampedSvgHtml}</body></html>`;
@@ -2553,7 +2565,7 @@ ${boqGeoHtml}
   a.download = `imora-smeta-${totalArea}m2.html`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast("Smeta va shtampli 2D chizma yuklab olindi!");
+  showToast("Smeta va barcha qavat chizmalari yuklab olindi!");
 }
 
 function handleDownload3DSnapshot() {
@@ -2963,6 +2975,8 @@ function renderProjectOutput(data) {
   const benchMinMln = (val.benchmark.benchMin / 1e6).toFixed(1);
   const benchMaxMln = (val.benchmark.benchMax / 1e6).toFixed(1);
 
+  const unlocked = isEstimateUnlocked();
+  const blurCls = unlocked ? "" : "imoraBlurVal";
   box.classList.remove("hidden");
   box.innerHTML = `
     <div class="resExecBar">
@@ -2970,15 +2984,9 @@ function renderProjectOutput(data) {
         <h2 class="resExecTitle">${floors} qavatli ${escapeHtml(project.style || "Modern")} uy · ${totalArea} m² · ${escapeHtml(project.city || guestCity || "Toshkent")}</h2>
         <div class="resExecPills">
           <span class="resKpiPill gold">Umumiy smeta: <b>${compactMillion(displayCost)} so‘m</b></span>
-          <span class="resKpiPill">Muddat: <b>${prediction.months || 6} oy</b></span>
-          <span class="resKpiPill">Brigada: <b>${prediction.workers || 5} usta</b></span>
-          <span class="resKpiPill ${val.estimateClass === "Class 3" ? "ok" : "warn"}" title="${escapeHtml(val.classDesc || "")}"><b>${escapeHtml(val.estimateClass)}</b> (${escapeHtml(val.accuracyRange)})</span>
-          <span class="resKpiPill ${val.benchmark.status === "passed" ? "ok" : "warn"}" title="${escapeHtml(val.benchmark.note || "")}"><b>${escapeHtml(val.benchmark.badgeText)}</b></span>
-          <span class="resKpiPill" title="Smeta narx manbasi">${escapeHtml(String(data.marketPricing?.summaryLabel || "SHNK bozor bazaviy narxlari").replace(/\s+va\s+Logova/gi, "").replace(/\s*\/\s*Logova/gi, ""))}</span>
         </div>
       </div>
       <div class="resExecActions">
-        <button type="button" class="btn ghost small" onclick="openMapPage('boq')">2GIS Xarita</button>
         <button type="button" class="btn ghost small" onclick="saveCurrentProjectManually()">Saqlash</button>
         <button type="button" class="btn small" onclick="downloadProjectEstimate()">Chop etish / PDF</button>
       </div>
@@ -3015,11 +3023,15 @@ function renderProjectOutput(data) {
         </div>
 
         <div id="result2dPane" class="res2dCard">
+          <div class="blueprintDraftOverlay">
+            <div class="blueprintDraftScan"></div>
+            <div class="aiSpinRing" aria-hidden="true"></div>
+            <b>Arxitektura rejasi chizilmoqda...</b>
+          </div>
           <div class="res2dTopBar">
-            <span class="badge">2D Arxitektura chizmasi · GOST / SHNK</span>
+            <span class="badge">Arxitektura chizmasi</span>
             <div class="resExportMenu">
               <button type="button" class="btn small" onclick="downloadStampedBlueprint('pdf')">PDF (A3)</button>
-              <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('png')">HD PNG</button>
               <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('svg')">SVG</button>
             </div>
           </div>
@@ -3070,43 +3082,30 @@ function renderProjectOutput(data) {
                   <div>
                     <div class="resStageHead">
                       <span>${idx + 1}. ${escapeHtml(stageTitle)} — ${pct}%</span>
-                      <b>${compactMillion(stCost)} so‘m</b>
+                      <b class="${blurCls}">${compactMillion(stCost)} so‘m</b>
                     </div>
                     <div class="resStageTrack"><div class="resStageFill" style="width:${pct}%"></div></div>
                   </div>
                 `;
               }).join("")}
             </div>
+            ${unlocked ? "" : `
+              <div class="imoraPaywallBanner">
+                <div>
+                  <b>🔒 Batafsil smeta yopiq</b>
+                  <small>Har bir bosqich va material summalarini ko‘rish hamda PDF yuklash uchun Premium oling.</small>
+                </div>
+                <button type="button" class="btn small" onclick="openPremiumLimitModal(true)">💎 Premium olish</button>
+              </div>
+            `}
           </div>
 
           <div class="resCtaGroup">
             <button type="button" class="resMarketCta" onclick="openPage('market')">To‘liq Material (Bill of Quantities) va Brigada tanlash →</button>
             <div class="resSubActions">
               <button type="button" class="btn ghost small" onclick="openMapPage('boq')">Eng yaqin do‘konlar</button>
-              <button type="button" class="btn ghost small" onclick="openTenderFromPlan()">Servis uchun ariza</button>
-              <button type="button" class="btn ghost small" onclick="downloadStampedBlueprint('png')">2D Chizma (PNG)</button>
+              <button type="button" class="btn ghost small" onclick="downloadProjectEstimate()">📄 Basis of Estimate / PDF</button>
             </div>
-          </div>
-        </div>
-
-        <div class="resCard resValCard">
-          <div class="resValHead">
-            <h3>Sifat va Validatsiya (${escapeHtml(val.standardRef || "AACE 31R-03")})</h3>
-            <span class="badge">${escapeHtml(val.estimateClass)} · ${escapeHtml(val.accuracyRange)}</span>
-          </div>
-          <div class="resValMetrics">
-            <div>
-              <b>${benchPerSqmMln} mln / m²</b>
-              <small>Hududiy me’yor: ${benchMinMln}–${benchMaxMln} mln/m² (${val.benchmark.deviationPct >= 0 ? "+" : ""}${val.benchmark.deviationPct}%)</small>
-            </div>
-            <span class="status ${val.benchmark.status === "passed" ? "ok" : "warn"}">${escapeHtml(val.benchmark.badgeText)}</span>
-          </div>
-          <div class="resValChecks">
-            ${(val.reviewChecks || []).map(c => `<span class="valCheckPill ${c.status}" title="${escapeHtml(c.detail)}">${c.status === "ok" ? "✅" : "⚠️"} ${escapeHtml(c.label)}</span>`).join("")}
-          </div>
-          <div class="resValFoot">
-            <span>Basis of Estimate PDF hisobotga kiritilgan</span>
-            <button type="button" class="btn ghost small" onclick="downloadProjectEstimate()">📄 Basis of Estimate / PDF</button>
           </div>
         </div>
       </div>
@@ -3162,6 +3161,10 @@ function renderMaterialsTable(materials, _supplier) {
   const tableBody = byId("materialsBody");
   if (!tableBody) return;
 
+  const unlocked = isEstimateUnlocked();
+  const blurCls = unlocked ? "" : "imoraBlurVal";
+  byId("materialCost")?.classList.toggle("imoraBlurVal", !unlocked);
+
   tableBody.innerHTML = materials.map((material, index) => {
     const offers = Array.isArray(material.marketOffers) ? material.marketOffers : [];
     const bestOffer = offers[0] || null;
@@ -3185,10 +3188,10 @@ function renderMaterialsTable(materials, _supplier) {
         </td>
         <td>${material.qty.toLocaleString("uz-UZ")} ${escapeHtml(material.unit)}</td>
         <td><b>${escapeHtml(material.packLabel || "-")}</b>${material.wastePct ? `<br><small>+${material.wastePct}% zaxira</small>` : ""}</td>
-        <td><b>${liveTotal}</b></td>
+        <td><b class="${bestOffer ? blurCls : ""}">${liveTotal}</b></td>
         <td>
           ${bestOffer
-            ? `<b>${escapeHtml(bestOffer.business)}</b><br><small>${money(bestOffer.normalizedPrice)} / ${escapeHtml(material.unit)} · Ombor: ${stock.toLocaleString("uz-UZ")}</small><br><button type="button" class="marketChooseBtn" onclick="openMaterialOffersModal(${index})">Yetkazib beruvchilar (${offers.length})</button>`
+            ? `<b>${escapeHtml(bestOffer.business)}</b><br><small class="${blurCls}">${money(bestOffer.normalizedPrice)} / ${escapeHtml(material.unit)} · Ombor: ${stock.toLocaleString("uz-UZ")}</small><br><button type="button" class="marketChooseBtn" onclick="openMaterialOffersModal(${index})">Yetkazib beruvchilar (${offers.length})</button>`
             : `<span style="color:var(--muted)">Marketda hali yo‘q</span>`
           }
         </td>

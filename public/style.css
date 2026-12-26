@@ -5052,3 +5052,71 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
   color: #FFFFFF;
   border-color: var(--navy);
 }
+
+.imoraBlurVal {
+  filter: blur(6px);
+  -webkit-user-select: none;
+  user-select: none;
+  pointer-events: none;
+  transition: filter .2s ease;
+}
+
+.imoraPaywallBanner {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #11182B 0%, #1E293B 100%);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.imoraPaywallBanner small {
+  color: #CBD5E1;
+  display: block;
+  margin-top: 2px;
+}
+
+.res2dCard {
+  position: relative;
+}
+
+.blueprintDraftOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  border-radius: inherit;
+  background: rgba(250, 248, 244, 0.92);
+  backdrop-filter: blur(4px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  overflow: hidden;
+  animation: draftFadeOut 0.35s ease 0.85s forwards;
+  pointer-events: none;
+}
+
+.blueprintDraftScan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #D48024, #11182B, #D48024, transparent);
+  box-shadow: 0 0 16px rgba(212, 128, 36, 0.65);
+  animation: draftScanSweep 0.95s ease-in-out infinite;
+}
+
+@keyframes draftScanSweep {
+  0% { top: 8%; opacity: 0.3; }
+  50% { top: 88%; opacity: 1; }
+  100% { top: 8%; opacity: 0.3; }
+}
+
+@keyframes draftFadeOut {
+  to { opacity: 0; visibility: hidden; }
+}

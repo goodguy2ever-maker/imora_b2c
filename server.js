@@ -2040,6 +2040,7 @@ app.post("/api/book", requireAuth, async (req,res)=>{
 app.get("/api/marketplace/catalog", async (_req, res) => {
   try {
     const catalog = await getMarketplaceCatalog(false);
+    res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
     res.json({
       regions: UZBEKISTAN_REGIONS,
       categories: catalog.categories,
@@ -2073,6 +2074,7 @@ function matchesSearchFilter(listingDto, searchCtx) {
 }
 
 app.get("/api/map/config", (_req, res) => {
+  res.setHeader("Cache-Control", "public, max-age=300");
   res.json({
     apiKey: process.env.DGIS_API_KEY || process.env.MAP_2GIS_API_KEY || "049b8100-1f2a-45e2-afa7-12449a09277a",
     cityCenters: CITY_CENTERS
