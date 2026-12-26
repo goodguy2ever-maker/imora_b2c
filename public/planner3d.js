@@ -616,39 +616,69 @@ function woodSlatTextureSet() {
 function roofTextureSet(roofType) {
   if (roofType === "metal") {
     const map = makeTexture(512, 512, (ctx, w, h) => {
-      ctx.fillStyle = "#3A4456";
+      ctx.fillStyle = "#2A3342";
       ctx.fillRect(0, 0, w, h);
-      for (let x = 0; x < w; x += 32) {
-        ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
-        ctx.fillRect(x, 0, 5, h);
-        ctx.fillStyle = "rgba(220, 232, 248, 0.22)";
-        ctx.fillRect(x + 5, 0, 4, h);
+      const cols = 16, rows = 8;
+      const cw = w / cols, rh = h / rows;
+      for (let r = 0; r < rows; r++) {
+        const y = r * rh;
+        ctx.fillStyle = "rgba(0,0,0,0.38)";
+        ctx.fillRect(0, y + rh - 5, w, 5);
+        ctx.fillStyle = "rgba(255,255,255,0.12)";
+        ctx.fillRect(0, y, w, 3);
+        for (let c = 0; c < cols; c++) {
+          const x = c * cw;
+          ctx.fillStyle = "rgba(0,0,0,0.28)";
+          ctx.fillRect(x, y, 4, rh);
+          ctx.fillStyle = "rgba(220,235,255,0.16)";
+          ctx.fillRect(x + 4, y + 2, 5, rh - 6);
+        }
       }
-      for (let y = 0; y < h; y += 64) {
-        ctx.fillStyle = "rgba(0,0,0,0.12)";
-        ctx.fillRect(0, y, w, 2);
-      }
-    }, 5, 3, true);
+    }, 6, 4, true);
     const bumpMap = makeTexture(512, 512, (ctx, w, h) => {
-      ctx.fillStyle = "#909090";
+      ctx.fillStyle = "#555555";
       ctx.fillRect(0, 0, w, h);
-      for (let x = 0; x < w; x += 32) {
-        ctx.fillStyle = "#F0F0F0";
-        ctx.fillRect(x + 2, 0, 6, h);
+      const cols = 16, rows = 8;
+      const cw = w / cols, rh = h / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          ctx.fillStyle = "#E8E8E8";
+          ctx.fillRect(c * cw + 4, r * rh + 2, cw - 8, rh - 6);
+        }
       }
-    }, 5, 3, false);
-    return { map, bumpMap, bumpScale: 0.055 };
+    }, 6, 4, false);
+    return { map, bumpMap, bumpScale: 0.085 };
   }
   if (roofType === "soft") {
     const map = makeTexture(512, 512, (ctx, w, h) => {
-      ctx.fillStyle = "#3B4049";
+      ctx.fillStyle = "#2E3540";
       ctx.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 32) {
-        ctx.fillStyle = y % 64 === 0 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.18)";
-        ctx.fillRect(0, y, w, 14);
+      const rows = 12, cols = 8;
+      const rh = h / rows, cw = w / cols;
+      for (let r = 0; r < rows; r++) {
+        const off = (r % 2) * (cw / 2);
+        for (let c = -1; c <= cols; c++) {
+          ctx.fillStyle = ((r + c) % 2 === 0) ? "#343D4B" : "#29303B";
+          ctx.fillRect(c * cw + off + 2, r * rh + 2, cw - 4, rh - 4);
+        }
+        ctx.fillStyle = "rgba(0,0,0,0.32)";
+        ctx.fillRect(0, r * rh + rh - 3, w, 3);
       }
-    }, 4, 4, true);
-    return { map, bumpMap: null, bumpScale: 0 };
+    }, 6, 4, true);
+    const bumpMap = makeTexture(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = "#505050";
+      ctx.fillRect(0, 0, w, h);
+      const rows = 12, cols = 8;
+      const rh = h / rows, cw = w / cols;
+      for (let r = 0; r < rows; r++) {
+        const off = (r % 2) * (cw / 2);
+        for (let c = -1; c <= cols; c++) {
+          ctx.fillStyle = "#DCDCDC";
+          ctx.fillRect(c * cw + off + 2, r * rh + 2, cw - 4, rh - 4);
+        }
+      }
+    }, 6, 4, false);
+    return { map, bumpMap, bumpScale: 0.06 };
   }
   const map = makeTexture(512, 512, (ctx, w, h) => {
     ctx.fillStyle = "#C4CBD4";
@@ -925,10 +955,10 @@ window.set3DSunHour = function (val) {
 
     const isNight = sunHour >= 18.75;
     const isGolden = !isNight && (sunHour >= 16.5 || sunHour < 7.75);
-    const bgHex = isNight ? 0x0e1629 : isGolden ? 0xf2dcc2 : 0xeaf1f7;
+    const bgHex = isNight ? 0x0e1629 : isGolden ? 0xf2dcc2 : 0xd2e4f7;
     three.scene.background.setHex(bgHex);
     if (three.scene.fog) three.scene.fog.color.setHex(bgHex);
-    three.sun.color.setHex(isNight ? 0x9eb8e8 : isGolden ? 0xffbf7c : 0xfff8ed);
+    three.sun.color.setHex(isNight ? 0x9eb8e8 : isGolden ? 0xffbf7c : 0xfff2dc);
     three.sun.intensity = isNight ? 0.35 : isGolden ? 1.42 : 1.45;
     if (three.hemi) {
       three.hemi.intensity = isNight ? 0.4 : isGolden ? 0.56 : 0.58;
@@ -1344,8 +1374,8 @@ window.build3D = function (targetId) {
   const scene = new THREE.Scene();
   const isNight = sunMode === 2;
   const isGolden = sunMode === 1;
-  scene.background = new THREE.Color(isNight ? 0x0e1629 : isGolden ? 0xf2dfc8 : 0xeaf1f7);
-  scene.fog = new THREE.Fog(isNight ? 0x0e1629 : isGolden ? 0xf2dfc8 : 0xeaf1f7, 50, 175);
+  scene.background = new THREE.Color(isNight ? 0x0e1629 : isGolden ? 0xf2dfc8 : 0xd2e4f7);
+  scene.fog = new THREE.Fog(isNight ? 0x0e1629 : isGolden ? 0xf2dfc8 : 0xd2e4f7, 50, 175);
 
   const camera = new THREE.PerspectiveCamera(44, W / H, 0.1, 2000);
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -1579,17 +1609,15 @@ window.build3D = function (targetId) {
         sillMesh.castShadow = true;
         g.add(sillMesh);
 
-        if (planner.style === "Classic" || planner.style === "Milliy") {
-          const lintel = new THREE.Mesh(new THREE.BoxGeometry(ow + 0.22, 0.11, thickness + 0.12), matSill);
-          lintel.position.set(mid, o.sill + o.openH + 0.055, 0);
-          lintel.castShadow = true;
-          g.add(lintel);
-          [-ow / 2 - 0.04, ow / 2 + 0.04].forEach(cxOff => {
-            const sideCol = new THREE.Mesh(new THREE.BoxGeometry(0.08, o.openH + 0.08, thickness + 0.08), matSill);
-            sideCol.position.set(mid + cxOff, o.sill + o.openH / 2, 0);
-            g.add(sideCol);
-          });
-        }
+        const lintel = new THREE.Mesh(new THREE.BoxGeometry(ow + 0.2, 0.095, thickness + 0.1), matSill);
+        lintel.position.set(mid, o.sill + o.openH + 0.048, 0);
+        lintel.castShadow = true;
+        g.add(lintel);
+        [-ow / 2 - 0.04, ow / 2 + 0.04].forEach(cxOff => {
+          const sideCol = new THREE.Mesh(new THREE.BoxGeometry(0.08, o.openH + 0.08, thickness + 0.08), matSill);
+          sideCol.position.set(mid + cxOff, o.sill + o.openH / 2, 0);
+          g.add(sideCol);
+        });
       } else if (o.type === "entry-door") {
         const leafW = (ow - 0.14) / 2;
         [-1, 1].forEach(side => {
@@ -2435,126 +2463,54 @@ window.build3D = function (targetId) {
 
   const span = Math.max(bw, bd, topY);
 
-  // Hovli muhiti: kengroq old hovli, tosh otmostka, kirish yo'lagi, avto darvoza va kalitka
-  const yardW = bw + 9.2;
-  const yardD = bd + 12.0;
-  const yardCenterZ = 2.0;
-  const fHalfW = yardW / 2;
-  const fBackZ = yardCenterZ - yardD / 2;
-  const fFrontZ = yardCenterZ + yardD / 2;
+  // Hovli muhiti: toza bruschatka maydoncha, kirish yo'lagi, yashil butazorlar va daraxtlar (zabor va mashinasiz)
+  const courtW = bw + 4.8;
+  const courtD = bd + 5.4;
+  const fHalfW = courtW / 2 + 2.4;
+  const fBackZ = -courtD / 2 - 1.5;
+  const fFrontZ = courtD / 2 + 1.5;
 
-  // Uy atrofidagi tosh otmostka (apron)
-  const apron = new THREE.Mesh(new THREE.BoxGeometry(bw + 1.8, 0.045, bd + 1.8), matTerrace);
-  apron.position.set(0, 0.012, 0);
+  // Uy atrofidagi keng tosh bruschatka maydoni (courtyard paving)
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(courtW, 0.045, courtD), matTerrace);
+  apron.position.set(0, 0.012, 0.3);
   apron.receiveShadow = true;
   siteGroup.add(apron);
 
-  // Kirish eshigidan darvozagacha bruschatka yo'lak
+  // Kirish eshigidan oldindagi yo'lak
   const walkStartX = X(entryAnchor.x + entryAnchor.nx * 0.8);
   const walkStartZ = Z(entryAnchor.y + entryAnchor.nz * 0.8);
-  const walkEndZ = fFrontZ - 0.15;
-  const walkLen = Math.max(1.2, Math.abs(walkEndZ - walkStartZ));
-  const walkway = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.05, walkLen), matTerrace);
+  const walkEndZ = courtD / 2 + 2.8;
+  const walkLen = Math.max(1.6, Math.abs(walkEndZ - walkStartZ));
+  const walkway = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.05, walkLen), matTerrace);
   walkway.position.set(walkStartX, 0.016, (walkStartZ + walkEndZ) / 2);
   walkway.receiveShadow = true;
   siteGroup.add(walkway);
 
-  // Yo'lak bo'ylab bog' chiroqlari (bollard lights)
-  [0.28, 0.68].forEach(frac => {
-    const bz = walkStartZ + (walkEndZ - walkStartZ) * frac;
-    [-1.05, 1.05].forEach(bxOff => {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.55, 8), matTrim);
-      post.position.set(walkStartX + bxOff, 0.275, bz);
-      post.castShadow = true;
-      siteGroup.add(post);
-      const lampHead = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.11, 8), matLampGlow);
-      lampHead.position.set(walkStartX + bxOff, 0.58, bz);
-      siteGroup.add(lampHead);
-    });
-  });
-
-  // Avtomobil turargohi (driveway pad)
-  const carX = Math.min(fHalfW - 1.85, bw * 0.36 + 1.35);
-  const carZ = bd / 2 + 2.55;
-  const driveLen = Math.max(4.6, fFrontZ - (bd / 2 + 0.5));
-  const driveway = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.048, driveLen), matTerrace);
-  driveway.position.set(carX, 0.015, (bd / 2 + 0.5 + fFrontZ) / 2);
-  driveway.receiveShadow = true;
-  siteGroup.add(driveway);
-
-  // Old fasad bo'ylab yashil butalar (planter shrubs)
-  const shrubMat = new THREE.MeshStandardMaterial({ color: 0x4b743c, roughness: 0.9 });
-  [-bw * 0.32, -bw * 0.18, bw * 0.22, bw * 0.36].forEach(sx => {
-    if (Math.abs(sx - walkStartX) < 1.35) return;
-    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 1), shrubMat);
+  // Fasad bo'ylab toza yashil butalar va iliq bog' chiroqlari
+  const shrubMat = new THREE.MeshStandardMaterial({ color: 0x436e36, roughness: 0.88 });
+  [-bw * 0.34, -bw * 0.18, bw * 0.18, bw * 0.34].forEach(sx => {
+    if (Math.abs(sx - walkStartX) < 1.55) return;
+    const bush = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), shrubMat);
     bush.scale.set(1.25, 0.72, 1.0);
-    bush.position.set(sx, 0.26, Z(b.maxY) + 1.25);
+    bush.position.set(sx, 0.25, Z(b.maxY) + 0.68);
     bush.castShadow = true;
     siteGroup.add(bush);
+    const upLight = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.08, 8), matLampGlow);
+    upLight.position.set(sx, 0.07, Z(b.maxY) + 1.05);
+    siteGroup.add(upLight);
   });
 
-  // Perimetr devor va metall panjara (zabor)
-  const fenceH = 1.95;
-  const addFenceSeg = (x1, z1, x2, z2, withLouver = false) => {
-    const flen = Math.hypot(x2 - x1, z2 - z1);
-    if (flen < 0.4) return;
-    const ang = Math.atan2(z2 - z1, x2 - x1);
-    const fg = new THREE.Group();
-    fg.position.set((x1 + x2) / 2, 0, (z1 + z2) / 2);
-    fg.rotation.y = -ang;
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(flen, withLouver ? 0.65 : fenceH, 0.24), matWall);
-    wall.position.y = (withLouver ? 0.65 : fenceH) / 2;
-    wall.castShadow = true;
-    wall.receiveShadow = true;
-    fg.add(wall);
-    if (withLouver) {
-      const louver = new THREE.Mesh(new THREE.BoxGeometry(flen, fenceH - 0.72, 0.06), matTrim);
-      louver.position.y = 0.65 + (fenceH - 0.72) / 2;
-      louver.castShadow = true;
-      fg.add(louver);
-    }
-    const wallCap = new THREE.Mesh(new THREE.BoxGeometry(flen + 0.04, 0.06, 0.3), matSill);
-    wallCap.position.y = fenceH + 0.03;
-    fg.add(wallCap);
-    const piers = Math.max(2, Math.round(flen / 3.2) + 1);
-    for (let i = 0; i < piers; i++) {
-      const px = -flen / 2 + (i / (piers - 1)) * flen;
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.36, fenceH + 0.14, 0.36), matWall);
-      pier.position.set(px, (fenceH + 0.14) / 2, 0);
-      pier.castShadow = true;
-      fg.add(pier);
-      const pCap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.42), matSill);
-      pCap.position.set(px, fenceH + 0.17, 0);
-      fg.add(pCap);
-    }
-    siteGroup.add(fg);
-  };
-  addFenceSeg(-fHalfW, fBackZ, fHalfW, fBackZ, false);
-  addFenceSeg(-fHalfW, fBackZ, -fHalfW, fFrontZ, false);
-  addFenceSeg(fHalfW, fBackZ, fHalfW, fFrontZ, false);
-  // Old devorda avto darvoza (carX o'qida) va piyodalar yo'lagi
-  const gateMinX = Math.max(-fHalfW + 1.2, carX - 1.75);
-  const gateMaxX = Math.min(fHalfW - 1.2, carX + 1.75);
-  const gateCenterX = (gateMinX + gateMaxX) / 2;
-  const gateHalf = (gateMaxX - gateMinX) / 2;
-  addFenceSeg(-fHalfW, fFrontZ, gateMinX, fFrontZ, true);
-  addFenceSeg(gateMaxX, fFrontZ, fHalfW, fFrontZ, true);
-  const gatePostL = new THREE.Mesh(new THREE.BoxGeometry(0.42, fenceH + 0.25, 0.42), matPlinth);
-  gatePostL.position.set(gateMinX, (fenceH + 0.25) / 2, fFrontZ);
-  siteGroup.add(gatePostL);
-  const gatePostR = new THREE.Mesh(new THREE.BoxGeometry(0.42, fenceH + 0.25, 0.42), matPlinth);
-  gatePostR.position.set(gateMaxX, (fenceH + 0.25) / 2, fFrontZ);
-  siteGroup.add(gatePostR);
-
-  // Zamonaviy ikki tabaqali avto darvoza (turargoh ro'parasida)
-  [-gateHalf * 0.5, gateHalf * 0.5].forEach(gx => {
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(gateHalf - 0.08, fenceH - 0.08, 0.08), matTrim);
-    leaf.position.set(gateCenterX + gx, (fenceH - 0.08) / 2 + 0.04, fFrontZ);
-    leaf.castShadow = true;
-    siteGroup.add(leaf);
-    const accent = new THREE.Mesh(new THREE.BoxGeometry(gateHalf - 0.24, 0.06, 0.1), matGold);
-    accent.position.set(gateCenterX + gx, fenceH * 0.56, fFrontZ);
-    siteGroup.add(accent);
+  // 4 ta tashqi burchakda me'moriy pilastr ustunlari
+  [
+    [X(b.minX) + 0.12, Z(b.maxY) + 0.02],
+    [X(b.maxX) - 0.12, Z(b.maxY) + 0.02],
+    [X(b.minX) + 0.12, Z(b.minY) - 0.02],
+    [X(b.maxX) - 0.12, Z(b.minY) - 0.02]
+  ].forEach(([px, pz]) => {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.32, topY - plinthH, 0.14), matSill);
+    pil.position.set(px, plinthH + (topY - plinthH) / 2, pz);
+    pil.castShadow = true;
+    house.add(pil);
   });
 
   // Tashqi burchak vodostok (yomg'ir suvi trubalari)
@@ -2590,40 +2546,6 @@ window.build3D = function (targetId) {
     tr.position.set(tx, 0, tz);
     siteGroup.add(tr);
   });
-
-  // Hovlidagi realistik avtomobil (kuzov + shisha kabina + faralar + diskli g'ildiraklar)
-  const carG = new THREE.Group();
-  const carLower = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.48, 4.25), matTrim);
-  carLower.position.y = 0.42;
-  carLower.castShadow = true;
-  carG.add(carLower);
-  const carHood = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.14, 1.25), matTrim);
-  carHood.position.set(0, 0.68, 1.28);
-  carHood.rotation.x = 0.08;
-  carG.add(carHood);
-  const carCabin = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.46, 2.05), matGlass);
-  carCabin.position.set(0, 0.88, -0.22);
-  carG.add(carCabin);
-  const carRoof = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.06, 1.55), matTrim);
-  carRoof.position.set(0, 1.12, -0.25);
-  carG.add(carRoof);
-  [-0.62, 0.62].forEach(hx => {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.11, 0.06), matLampGlow);
-    hl.position.set(hx, 0.5, 2.13);
-    carG.add(hl);
-  });
-  [[-0.84, 1.32], [0.84, 1.32], [-0.84, -1.32], [0.84, -1.32]].forEach(([wx, wz]) => {
-    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.22, 16), matPlinth);
-    wheel.rotation.z = Math.PI / 2;
-    wheel.position.set(wx, 0.3, wz);
-    carG.add(wheel);
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.23, 12), matSill);
-    rim.rotation.z = Math.PI / 2;
-    rim.position.set(wx, 0.3, wz);
-    carG.add(rim);
-  });
-  carG.position.set(carX, 0.04, carZ);
-  siteGroup.add(carG);
 
   const porchLight = new THREE.PointLight(0xffb55c, sunMode === 2 ? 1.5 : sunMode === 1 ? 0.85 : 0, 15);
   porchLight.position.set(
