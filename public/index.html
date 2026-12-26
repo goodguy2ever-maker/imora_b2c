@@ -954,22 +954,118 @@
 
 <section id="page-tenders" class="page">
   <button type="button" class="back" onclick="goBackWorkspace()">← Ortga</button>
-  <div class="pageHead"><span class="badge">IMORA servis</span><h2>Servis uchun ariza qoldirish</h2><p>Usta yoki materialni tanlang. Faol hamkorlar arizangizni kabinetda ko‘rishadi.</p></div>
-  <div class="layout">
-    <form class="glass" id="serviceRequestForm" onsubmit="submitServiceRequest(event)">
-      <h3>Yangi ariza</h3>
-      <label>Ariza turi</label><select id="srType" required onchange="updateServiceChoices()"><option value="master">Usta</option><option value="material">Material</option></select>
-      <label>Asosiy sinf</label><select id="srCategory" required onchange="updateServiceWork()"></select>
-      <label>Ish yoki material turi</label><select id="srWork" required></select>
-      <label>Region</label><select id="srRegion" required></select>
-      <div class="grid2"><div><label>Hajm</label><input id="srVolume" type="number" min="0.01" step="any" required></div><div><label>O‘lchov birligi</label><select id="srUnit" required></select></div></div>
-      <label>Ismingiz</label><input id="srName" maxlength="100" required>
-      <label>Telefon</label><input id="srPhone" type="tel" placeholder="+998901234567" required>
-      <label>Qo‘shimcha ma’lumot</label><textarea id="srDetails" maxlength="2000"></textarea>
-      <button id="srSubmit" class="btn full mt" type="submit">Ariza yuborish</button>
-      <p id="srFormStatus" role="status"></p>
+  <div class="pageHead srPageHead">
+    <div>
+      <span class="badge">IMORA Servis</span>
+      <h2>Servis uchun ariza qoldirish</h2>
+      <p>Usta, brigada yoki qurilish materialini tanlang. Hududingizdagi tasdiqlangan hamkorlar arizangizni darhol ko‘radi.</p>
+    </div>
+    <div class="srStepsBar" aria-hidden="true">
+      <span class="srStepItem active"><b>1</b> Yo‘nalish va tur</span>
+      <span class="srStepItem"><b>2</b> Hajm va hudud</span>
+      <span class="srStepItem"><b>3</b> Aloqa va yuborish</span>
+    </div>
+  </div>
+
+  <div class="srLayout">
+    <form class="glass srFormCard" id="serviceRequestForm" onsubmit="submitServiceRequest(event)">
+      <div class="srFormHeader">
+        <div>
+          <h3>Yangi ariza yaratish</h3>
+          <p class="srSub">Kerakli ish yoki material turini belgilang</p>
+        </div>
+        <span class="srPrivacyPill">Bepul · 1 daqiqa</span>
+      </div>
+
+      <div class="srFieldBlock">
+        <label class="srLabel">1. Ariza yo‘nalishi</label>
+        <div class="srTypeGrid" id="srTypeCards" role="radiogroup" aria-label="Ariza yo‘nalishi">
+          <button type="button" class="srTypeCard active" data-type="master" onclick="selectServiceType('master')">
+            <span class="srTypeIcon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            </span>
+            <span class="srTypeMeta">
+              <strong>Usta yoki brigada</strong>
+              <small>Poydevor, g‘isht, tom, santexnika, elektr</small>
+            </span>
+          </button>
+          <button type="button" class="srTypeCard" data-type="material" onclick="selectServiceType('material')">
+            <span class="srTypeIcon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+            </span>
+            <span class="srTypeMeta">
+              <strong>Qurilish materiali</strong>
+              <small>Sement, g‘isht, gazoblok, armatura, beton</small>
+            </span>
+          </button>
+        </div>
+        <select id="srType" class="srHiddenSelect" required onchange="updateServiceChoices()"><option value="master">Usta</option><option value="material">Material</option></select>
+      </div>
+
+      <div class="srFieldBlock">
+        <label class="srLabel">2. Asosiy sinf</label>
+        <div id="srCategoryChips" class="srChipGrid"></div>
+        <select id="srCategory" class="srHiddenSelect" required onchange="updateServiceWork()"></select>
+      </div>
+
+      <div class="srFieldBlock">
+        <label class="srLabel">3. Aniq ish yoki material turi</label>
+        <div id="srWorkChips" class="srChipGrid"></div>
+        <select id="srWork" class="srHiddenSelect" required></select>
+      </div>
+
+      <div class="srFieldBlock srDividerTop">
+        <label class="srLabel">4. Hudud va hajm</label>
+        <div class="srGrid3">
+          <div>
+            <label for="srRegion">Region</label>
+            <select id="srRegion" required></select>
+          </div>
+          <div>
+            <label for="srVolume">Hajm</label>
+            <input id="srVolume" type="number" min="0.01" step="any" placeholder="Masalan: 45" required>
+          </div>
+          <div>
+            <label for="srUnit">O‘lchov birligi</label>
+            <select id="srUnit" required></select>
+          </div>
+        </div>
+      </div>
+
+      <div class="srFieldBlock">
+        <label class="srLabel">5. Aloqa ma’lumotlari</label>
+        <div class="grid2">
+          <div>
+            <label for="srName">Ismingiz</label>
+            <input id="srName" maxlength="100" placeholder="Ism familiyangiz" required>
+          </div>
+          <div>
+            <label for="srPhone">Telefon raqamingiz</label>
+            <input id="srPhone" type="tel" placeholder="+998901234567" required>
+          </div>
+        </div>
+        <label for="srDetails" style="margin-top:8px">Qo‘shimcha tafsilotlar</label>
+        <textarea id="srDetails" rows="3" maxlength="2000" placeholder="Obyekt manzili, muddat yoki maxsus talablar..."></textarea>
+      </div>
+
+      <button id="srSubmit" class="btn full srSubmitBtn" type="submit">Ariza yuborish</button>
+      <p id="srFormStatus" class="srFormStatus" role="status"></p>
     </form>
-    <div class="glass"><h3>Arizalarim</h3><div id="srMine" class="cards oneCol"></div></div>
+
+    <div class="glass srMinePanel">
+      <div class="srMineHead">
+        <div>
+          <h3>Mening arizalarim</h3>
+          <p class="srSub" id="srMineStats">Yuborilgan so‘rovlaringiz holati</p>
+        </div>
+        <div class="srFilterTabs" role="tablist">
+          <button type="button" class="srFilterTab active" data-filter="all" onclick="setServiceMineFilter('all')">Barchasi</button>
+          <button type="button" class="srFilterTab" data-filter="open" onclick="setServiceMineFilter('open')">Ochiq</button>
+          <button type="button" class="srFilterTab" data-filter="closed" onclick="setServiceMineFilter('closed')">Yopilgan</button>
+        </div>
+      </div>
+      <div id="srMine" class="srCardsList" aria-live="polite"></div>
+    </div>
   </div>
 </section>
 
@@ -1222,15 +1318,20 @@
     <div class="providerKpiCard"><span id="pkpiLabel4">Moderator izohlari / Buyurtma</span><b id="provKpi4">0</b></div>
   </div>
 
-  <div class="glass" style="margin-bottom:14px">
-    <h3>Arizalar</h3>
-    <div class="grid2">
-      <div><label>Ish yoki material sinfi</label><select id="srInboxCategory" onchange="byId('srInboxWork').value = ''; loadServiceInbox()"></select></div>
+  <div class="glass srInboxPanel" style="margin-bottom:14px">
+    <div class="srMineHead">
+      <div>
+        <h3>Kelib tushgan arizalar</h3>
+        <p class="srSub" id="srInboxStats">Hudud va yo‘nalish bo‘yicha mijoz so‘rovlari</p>
+      </div>
+      <button type="button" class="btn ghost small" onclick="loadServiceInbox()">Yangilash</button>
+    </div>
+    <div class="srInboxFilterBar">
+      <div><label>Sinf</label><select id="srInboxCategory" onchange="byId('srInboxWork').value = ''; loadServiceInbox()"></select></div>
+      <div><label>Ish turi</label><select id="srInboxWork" onchange="loadServiceInbox()"></select></div>
       <div><label>Region</label><select id="srInboxRegion" onchange="loadServiceInbox()"></select></div>
     </div>
-    <label>Ish turi</label><select id="srInboxWork" onchange="loadServiceInbox()"></select>
-    <button type="button" class="btn ghost small" onclick="loadServiceInbox()">Yangilash</button>
-    <div id="srInbox" class="cards oneCol" aria-live="polite"></div>
+    <div id="srInbox" class="srCardsList" aria-live="polite"></div>
   </div>
   <!-- TAB: OVERVIEW -->
   <div id="pvtab-overview" class="pvTabPanel active">

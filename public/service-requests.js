@@ -99,27 +99,128 @@ function serviceOptions(id, items, placeholder) {
   if (items.some(x => String(x.id) === old)) el.value = old;
 }
 
+let serviceMineRequests = [];
+let serviceMineFilter = 'all';
+
+function selectServiceType(type) {
+  const safeType = type === 'material' ? 'material' : 'master';
+  const sel = byId('srType');
+  if (sel) sel.value = safeType;
+  document.querySelectorAll('#srTypeCards .srTypeCard').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.type === safeType);
+  });
+  updateServiceChoices();
+}
+
+function renderServiceChipGroup(containerId, selectId, items, onPick) {
+  const box = byId(containerId);
+  const sel = byId(selectId);
+  if (!box || !sel) return;
+  if (!items.length) {
+    box.innerHTML = '<span class="srEmptyHint">Avval yuqoridagi sinfni tanlang</span>';
+    return;
+  }
+  const activeVal = sel.value;
+  box.innerHTML = items.map(item => `
+    <button type="button" class="srChipBtn${String(item.id) === String(activeVal) ? ' active' : ''}" data-val="${escapeHtml(String(item.id))}">
+      ${escapeHtml(item.name)}
+    </button>
+  `).join('');
+  box.querySelectorAll('.srChipBtn').forEach(btn => {
+    btn.onclick = () => {
+      sel.value = btn.dataset.val || '';
+      box.querySelectorAll('.srChipBtn').forEach(b => b.classList.toggle('active', b === btn));
+      if (typeof onPick === 'function') onPick(sel.value);
+    };
+  });
+}
+
 function serviceRoots(type) {
   return (serviceCatalog?.categories || []).filter(x => x.request_type === type && x.parent_id == null);
 }
 function updateServiceChoices() {
-  serviceOptions('srCategory', serviceRoots(byId('srType')?.value), 'Sinfni tanlang');
+  const t = byId('srType')?.value || 'master';
+  document.querySelectorAll('#srTypeCards .srTypeCard').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.type === t);
+  });
+  const roots = serviceRoots(t);
+  serviceOptions('srCategory', roots, 'Sinfni tanlang');
+  const catSel = byId('srCategory');
+  if (catSel && !catSel.value && roots.length) catSel.value = String(roots[0].id);
+  renderServiceChipGroup('srCategoryChips', 'srCategory', roots, () => updateServiceWork());
   updateServiceWork();
 }
 function updateServiceWork() {
   const id = byId('srCategory')?.value;
-  serviceOptions('srWork', (serviceCatalog?.categories || []).filter(x => id && String(x.parent_id) === id), 'Turni tanlang');
+  const works = (serviceCatalog?.categories || []).filter(x => id && String(x.parent_id) === id);
+  serviceOptions('srWork', works, 'Turni tanlang');
+  const workSel = byId('srWork');
+  if (workSel && !workSel.value && works.length) workSel.value = String(works[0].id);
+  renderServiceChipGroup('srWorkChips', 'srWork', works);
+}
+
+function formatServiceDate(raw) {
+  if (!raw) return '';
+  try {
+    return new Date(raw).toLocaleDateString('uz-UZ', { day: '2-digit', month: 'short', year: 'numeric' });
+  } catch (_e) { return ''; }
 }
 
 function serviceRequestCard(r, inbox = false) {
   const id = Number(r.id);
-  return `<div class="itemCard"><span class="status ${r.status === 'open' ? 'ok' : 'warn'}">${r.status === 'open' ? 'Ochiq' : 'Yopilgan'}</span>
-    <h3>${escapeHtml(r.service_categories?.name || '')} · ${escapeHtml(r.work?.name || '')}</h3>
-    <p>${r.request_type === 'master' ? 'Usta' : 'Material'} · ${escapeHtml(r.service_regions?.name || '')}</p>
-    <p>Hajm: ${escapeHtml(String(r.volume))} ${escapeHtml(r.service_units?.name || '')}</p>
-    <p>${escapeHtml(r.contact_name || '')} · <a href="tel:${escapeHtml(r.contact_phone || '')}">${escapeHtml(r.contact_phone || '')}</a></p>
-    ${r.details ? `<p>${escapeHtml(r.details)}</p>` : ''}
-    ${!inbox && r.status === 'open' && Number.isSafeInteger(id) ? `<button type="button" class="btn ghost small" onclick="closeServiceRequest(${id})">Arizani yopish</button>` : ''}</div>`;
+  const isOpen = r.status === 'open';
+  const typeLabel = r.request_type === 'master' ? 'Usta / Brigada' : 'Material';
+  const dateStr = formatServiceDate(r.created_at);
+  const telHref = 'tel:' + String(r.contact_phone || '').replace(/[^+\d]/g, '');
+  return `<article class="srReqCard ${isOpen ? 'isOpen' : 'isClosed'}">
+    <div class="srReqTop">
+      <div class="srReqBadges">
+        <span class="srKindBadge ${r.request_type === 'master' ? 'master' : 'material'}">${typeLabel}</span>
+        <span class="srStatusBadge ${isOpen ? 'open' : 'closed'}">${isOpen ? 'Ochiq' : 'Yopilgan'}</span>
+      </div>
+      ${dateStr ? `<span class="srReqDate">${escapeHtml(dateStr)}</span>` : ''}
+    </div>
+    <h4 class="srReqTitle">${escapeHtml(r.service_categories?.name || '')}${r.work?.name ? ` · ${escapeHtml(r.work.name)}` : ''}</h4>
+    <div class="srReqMetaGrid">
+      <div class="srReqMetaItem"><span>Hudud</span><b>${escapeHtml(r.service_regions?.name || '—')}</b></div>
+      <div class="srReqMetaItem"><span>Hajm</span><b>${escapeHtml(String(r.volume || '—'))} ${escapeHtml(r.service_units?.name || '')}</b></div>
+      <div class="srReqMetaItem"><span>Mijoz</span><b>${escapeHtml(r.contact_name || '—')}</b></div>
+    </div>
+    ${r.details ? `<p class="srReqNote">${escapeHtml(r.details)}</p>` : ''}
+    <div class="srReqActions">
+      <a class="srPhonePill" href="${escapeHtml(telHref)}">📞 ${escapeHtml(r.contact_phone || '')}</a>
+      ${!inbox && isOpen && Number.isSafeInteger(id)
+        ? `<button type="button" class="btn ghost small" onclick="closeServiceRequest(${id})">Arizani yopish</button>`
+        : ''}
+    </div>
+  </article>`;
+}
+
+function renderServiceMineList() {
+  const mine = byId('srMine');
+  const stats = byId('srMineStats');
+  if (!mine) return;
+  const openCount = serviceMineRequests.filter(r => r.status === 'open').length;
+  const closedCount = serviceMineRequests.length - openCount;
+  if (stats) {
+    stats.textContent = serviceMineRequests.length
+      ? `Jami ${serviceMineRequests.length} ta · Ochiq: ${openCount} · Yopilgan: ${closedCount}`
+      : 'Yuborilgan so‘rovlaringiz holati';
+  }
+  const filtered = serviceMineRequests.filter(r => serviceMineFilter === 'all' || (serviceMineFilter === 'open' ? r.status === 'open' : r.status !== 'open'));
+  if (!filtered.length) {
+    mine.innerHTML = `<div class="srEmptyState"><strong>${serviceMineRequests.length ? 'Bu filtr bo‘yicha ariza yo‘q' : 'Hali ariza yuborilmagan'}</strong><p>Chap tomondagi forma orqali usta yoki material uchun ariza qoldiring.</p></div>`;
+    return;
+  }
+  mine.innerHTML = filtered.map(r => serviceRequestCard(r)).join('');
+}
+
+function setServiceMineFilter(filter) {
+  serviceMineFilter = filter || 'all';
+  document.querySelectorAll('.srFilterTab').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.filter === serviceMineFilter);
+  });
+  renderServiceMineList();
 }
 
 async function loadServiceRequestPage() {
@@ -131,10 +232,15 @@ async function loadServiceRequestPage() {
     serviceOptions('srUnit', catalog.units, 'Birlikni tanlang');
     if (!byId('srName').value) byId('srName').value = currentUser?.name || '';
     if (!byId('srPhone').value) byId('srPhone').value = currentUser?.phone || '';
-    if (!currentUser) { mine.textContent = 'Arizalarni ko‘rish uchun tizimga kiring.'; return; }
+    if (!currentUser) {
+      serviceMineRequests = [];
+      mine.innerHTML = '<div class="srEmptyState"><strong>Arizalarni ko‘rish uchun tizimga kiring</strong><p>Kirganingizdan so‘ng barcha yuborilgan arizalaringiz shu yerda ko‘rinadi.</p></div>';
+      return;
+    }
     const data = await requestJson('/api/service-requests/mine');
     if (data.error) throw new Error(data.error);
-    mine.innerHTML = data.requests?.length ? data.requests.map(r => serviceRequestCard(r)).join('') : '<p>Hali ariza yo‘q.</p>';
+    serviceMineRequests = Array.isArray(data.requests) ? data.requests : [];
+    renderServiceMineList();
   } catch (e) {
     if (!mine) return;
     if (String(e.message).includes('Telegram orqali tizimga kiring')) {
@@ -156,6 +262,7 @@ async function submitServiceRequest(event) {
   if (!requireRegisteredUser('Ariza yuborish uchun tizimga kiring.', 'tenders')) return;
   const button = setButtonBusy('srSubmit', 'Yuborilmoqda...');
   const status = byId('srFormStatus');
+  if (status) { status.className = 'srFormStatus'; status.textContent = ''; }
   try {
     const data = await postJson('/api/service-requests', {
       type: byId('srType').value, categoryId: byId('srCategory').value, workId: byId('srWork').value,
@@ -163,11 +270,19 @@ async function submitServiceRequest(event) {
       name: byId('srName').value, phone: byId('srPhone').value, details: byId('srDetails').value
     });
     if (data.error) throw new Error(data.error);
-    status.textContent = 'Ariza yuborildi.';
+    if (status) {
+      status.className = 'srFormStatus ok';
+      status.textContent = 'Arizangiz muvaffaqiyatli yuborildi. Hamkorlar tez orada bog‘lanishadi.';
+    }
     byId('srVolume').value = '';
     byId('srDetails').value = '';
     await loadServiceRequestPage();
-  } catch (e) { status.textContent = e.message || 'Arizani yuborib bo‘lmadi.'; }
+  } catch (e) {
+    if (status) {
+      status.className = 'srFormStatus err';
+      status.textContent = e.message || 'Arizani yuborib bo‘lmadi.';
+    }
+  }
   finally { if (button) { button.disabled = false; button.textContent = 'Ariza yuborish'; } }
 }
 
@@ -181,6 +296,7 @@ async function closeServiceRequest(id) {
 
 async function loadServiceInbox() {
   const box = byId('srInbox');
+  const stats = byId('srInboxStats');
   if (!box || !currentUser) return;
   const version = ++serviceInboxVersion;
   try {
@@ -199,6 +315,10 @@ async function loadServiceInbox() {
     serviceOptions('srInboxCategory', serviceRoots(data.type), 'Barcha sinflar');
     serviceOptions('srInboxRegion', catalog.regions, 'Barcha regionlar');
     serviceOptions('srInboxWork', catalog.categories.filter(x => x.request_type === data.type && x.parent_id != null && (!category || String(x.parent_id) === category)), 'Barcha turlar');
-    box.innerHTML = data.requests?.length ? data.requests.map(r => serviceRequestCard(r, true)).join('') : '<p>Bu filtr bo‘yicha ariza yo‘q.</p>';
+    const list = Array.isArray(data.requests) ? data.requests : [];
+    if (stats) stats.textContent = `Topildi: ${list.length} ta faol ariza`;
+    box.innerHTML = list.length
+      ? list.map(r => serviceRequestCard(r, true)).join('')
+      : '<div class="srEmptyState"><strong>Bu filtr bo‘yicha ariza yo‘q</strong><p>Boshqa hudud yoki ish sinfini tanlab ko‘ring.</p></div>';
   } catch (e) { if (version === serviceInboxVersion) box.textContent = e.message || 'Arizalarni yuklab bo‘lmadi.'; }
 }
