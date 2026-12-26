@@ -691,6 +691,37 @@ function paverTexture() {
   }, 4, 4, true);
 }
 
+function plinthStoneTextureSet() {
+  const map = makeTexture(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = "#2E3543";
+    ctx.fillRect(0, 0, w, h);
+    const rows = 8, cols = 4;
+    const rh = h / rows, cw = w / cols;
+    const tones = ["#323A4A", "#2B3240", "#384152", "#262D3A"];
+    for (let r = 0; r < rows; r++) {
+      const off = (r % 2) * (cw / 2);
+      for (let c = -1; c <= cols; c++) {
+        ctx.fillStyle = tones[Math.abs((r * 5 + c * 3) % tones.length)];
+        ctx.fillRect(c * cw + off + 2, r * rh + 2, cw - 4, rh - 4);
+      }
+    }
+  }, 4, 1, true);
+  const bumpMap = makeTexture(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = "#505050";
+    ctx.fillRect(0, 0, w, h);
+    const rows = 8, cols = 4;
+    const rh = h / rows, cw = w / cols;
+    for (let r = 0; r < rows; r++) {
+      const off = (r % 2) * (cw / 2);
+      for (let c = -1; c <= cols; c++) {
+        ctx.fillStyle = "#E0E0E0";
+        ctx.fillRect(c * cw + off + 2, r * rh + 2, cw - 4, rh - 4);
+      }
+    }
+  }, 4, 1, false);
+  return { map, bumpMap, bumpScale: 0.028 };
+}
+
 function courtyardTexture() {
   return makeTexture(512, 512, (ctx, w, h) => {
     ctx.fillStyle = "#7D9B5E";
@@ -1000,7 +1031,7 @@ function doc2DBounds(doc) {
   return { minX, minY, maxX, maxY };
 }
 
-function extrudePlanPolygon(points, X, Z, height, mat) {
+function extrudePlanPolygon(points, X, Z, height, mat, holes = []) {
   if (!Array.isArray(points) || points.length < 3) return null;
   const shape = new THREE.Shape();
   shape.moveTo(X(points[0].x), -Z(points[0].y));
@@ -1008,6 +1039,16 @@ function extrudePlanPolygon(points, X, Z, height, mat) {
     shape.lineTo(X(points[i].x), -Z(points[i].y));
   }
   shape.closePath();
+  (holes || []).forEach(holePts => {
+    if (!Array.isArray(holePts) || holePts.length < 3) return;
+    const hPath = new THREE.Path();
+    hPath.moveTo(X(holePts[0].x), -Z(holePts[0].y));
+    for (let i = 1; i < holePts.length; i++) {
+      hPath.lineTo(X(holePts[i].x), -Z(holePts[i].y));
+    }
+    hPath.closePath();
+    shape.holes.push(hPath);
+  });
   const geo = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
   geo.rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(geo, mat);
@@ -1384,7 +1425,15 @@ window.build3D = function (targetId) {
     roughness: 0.72
   });
   const matWallIn = new THREE.MeshStandardMaterial({ color: 0xf4f0e8, roughness: 0.92 });
-  const matPlinth = new THREE.MeshStandardMaterial({ color: 0x2d3544, roughness: 0.85, side: THREE.DoubleSide });
+  const plinthSet = plinthStoneTextureSet();
+  const matPlinth = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: plinthSet.map,
+    bumpMap: plinthSet.bumpMap,
+    bumpScale: plinthSet.bumpScale,
+    roughness: 0.86,
+    side: THREE.DoubleSide
+  });
   const matTrim = new THREE.MeshStandardMaterial({ color: 0x1c2434, roughness: 0.42, metalness: 0.35, side: THREE.DoubleSide });
   const matSill = new THREE.MeshStandardMaterial({ color: 0xdce1e8, roughness: 0.55 });
   const matFloor = new THREE.MeshStandardMaterial({ map: woodFloorTexture(), roughness: 0.78, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
@@ -1466,7 +1515,27 @@ window.build3D = function (targetId) {
     const segBox = (sx, ex, yb, yt) => {
       const w = ex - sx, h = yt - yb;
       if (w <= 0.001 || h <= 0.001) return;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, thickness), mat);
+      const geo = new THREE.BoxGeometry(w, h, thickness);
+      const uvAttr = geo.attributes?.uv;
+      const normAttr = geo.attributes?.normal;
+      if (uvAttr && normAttr) {
+        const uScaleX = Math.max(0.18, w / 3.4);
+        const uScaleZ = Math.max(0.12, thickness / 3.4);
+        const vScaleY = Math.max(0.18, h / 2.6);
+        for (let i = 0; i < uvAttr.count; i++) {
+          const nz = Math.abs(normAttr.getZ(i));
+          const nx = Math.abs(normAttr.getX(i));
+          if (nz > 0.5) {
+            uvAttr.setXY(i, uvAttr.getX(i) * uScaleX, uvAttr.getY(i) * vScaleY);
+          } else if (nx > 0.5) {
+            uvAttr.setXY(i, uvAttr.getX(i) * uScaleZ, uvAttr.getY(i) * vScaleY);
+          } else {
+            uvAttr.setXY(i, uvAttr.getX(i) * uScaleX, uvAttr.getY(i) * uScaleZ);
+          }
+        }
+        uvAttr.needsUpdate = true;
+      }
+      const m = new THREE.Mesh(geo, mat);
       m.castShadow = true;
       m.receiveShadow = true;
       m.position.set(sx + w / 2, yb + h / 2, 0);
@@ -1520,7 +1589,7 @@ window.build3D = function (targetId) {
           });
         }
       } else if (o.type === "entry-door") {
-        const leafW = (ow - 0.12) / 2;
+        const leafW = (ow - 0.14) / 2;
         [-1, 1].forEach(side => {
           const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW, o.openH - 0.04, 0.08), matFrame);
           leaf.position.set(mid + side * (leafW / 2 + 0.01), o.openH / 2, 0);
@@ -1529,10 +1598,16 @@ window.build3D = function (targetId) {
           const inset = new THREE.Mesh(new THREE.BoxGeometry(leafW * 0.42, o.openH * 0.62, 0.09), matGlass);
           inset.position.set(mid + side * (leafW / 2 + 0.01), o.openH * 0.56, 0);
           g.add(inset);
+          const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.06, o.openH, thickness + 0.05), matTrim);
+          jamb.position.set(mid + side * (ow / 2 - 0.03), o.openH / 2, 0);
+          g.add(jamb);
         });
         const frameTop = new THREE.Mesh(new THREE.BoxGeometry(ow + 0.14, 0.1, thickness + 0.08), matTrim);
         frameTop.position.set(mid, o.openH + 0.02, 0);
         g.add(frameTop);
+        const threshold = new THREE.Mesh(new THREE.BoxGeometry(ow + 0.12, 0.04, thickness + 0.12), matSill);
+        threshold.position.set(mid, 0.02, 0);
+        g.add(threshold);
         [-1, 1].forEach(side => {
           const h = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.34, 0.14), matGold);
           h.position.set(mid + side * 0.08, 1.05, 0);
@@ -1542,7 +1617,7 @@ window.build3D = function (targetId) {
           g.add(sconce);
         });
       } else if (o.type === "double-door") {
-        const leafW = (ow - 0.1) / 2;
+        const leafW = (ow - 0.12) / 2;
         [-1, 1].forEach(side => {
           const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW, o.openH - 0.04, 0.06), matDoor);
           leaf.position.set(mid + side * (leafW / 2 + 0.01), o.openH / 2, 0);
@@ -1551,16 +1626,24 @@ window.build3D = function (targetId) {
           const pane = new THREE.Mesh(new THREE.BoxGeometry(leafW * 0.58, o.openH * 0.65, 0.07), matGlass);
           pane.position.set(mid + side * (leafW / 2 + 0.01), o.openH * 0.55, 0);
           g.add(pane);
+          const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.05, o.openH, thickness + 0.04), matFrame);
+          jamb.position.set(mid + side * (ow / 2 - 0.025), o.openH / 2, 0);
+          g.add(jamb);
         });
         const frameTop = new THREE.Mesh(new THREE.BoxGeometry(ow + 0.08, 0.07, thickness + 0.04), matFrame);
         frameTop.position.set(mid, o.openH, 0);
         g.add(frameTop);
       } else {
-        const door = new THREE.Mesh(new THREE.BoxGeometry(ow - 0.08, o.openH - 0.04, 0.07), matDoor);
+        const door = new THREE.Mesh(new THREE.BoxGeometry(ow - 0.1, o.openH - 0.04, 0.07), matDoor);
         door.position.set(mid, o.openH / 2, 0);
         door.castShadow = true;
         g.add(door);
 
+        [-1, 1].forEach(side => {
+          const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.045, o.openH, thickness + 0.04), matFrame);
+          jamb.position.set(mid + side * (ow / 2 - 0.025), o.openH / 2, 0);
+          g.add(jamb);
+        });
         const frameTop = new THREE.Mesh(new THREE.BoxGeometry(ow + 0.08, 0.07, thickness + 0.04), matFrame);
         frameTop.position.set(mid, o.openH, 0);
         g.add(frameTop);
@@ -1587,16 +1670,22 @@ window.build3D = function (targetId) {
   });
 
   let topY = plinthH + planner.floors * fh;
+  let entryAnchor = { x: cx, y: b.maxY, nx: 0, nz: 1, width: 1.4 };
   if (doc2d) {
     const expectedLimit = Math.max(1, Number(window.__imoraExpectedFloors || doc2d.floors.length || 1));
     const activeDocFloors = doc2d.floors.slice(0, expectedLimit);
     const flCount = activeDocFloors.length;
     const baseFloor = activeDocFloors[0];
     if (baseFloor?.footprintPolygon?.length >= 3) {
-      const plinthMesh = extrudePlanPolygon(baseFloor.footprintPolygon, X, Z, Math.max(0.28, plinthH - 0.05), matPlinth);
+      const plinthMesh = extrudePlanPolygon(baseFloor.footprintPolygon, X, Z, Math.max(0.28, plinthH - 0.08), matPlinth);
       if (plinthMesh) {
         plinthMesh.position.y = 0.02;
         house.add(plinthMesh);
+      }
+      const plinthCap = extrudePlanPolygon(baseFloor.footprintPolygon, X, Z, 0.055, matSill);
+      if (plinthCap) {
+        plinthCap.position.y = plinthH - 0.06;
+        house.add(plinthCap);
       }
     }
 
@@ -1612,32 +1701,77 @@ window.build3D = function (targetId) {
         ? floor.overhangPolygon
         : floor.footprintPolygon;
 
+      const prevStairs = fi > 0 ? (activeDocFloors[fi - 1]?.stairs || []) : [];
+      const stairHoles = prevStairs.map(st => {
+        const pad = 0.05;
+        return [
+          { x: st.x + pad, y: st.y + pad },
+          { x: st.x + st.width - pad, y: st.y + pad },
+          { x: st.x + st.width - pad, y: st.y + st.depth - pad },
+          { x: st.x + pad, y: st.y + st.depth - pad }
+        ];
+      });
+
       if (poly && poly.length >= 3) {
         const slabMat = fi === 0 ? matFloorTile : matTrim;
-        const slabMesh = extrudePlanPolygon(poly, X, Z, 0.1, slabMat);
+        const slabMesh = extrudePlanPolygon(poly, X, Z, 0.1, slabMat, stairHoles);
         if (slabMesh) {
           slabMesh.position.y = baseY - 0.115;
           fg.add(slabMesh);
         }
       }
 
-      // Xonalar pol qoplamasi (Z-fighting siz: slab top dan yuqorida)
+      // 2-qavatda zinapoya teshigi atrofida himoya to'sig'i (balustrade)
+      prevStairs.forEach(st => {
+        const dir = st.direction || "up";
+        const railH = 0.92;
+        const sides = [
+          { x1: st.x, y1: st.y, x2: st.x + st.width, y2: st.y, skip: dir === "down" },
+          { x1: st.x, y1: st.y + st.depth, x2: st.x + st.width, y2: st.y + st.depth, skip: dir === "up" },
+          { x1: st.x, y1: st.y, x2: st.x, y2: st.y + st.depth, skip: dir === "right" },
+          { x1: st.x + st.width, y1: st.y, x2: st.x + st.width, y2: st.y + st.depth, skip: dir === "left" }
+        ];
+        sides.forEach(s => {
+          if (s.skip) return;
+          const slen = Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
+          if (slen < 0.25) return;
+          const ang = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
+          const rg = new THREE.Group();
+          rg.position.set(X((s.x1 + s.x2) / 2), baseY, Z((s.y1 + s.y2) / 2));
+          rg.rotation.y = -ang;
+          const glassP = new THREE.Mesh(new THREE.BoxGeometry(slen, railH - 0.08, 0.03), matGlassRail);
+          glassP.position.y = railH / 2;
+          rg.add(glassP);
+          const topR = new THREE.Mesh(new THREE.BoxGeometry(slen + 0.04, 0.05, 0.06), matStairWood);
+          topR.position.y = railH;
+          rg.add(topR);
+          fg.add(rg);
+        });
+      });
+
+      // Xonalar pol qoplamasi (Z-fighting siz + zinapoya teshigini kesib olish)
       (floor.rooms || []).forEach(r => {
         const roomMat = r.zoneTone === "outdoor"
           ? matTerrace
           : r.zoneTone === "wet"
             ? matFloorTile
             : matFloor;
-        if (Array.isArray(r.polygon) && r.polygon.length >= 3) {
-          const rMesh = extrudePlanPolygon(r.polygon, X, Z, 0.03, roomMat);
-          if (rMesh) {
-            rMesh.position.y = baseY + 0.008;
-            fg.add(rMesh);
-          }
-        } else {
-          const rMesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.2, r.width), 0.03, Math.max(0.2, r.depth)), roomMat);
-          rMesh.position.set(X(r.x + r.width / 2), baseY + 0.023, Z(r.y + r.depth / 2));
-          rMesh.receiveShadow = true;
+        const rPoly = (Array.isArray(r.polygon) && r.polygon.length >= 3)
+          ? r.polygon
+          : [
+              { x: r.x, y: r.y },
+              { x: r.x + r.width, y: r.y },
+              { x: r.x + r.width, y: r.y + r.depth },
+              { x: r.x, y: r.y + r.depth }
+            ];
+        const overlappingHoles = stairHoles.filter((_, idx) => {
+          const st = prevStairs[idx];
+          return st.x >= r.x - 0.2 && st.x + st.width <= r.x + r.width + 0.2 &&
+                 st.y >= r.y - 0.2 && st.y + st.depth <= r.y + r.depth + 0.2;
+        });
+        const rMesh = extrudePlanPolygon(rPoly, X, Z, 0.03, roomMat, overlappingHoles);
+        if (rMesh) {
+          rMesh.position.y = baseY + 0.008;
           fg.add(rMesh);
         }
       });
@@ -1680,10 +1814,10 @@ window.build3D = function (targetId) {
 
         addWall(w.x1, w.y1, w.x2, w.y2, baseY, wallH, wallT, isExt ? extMatForFloor : matWallIn, matchedOps, fg);
 
-        // Hi-Tech uchun dekorativ yog'och lamel aktsenti
-        if (isExt && planner.style === "Hi-Tech" && len >= 3.4 && !matchedOps.length) {
+        // Hi-Tech / Modern uchun derazasiz yaxlit tashqi devor bo'lagiga yog'och lamel aktsenti
+        if (isExt && (planner.style === "Hi-Tech" || planner.style === "Modern") && len >= 3.2 && !matchedOps.length) {
           const ang = Math.atan2(dy, dx);
-          const slatPanel = new THREE.Mesh(new THREE.BoxGeometry(Math.min(2.2, len * 0.45), wallH * 0.86, wallT + 0.06), matWoodSlat);
+          const slatPanel = new THREE.Mesh(new THREE.BoxGeometry(Math.min(2.2, len * 0.45), wallH * 0.88, wallT + 0.06), matWoodSlat);
           slatPanel.position.set(X((w.x1 + w.x2) / 2), baseY + wallH * 0.5, Z((w.y1 + w.y2) / 2));
           slatPanel.rotation.y = -ang;
           slatPanel.castShadow = true;
@@ -1710,6 +1844,7 @@ window.build3D = function (targetId) {
                 nz = -nz;
               }
             }
+            entryAnchor = { x: op.cx, y: op.cy, nx, nz, width: Number(op.widthM || 1.4) };
             const porchG = new THREE.Group();
             const pw = Math.max(2.1, (op.widthM || 1.4) + 0.9);
             const isZ = Math.abs(nz) >= Math.abs(nx);
@@ -1734,11 +1869,12 @@ window.build3D = function (targetId) {
         }
       });
 
-      // 2-qavat old shisha balkoni
-      if (fi === 1) {
-        const balcW = Math.min(bw * 0.48, 4.4);
+      // 2-qavat old shisha balkoni (kirish portali ustida, Milliy uslubdan tashqari)
+      if (fi === 1 && planner.style !== "Milliy") {
+        const balcW = Math.min(bw * 0.44, 4.2);
         const balcD = 1.05;
-        const balcX = X(cx);
+        const maxOffX = Math.max(0.5, bw / 2 - balcW / 2 - 0.35);
+        const balcX = Math.max(-maxOffX, Math.min(maxOffX, X(entryAnchor.x)));
         const balcZ = Z(b.maxY) + balcD / 2;
         const deck = new THREE.Mesh(new THREE.BoxGeometry(balcW, 0.12, balcD), matTrim);
         deck.position.set(balcX, baseY + 0.04, balcZ);
@@ -1854,17 +1990,33 @@ window.build3D = function (targetId) {
           styleGroup.add(beltB);
         }
       } else if (archStyle === "Modern") {
-        // Modern dekorativ yog'och reyka paneli va soyabon kozerok
-        const slatBandL = new THREE.Mesh(new THREE.BoxGeometry(1.15, flCount * fh * 0.9, 0.08), matWoodSlat);
-        slatBandL.position.set(leftX + 0.9, fBaseY + (flCount * fh) / 2, frontZ + 0.04);
-        styleGroup.add(slatBandL);
-        const slatBandR = slatBandL.clone();
-        slatBandR.position.x = rightX - 0.9;
-        styleGroup.add(slatBandR);
+        // Modern: kirish ustida me'moriy soyabon ramkasi (derazalarni to'smaydi)
+        const isZ = Math.abs(entryAnchor.nz) >= Math.abs(entryAnchor.nx);
+        const portalW = Math.max(2.6, entryAnchor.width + 1.2);
+        const portal = new THREE.Mesh(
+          new THREE.BoxGeometry(isZ ? portalW : 1.15, 0.1, isZ ? 1.15 : portalW),
+          matWoodSlat
+        );
+        portal.position.set(
+          X(entryAnchor.x + entryAnchor.nx * 0.65),
+          fBaseY + fh - 0.28,
+          Z(entryAnchor.y + entryAnchor.nz * 0.65)
+        );
+        portal.castShadow = true;
+        styleGroup.add(portal);
       } else if (archStyle === "Minimal") {
-        // Minimal: sof quyma kirish portali
-        const portal = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 1.4), matWoodSlat);
-        portal.position.set(0, fBaseY + fh - 0.35, frontZ + 0.7);
+        // Minimal: kirish eshigiga aniq bog'langan quyma kirish portali
+        const isZ = Math.abs(entryAnchor.nz) >= Math.abs(entryAnchor.nx);
+        const portalW = Math.max(2.6, entryAnchor.width + 1.1);
+        const portal = new THREE.Mesh(
+          new THREE.BoxGeometry(isZ ? portalW : 1.35, 0.12, isZ ? 1.35 : portalW),
+          matWoodSlat
+        );
+        portal.position.set(
+          X(entryAnchor.x + entryAnchor.nx * 0.72),
+          fBaseY + fh - 0.35,
+          Z(entryAnchor.y + entryAnchor.nz * 0.72)
+        );
         portal.castShadow = true;
         styleGroup.add(portal);
       }
@@ -1923,6 +2075,18 @@ window.build3D = function (targetId) {
           soffit.castShadow = true;
           roofGroup.add(soffit);
 
+          // Perimetr yomg'ir suvi novlari (gutters)
+          [
+            [0, wd / 2 + 0.05, ww + 0.1, 0.09],
+            [0, -wd / 2 - 0.05, ww + 0.1, 0.09],
+            [ww / 2 + 0.05, 0, 0.09, wd + 0.1],
+            [-ww / 2 - 0.05, 0, 0.09, wd + 0.1]
+          ].forEach(([gx, gz, gw, gd]) => {
+            const gutter = new THREE.Mesh(new THREE.BoxGeometry(gw, 0.08, gd), matTrim);
+            gutter.position.set(X(wcx) + gx, topY + 0.08, Z(wcz) + gz);
+            roofGroup.add(gutter);
+          });
+
           const { mesh: hipMesh, ridgeHalf, alongX } = createHipRoofMesh(ww, wd, rh, matRoof);
           hipMesh.position.set(X(wcx), topY + 0.14, Z(wcz));
           roofGroup.add(hipMesh);
@@ -1934,6 +2098,30 @@ window.build3D = function (targetId) {
           );
           ridgeCap.position.set(X(wcx), topY + 0.14 + rh + 0.03, Z(wcz));
           roofGroup.add(ridgeCap);
+
+          // 4 ta qiyalik qirralari (hip ridge beams)
+          const rA = alongX ? [-ridgeHalf, rh, 0] : [0, rh, ridgeHalf];
+          const rB = alongX ? [ridgeHalf, rh, 0] : [0, rh, -ridgeHalf];
+          const hipPairs = alongX
+            ? [
+                [[-ww / 2, 0, wd / 2], rA], [[ww / 2, 0, wd / 2], rB],
+                [[ww / 2, 0, -wd / 2], rB], [[-ww / 2, 0, -wd / 2], rA]
+              ]
+            : [
+                [[-ww / 2, 0, wd / 2], rA], [[ww / 2, 0, wd / 2], rA],
+                [[ww / 2, 0, -wd / 2], rB], [[-ww / 2, 0, -wd / 2], rB]
+              ];
+          hipPairs.forEach(([cPt, rPt]) => {
+            const hLen = Math.hypot(rPt[0] - cPt[0], rPt[1] - cPt[1], rPt[2] - cPt[2]);
+            const hipBeam = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.1, hLen), matTrim);
+            hipBeam.position.set(
+              X(wcx) + (cPt[0] + rPt[0]) / 2,
+              topY + 0.14 + (cPt[1] + rPt[1]) / 2 + 0.02,
+              Z(wcz) + (cPt[2] + rPt[2]) / 2
+            );
+            hipBeam.lookAt(X(wcx) + rPt[0], topY + 0.14 + rPt[1] + 0.02, Z(wcz) + rPt[2]);
+            roofGroup.add(hipBeam);
+          });
 
           const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.65, rh * 0.8 + 0.65, 0.65), matPlinth);
           chimney.position.set(X(wcx) + ww * 0.16, topY + 0.14 + rh * 0.55, Z(wcz) - wd * 0.14);
@@ -2251,20 +2439,66 @@ window.build3D = function (targetId) {
 
   const span = Math.max(bw, bd, topY);
 
-  // Hovli muhiti: bruschatka yo'lak, zabor, darvoza, daraxtlar va avtomobil
+  // Hovli muhiti: yashil maysazor, uy atrofi otmostka, kirish yo'lagi, avto turargoh, zabor, darvoza va chiroqlar
   const yardW = bw + 8.5;
   const yardD = bd + 9.5;
   const yardCenterZ = 1.2;
-  const patio = new THREE.Mesh(new THREE.BoxGeometry(yardW - 0.6, 0.04, yardD - 0.6), matTerrace);
-  patio.position.set(0, 0.01, yardCenterZ);
-  patio.receiveShadow = true;
-  siteGroup.add(patio);
-
-  // Perimetr devor va metall panjara (zabor)
-  const fenceH = 1.95;
   const fHalfW = yardW / 2;
   const fBackZ = yardCenterZ - yardD / 2;
   const fFrontZ = yardCenterZ + yardD / 2;
+
+  // Uy atrofidagi tosh otmostka (apron)
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(bw + 1.8, 0.045, bd + 1.8), matTerrace);
+  apron.position.set(0, 0.012, 0);
+  apron.receiveShadow = true;
+  siteGroup.add(apron);
+
+  // Kirish eshigidan darvozagacha bruschatka yo'lak
+  const walkStartX = X(entryAnchor.x + entryAnchor.nx * 0.8);
+  const walkStartZ = Z(entryAnchor.y + entryAnchor.nz * 0.8);
+  const walkEndZ = fFrontZ - 0.15;
+  const walkLen = Math.max(1.2, Math.abs(walkEndZ - walkStartZ));
+  const walkway = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.05, walkLen), matTerrace);
+  walkway.position.set(walkStartX, 0.016, (walkStartZ + walkEndZ) / 2);
+  walkway.receiveShadow = true;
+  siteGroup.add(walkway);
+
+  // Yo'lak bo'ylab bog' chiroqlari (bollard lights)
+  [0.28, 0.68].forEach(frac => {
+    const bz = walkStartZ + (walkEndZ - walkStartZ) * frac;
+    [-1.05, 1.05].forEach(bxOff => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.55, 8), matTrim);
+      post.position.set(walkStartX + bxOff, 0.275, bz);
+      post.castShadow = true;
+      siteGroup.add(post);
+      const lampHead = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.11, 8), matLampGlow);
+      lampHead.position.set(walkStartX + bxOff, 0.58, bz);
+      siteGroup.add(lampHead);
+    });
+  });
+
+  // Avtomobil turargohi (driveway pad)
+  const carX = Math.min(fHalfW - 1.85, bw * 0.36 + 1.35);
+  const carZ = bd / 2 + 2.55;
+  const driveLen = Math.max(4.6, fFrontZ - (bd / 2 + 0.5));
+  const driveway = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.048, driveLen), matTerrace);
+  driveway.position.set(carX, 0.015, (bd / 2 + 0.5 + fFrontZ) / 2);
+  driveway.receiveShadow = true;
+  siteGroup.add(driveway);
+
+  // Old fasad bo'ylab yashil butalar (planter shrubs)
+  const shrubMat = new THREE.MeshStandardMaterial({ color: 0x4b743c, roughness: 0.9 });
+  [-bw * 0.32, -bw * 0.18, bw * 0.22, bw * 0.36].forEach(sx => {
+    if (Math.abs(sx - walkStartX) < 1.35) return;
+    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 1), shrubMat);
+    bush.scale.set(1.25, 0.72, 1.0);
+    bush.position.set(sx, 0.26, Z(b.maxY) + 1.25);
+    bush.castShadow = true;
+    siteGroup.add(bush);
+  });
+
+  // Perimetr devor va metall panjara (zabor)
+  const fenceH = 1.95;
   const addFenceSeg = (x1, z1, x2, z2, withLouver = false) => {
     const flen = Math.hypot(x2 - x1, z2 - z1);
     if (flen < 0.4) return;
@@ -2351,26 +2585,46 @@ window.build3D = function (targetId) {
     siteGroup.add(tr);
   });
 
-  // Hovlidagi avtomobil silueti
+  // Hovlidagi realistik avtomobil (kuzov + shisha kabina + faralar + diskli g'ildiraklar)
   const carG = new THREE.Group();
-  const carBody = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.58, 4.15), matTrim);
-  carBody.position.y = 0.46;
-  carBody.castShadow = true;
-  carG.add(carBody);
+  const carLower = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.48, 4.25), matTrim);
+  carLower.position.y = 0.42;
+  carLower.castShadow = true;
+  carG.add(carLower);
+  const carHood = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.14, 1.25), matTrim);
+  carHood.position.set(0, 0.68, 1.28);
+  carHood.rotation.x = 0.08;
+  carG.add(carHood);
   const carCabin = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.46, 2.05), matGlass);
-  carCabin.position.set(0, 0.96, -0.18);
+  carCabin.position.set(0, 0.88, -0.22);
   carG.add(carCabin);
-  [[-0.82, 1.3], [0.82, 1.3], [-0.82, -1.3], [0.82, -1.3]].forEach(([wx, wz]) => {
-    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.2, 14), matPlinth);
-    wheel.rotation.z = Math.PI / 2;
-    wheel.position.set(wx, 0.28, wz);
-    carG.add(wheel);
+  const carRoof = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.06, 1.55), matTrim);
+  carRoof.position.set(0, 1.12, -0.25);
+  carG.add(carRoof);
+  [-0.62, 0.62].forEach(hx => {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.11, 0.06), matLampGlow);
+    hl.position.set(hx, 0.5, 2.13);
+    carG.add(hl);
   });
-  carG.position.set(Math.min(fHalfW - 1.8, bw * 0.36 + 1.3), 0.03, bd / 2 + 2.55);
+  [[-0.84, 1.32], [0.84, 1.32], [-0.84, -1.32], [0.84, -1.32]].forEach(([wx, wz]) => {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.22, 16), matPlinth);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(wx, 0.3, wz);
+    carG.add(wheel);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.23, 12), matSill);
+    rim.rotation.z = Math.PI / 2;
+    rim.position.set(wx, 0.3, wz);
+    carG.add(rim);
+  });
+  carG.position.set(carX, 0.04, carZ);
   siteGroup.add(carG);
 
   const porchLight = new THREE.PointLight(0xffb55c, sunMode === 2 ? 1.5 : sunMode === 1 ? 0.85 : 0, 15);
-  porchLight.position.set(0, 2.6, bd / 2 + 1.4);
+  porchLight.position.set(
+    X(entryAnchor.x + entryAnchor.nx * 0.9),
+    plinthH + 2.45,
+    Z(entryAnchor.y + entryAnchor.nz * 0.9)
+  );
   house.add(porchLight);
 
   camera.position.set(span * 1.25, span * 0.82, span * 1.45);
