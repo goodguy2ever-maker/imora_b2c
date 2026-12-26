@@ -1723,9 +1723,25 @@ async function enterApp() {
   if (returnTarget && canOpenPage(returnTarget)) {
     openPage(returnTarget);
   } else if (savedPage && savedPage !== "landing" && canOpenPage(savedPage)) {
-    openPage(savedPage);
-    if (savedPage === "result" && currentPlan?.project) {
-      renderResult(currentPlan);
+    if (savedPage === "result") {
+      if (!currentPlan?.project) {
+        try {
+          const cachedPlan = JSON.parse(sessionStorage.getItem("imora_current_plan") || "null");
+          if (cachedPlan?.project) currentPlan = cachedPlan;
+        } catch (_e) {}
+      }
+      if (currentPlan?.project) {
+        if (currentPlan.plan2d) {
+          window.__imoraPlan2D = currentPlan.plan2d;
+          window.__imoraPlan2DSvg = currentPlan.plan2dSvg || "";
+        }
+        openPage("result");
+        renderResult(currentPlan);
+      } else {
+        openPage("projects");
+      }
+    } else {
+      openPage(savedPage);
     }
   } else {
     openHome();
@@ -2891,6 +2907,9 @@ function appendPromptTag(text) {
 }
 
 function renderResult(data) {
+  if (data?.project) {
+    try { sessionStorage.setItem("imora_current_plan", JSON.stringify(data)); } catch (_e) {}
+  }
   selectedResultTierKey = "";
   drawPlan(data.project);
   renderProjectOutput(data);
