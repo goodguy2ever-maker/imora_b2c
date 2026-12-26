@@ -3222,8 +3222,6 @@ function renderMaterialsTable(materials, _supplier) {
   tableBody.innerHTML = materials.map((material, index) => {
     const offers = Array.isArray(material.marketOffers) ? material.marketOffers : [];
     const bestOffer = offers[0] || null;
-    const stock = bestOffer ? Number(bestOffer.stock || 0) : 0;
-    const hasEnoughStock = Boolean(bestOffer && stock >= material.qty);
     const src = material.priceSource;
     const isLiveSrc = Boolean(bestOffer && src && (src.sourceType === "city-market" || src.sourceType === "national-market"));
     const srcLabel = bestOffer
@@ -3245,13 +3243,13 @@ function renderMaterialsTable(materials, _supplier) {
         <td><b class="${bestOffer ? blurCls : ""}">${liveTotal}</b></td>
         <td>
           ${bestOffer
-            ? `<b>${escapeHtml(bestOffer.business)}</b><br><small class="${blurCls}">${money(bestOffer.normalizedPrice)} / ${escapeHtml(material.unit)} · Ombor: ${stock.toLocaleString("uz-UZ")}</small><br><button type="button" class="marketChooseBtn" onclick="openMaterialOffersModal(${index})">Yetkazib beruvchilar (${offers.length})</button>`
+            ? `<b>${escapeHtml(bestOffer.business)}</b><br><small class="${blurCls}">${money(bestOffer.normalizedPrice)} / ${escapeHtml(material.unit)}</small><br><button type="button" class="marketChooseBtn" onclick="openMaterialOffersModal(${index})">Yetkazib beruvchilar (${offers.length})</button>`
             : `<span style="color:var(--muted)">Marketda hali yo‘q</span>`
           }
         </td>
         <td>
           ${bestOffer
-            ? `<span class="status ${hasEnoughStock ? "ok" : "warn"}">${hasEnoughStock ? "Bor" : "Kam qolgan"}</span>`
+            ? `<span class="status ok">Mavjud</span>`
             : `<span class="status warn">Tez orada qo‘shiladi</span>`
           }
         </td>
@@ -3289,7 +3287,7 @@ function openMaterialOffersModal(materialIndex) {
               <div>
                 <b>${escapeHtml(offer.business)} · ${escapeHtml(offer.city)}</b>
                 <small>${escapeHtml(offer.title)} · ${money(offer.price)} / ${escapeHtml(offer.unit)} (${money(offer.normalizedPrice)} / ${escapeHtml(material.unit)})</small>
-                <small>Ombor: ${Number(offer.stock || 0).toLocaleString("uz-UZ")} · Aloqa: ${locked ? "+998 •• ••• •• ••" : escapeHtml(offer.phone || "-")}</small>
+                <small>Aloqa: ${locked ? "+998 •• ••• •• ••" : escapeHtml(offer.phone || "-")}</small>
               </div>
               <div style="text-align:right">
                 <div style="font-weight:800;color:var(--navy);margin-bottom:6px">${money(estTotal)}</div>
@@ -3700,7 +3698,6 @@ function renderMaterialCard(item) {
       <h3 style="margin-top:6px">${escapeHtml(item.title)}</h3>
       <p>${escapeHtml(item.business)} · ${escapeHtml(item.city)}</p>
       <div class="mpPriceLine">${Number(item.price).toLocaleString("uz-UZ")} so‘m <small>/ ${escapeHtml(item.unit)}</small></div>
-      <p><b>Mavjud:</b> ${Number(item.stock).toLocaleString("uz-UZ")} ${escapeHtml(item.unit)}</p>
       ${tags.length ? `<div class="mpHashtagRow">${tags.map(t => `<span class="mpHashtag">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
       <div class="adminActionRow">
         <button type="button" class="btn ghost small" onclick="openMarketplaceDetailModal('${safeId}')">Batafsil ko‘rish</button>
@@ -4000,7 +3997,7 @@ async function openMarketplaceDetailModal(id, fromOwn = false) {
       <p><b>Hamkor:</b> ${escapeHtml(p.brigadeName || item.business)} ${p.identityVerified ? "(Shaxsi tekshirilgan)" : ""}</p>
       <p><b>Hudud:</b> ${escapeHtml([item.region, item.city].filter(Boolean).join(" · "))} ${(item.workAreas || []).length ? `(${escapeHtml(item.workAreas.join(", "))})` : ""}</p>
       ${item.listingKind === "service" ? `<p><b>Turi:</b> ${p.masterKind === "brigade" ? `Brigada (${p.teamSize || 4} kishi)` : "Yakka usta"} · <b>Tajriba:</b> ${p.experienceYears || 1} yil</p>` : ""}
-      ${item.listingKind === "product" ? `<p><b>Mavjud miqdor:</b> ${item.stock} ${escapeHtml(item.unit)} · <b>Yetkazib berish:</b> ${item.deliveryAvailable ? "Bor" : "Olib ketish"}</p>` : ""}
+      ${item.listingKind === "product" ? `<p><b>Yetkazib berish:</b> ${item.deliveryAvailable ? "Bor" : "Olib ketish"}</p>` : ""}
       ${item.listingKind === "rental" ? `<p><b>Operator:</b> ${item.withOperator ? "Bor" : "Yo‘q"} · <b>Minimal muddat:</b> ${escapeHtml(item.minRentalPeriod || "Kelishiladi")}</p>` : ""}
       ${item.note ? `<p>${escapeHtml(item.note)}</p>` : ""}
       ${(item.hashtags || []).length ? `<div class="mpHashtagRow">${item.hashtags.map(t => `<span class="mpHashtag">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
@@ -4513,7 +4510,6 @@ function setListingFormKind(kind = "product") {
 
   byId("listingRentalFields")?.classList.toggle("hidden", safeKind !== "rental");
   byId("listingRentalOpRow")?.classList.toggle("hidden", safeKind !== "rental");
-  byId("listingStockWrap")?.classList.toggle("hidden", safeKind === "service");
   byId("listingDeliveryWrap")?.classList.toggle("hidden", safeKind === "service");
 
   const domain = safeKind === "service" ? "master" : (safeKind === "rental" ? "rental" : "material");
@@ -4603,7 +4599,7 @@ function listingPayloadFromForm(submitAction = "submit") {
     availabilityStatus: inputValue("listingAvailability", "available"),
     price: inputNumber("listingPrice", 0),
     unit: inputValue("listingUnit", "dona"),
-    stock: inputNumber("listingStock", 1),
+    stock: 1,
     phone: inputValue("listingPhone").trim() || currentUser?.phone,
     city: inputValue("listingCity", currentUser?.city || "Toshkent"),
     address: inputValue("listingAddress").trim(),
@@ -4634,7 +4630,6 @@ function fillListingForm(item) {
   if (byId("listingLng")) byId("listingLng").value = item.hasExactCoords && item.lng != null ? String(item.lng) : "";
   if (byId("listingPrice")) byId("listingPrice").value = item.price || 0;
   onListingItemSelect(item.unit || "");
-  if (byId("listingStock")) byId("listingStock").value = item.stock || 1;
   if (byId("listingPhone")) byId("listingPhone").value = item.phone || currentUser?.phone || "";
   if (byId("listingDeliveryAvail")) byId("listingDeliveryAvail").checked = Boolean(item.deliveryAvailable);
   if (byId("listingNote")) byId("listingNote").value = item.note || "";
@@ -4869,7 +4864,7 @@ function renderAdminListings() {
         <h3>${escapeHtml(item.title)}</h3>
         <p>${escapeHtml(item.business)} · ${escapeHtml(item.city)}</p>
         <p><b>Kategoriya:</b> ${escapeHtml(item.categoryName || item.typeLabel)} · <b>Narx:</b> ${Number(item.price) > 0 ? `${money(item.price)} / ${escapeHtml(item.unit)}` : "Kelishiladi"}</p>
-        <p><b>Tel:</b> ${escapeHtml(item.phone)} · <b>Miqdor:</b> ${item.stock}</p>
+        <p><b>Tel:</b> ${escapeHtml(item.phone)}</p>
         ${item.note ? `<p style="font-size:12.5px">${escapeHtml(item.note)}</p>` : ""}
         ${photos.length ? renderThumbStrip(photos) : ""}
         <input id="admRejectReason_${safeId}" class="admModNoteBox" placeholder="Qaytarish sababi (rad etganda majburiy)..." value="${escapeHtml(item.rejectionReason || "")}">
