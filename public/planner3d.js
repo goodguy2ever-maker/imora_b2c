@@ -616,69 +616,51 @@ function woodSlatTextureSet() {
 function roofTextureSet(roofType) {
   if (roofType === "metal") {
     const map = makeTexture(512, 512, (ctx, w, h) => {
-      ctx.fillStyle = "#2A3342";
+      ctx.fillStyle = "#333D4B";
       ctx.fillRect(0, 0, w, h);
-      const cols = 16, rows = 8;
+      const cols = 4, rows = 2;
       const cw = w / cols, rh = h / rows;
-      for (let r = 0; r < rows; r++) {
-        const y = r * rh;
-        ctx.fillStyle = "rgba(0,0,0,0.38)";
-        ctx.fillRect(0, y + rh - 5, w, 5);
-        ctx.fillStyle = "rgba(255,255,255,0.12)";
-        ctx.fillRect(0, y, w, 3);
-        for (let c = 0; c < cols; c++) {
-          const x = c * cw;
-          ctx.fillStyle = "rgba(0,0,0,0.28)";
-          ctx.fillRect(x, y, 4, rh);
-          ctx.fillStyle = "rgba(220,235,255,0.16)";
-          ctx.fillRect(x + 4, y + 2, 5, rh - 6);
-        }
+      for (let c = 0; c < cols; c++) {
+        const x = c * cw;
+        ctx.fillStyle = "rgba(0,0,0,0.22)";
+        ctx.fillRect(x, 0, 5, h);
+        ctx.fillStyle = "rgba(255,255,255,0.06)";
+        ctx.fillRect(x + 5, 0, 4, h);
       }
-    }, 6, 4, true);
+      for (let r = 0; r < rows; r++) {
+        ctx.fillStyle = "rgba(0,0,0,0.14)";
+        ctx.fillRect(0, r * rh + rh - 3, w, 3);
+      }
+    }, 3, 2, true);
     const bumpMap = makeTexture(512, 512, (ctx, w, h) => {
-      ctx.fillStyle = "#555555";
+      ctx.fillStyle = "#B8B8B8";
       ctx.fillRect(0, 0, w, h);
-      const cols = 16, rows = 8;
-      const cw = w / cols, rh = h / rows;
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          ctx.fillStyle = "#E8E8E8";
-          ctx.fillRect(c * cw + 4, r * rh + 2, cw - 8, rh - 6);
-        }
+      const cols = 4;
+      const cw = w / cols;
+      for (let c = 0; c < cols; c++) {
+        ctx.fillStyle = "#E8E8E8";
+        ctx.fillRect(c * cw + 2, 0, 6, h);
       }
-    }, 6, 4, false);
-    return { map, bumpMap, bumpScale: 0.085 };
+    }, 3, 2, false);
+    return { map, bumpMap, bumpScale: 0.025 };
   }
   if (roofType === "soft") {
     const map = makeTexture(512, 512, (ctx, w, h) => {
-      ctx.fillStyle = "#2E3540";
+      ctx.fillStyle = "#343B46";
       ctx.fillRect(0, 0, w, h);
-      const rows = 12, cols = 8;
+      const rows = 6, cols = 4;
       const rh = h / rows, cw = w / cols;
       for (let r = 0; r < rows; r++) {
         const off = (r % 2) * (cw / 2);
         for (let c = -1; c <= cols; c++) {
-          ctx.fillStyle = ((r + c) % 2 === 0) ? "#343D4B" : "#29303B";
+          ctx.fillStyle = ((r + c) % 2 === 0) ? "#38404C" : "#2F3641";
           ctx.fillRect(c * cw + off + 2, r * rh + 2, cw - 4, rh - 4);
         }
-        ctx.fillStyle = "rgba(0,0,0,0.32)";
-        ctx.fillRect(0, r * rh + rh - 3, w, 3);
+        ctx.fillStyle = "rgba(0,0,0,0.2)";
+        ctx.fillRect(0, r * rh + rh - 2, w, 2);
       }
-    }, 6, 4, true);
-    const bumpMap = makeTexture(512, 512, (ctx, w, h) => {
-      ctx.fillStyle = "#505050";
-      ctx.fillRect(0, 0, w, h);
-      const rows = 12, cols = 8;
-      const rh = h / rows, cw = w / cols;
-      for (let r = 0; r < rows; r++) {
-        const off = (r % 2) * (cw / 2);
-        for (let c = -1; c <= cols; c++) {
-          ctx.fillStyle = "#DCDCDC";
-          ctx.fillRect(c * cw + off + 2, r * rh + 2, cw - 4, rh - 4);
-        }
-      }
-    }, 6, 4, false);
-    return { map, bumpMap, bumpScale: 0.06 };
+    }, 3, 2, true);
+    return { map, bumpMap: null, bumpScale: 0 };
   }
   const map = makeTexture(512, 512, (ctx, w, h) => {
     ctx.fillStyle = "#C4CBD4";
@@ -1484,13 +1466,13 @@ window.build3D = function (targetId) {
   const matTerrace = new THREE.MeshStandardMaterial({ map: paverTexture(), roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const matWalnut = new THREE.MeshStandardMaterial({ color: 0x7c4824, roughness: 0.62 });
   const glassProps = {
-    color: isNight ? 0xffd58f : isGolden ? 0x567794 : 0x263a4d,
-    emissive: (isNight || isGolden) ? 0xffa642 : 0x09131f,
-    emissiveIntensity: isNight ? 0.88 : isGolden ? 0.34 : 0.05,
+    color: isNight ? 0xffd58f : isGolden ? 0x45627c : 0x162230,
+    emissive: (isNight || isGolden) ? 0xffa642 : 0x060c14,
+    emissiveIntensity: isNight ? 0.88 : isGolden ? 0.34 : 0.04,
     transparent: true,
-    opacity: isNight ? 0.92 : 0.82,
-    roughness: 0.06,
-    metalness: 0.55
+    opacity: isNight ? 0.92 : 0.86,
+    roughness: 0.1,
+    metalness: 0.28
   };
   const matGlass = THREE.MeshPhysicalMaterial
     ? new THREE.MeshPhysicalMaterial({ ...glassProps, clearcoat: 1.0, clearcoatRoughness: 0.08, reflectivity: 0.95 })
@@ -2518,15 +2500,20 @@ window.build3D = function (targetId) {
     house.add(pil);
   });
 
-  // Tashqi burchak vodostok (yomg'ir suvi trubalari)
-  [
-    [X(b.minX) - 0.08, Z(b.maxY) + 0.08],
-    [X(b.maxX) + 0.08, Z(b.maxY) + 0.08],
-    [X(b.minX) - 0.08, Z(b.minY) - 0.08],
-    [X(b.maxX) + 0.08, Z(b.minY) - 0.08]
-  ].forEach(([dx, dz]) => {
-    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, topY - plinthH + 0.15, 8), matTrim);
-    pipe.position.set(dx, plinthH + (topY - plinthH) / 2, dz);
+  // Tashqi burchak vodostok (faqat haqiqiy tashqi devor burchaklariga qo'yiladi)
+  const downspoutPts = doc2d?.floors?.[0]?.footprintPolygon?.length >= 3
+    ? doc2d.floors[0].footprintPolygon.map(p => [X(p.x), Z(p.y)])
+    : [
+        [X(b.minX) - 0.08, Z(b.maxY) + 0.08],
+        [X(b.maxX) + 0.08, Z(b.maxY) + 0.08],
+        [X(b.minX) - 0.08, Z(b.minY) - 0.08],
+        [X(b.maxX) + 0.08, Z(b.minY) - 0.08]
+      ];
+  downspoutPts.forEach(([dx, dz]) => {
+    const sx = dx >= 0 ? dx + 0.06 : dx - 0.06;
+    const sz = dz >= 0 ? dz + 0.06 : dz - 0.06;
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, topY - plinthH + 0.15, 8), matTrim);
+    pipe.position.set(sx, plinthH + (topY - plinthH) / 2, sz);
     pipe.castShadow = true;
     house.add(pipe);
   });
