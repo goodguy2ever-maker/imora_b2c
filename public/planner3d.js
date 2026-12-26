@@ -1338,6 +1338,17 @@ window.build3D = function (targetId) {
   }
   const wrap = document.getElementById(active3DContainerId) || document.getElementById("viewer3d");
   if (!wrap) return;
+  const doc2dPre = getActivePlan2D();
+  const sceneSig = `${active3DContainerId}|${planner.floors}|${planner.style}|${planner.wallType}|${planner.roofType}|${planner.floorHeight}|${doc2dPre ? Math.round(Number(doc2dPre.metadata?.totalAreaM2 || 0)) + ":" + (doc2dPre.floors?.length || 1) + ":" + (doc2dPre.floors?.[0]?.rooms?.length || 0) : planner.rooms.length}`;
+  if (three && three.sceneSig === sceneSig && three.renderer?.domElement && wrap.contains(three.renderer.domElement)) {
+    const rw = Math.max(300, wrap.clientWidth || 640);
+    const rh = Math.max(340, wrap.clientHeight || Math.round(rw * 0.6));
+    three.camera.aspect = rw / rh;
+    three.camera.updateProjectionMatrix();
+    three.renderer.setSize(rw, rh);
+    three.renderer.render(three.scene, three.camera);
+    return;
+  }
   if (typeof THREE === "undefined" || !THREE.OrbitControls) {
     const requestedId = active3DContainerId;
     ensureThreeLibrary().then(() => {
@@ -2572,7 +2583,7 @@ window.build3D = function (targetId) {
   three = {
     scene, camera, renderer, controls, roofGroup, topCeilings, floorGroups,
     sun, hemi, porchLight, matGlass, matLampGlow,
-    envRT, raf: null, auto: true, meta: { span, topY }
+    envRT, raf: null, auto: true, meta: { span, topY }, sceneSig
   };
   let inView = true;
   if (typeof IntersectionObserver !== "undefined") {
@@ -2605,6 +2616,18 @@ window.build3D = function (targetId) {
   window.set3DSunHour(sunHour);
   if (controls) controls.update();
   renderer.render(scene, camera);
+  try {
+    if (typeof window.__onImora3DSnapshot === "function") {
+      const thumb = document.createElement("canvas");
+      thumb.width = 360;
+      thumb.height = 220;
+      const tctx = thumb.getContext("2d");
+      if (tctx) {
+        tctx.drawImage(renderer.domElement, 0, 0, thumb.width, thumb.height);
+        window.__onImora3DSnapshot(thumb.toDataURL("image/jpeg", 0.74));
+      }
+    }
+  } catch (_e) {}
   loop();
 
   const info = document.getElementById("model3dInfo");

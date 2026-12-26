@@ -2727,10 +2727,14 @@ function projectCard(project, index, compact = false) {
   const p = data.project || {};
   const totalArea = Math.round(Number(p.area || 0) * Number(p.floors || 1));
   const totalCost = data.costs?.totalCost || 0;
+  const snap = data.snapshot3d || "";
   return `
     <div class="projectCard">
       <div class="projectImage">
-        <span>🏠</span>
+        ${snap
+          ? `<img class="projectSnapImg" src="${escapeHtml(snap)}" alt="${escapeHtml(project.title || "Uy 3D")}">`
+          : `<svg class="projectFallbackSvg" width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#11182B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M9 20v-6h6v6"/></svg>`
+        }
       </div>
       <div class="projectBody">
         <h3>${escapeHtml(project.title || "Uy loyihasi")}</h3>
@@ -2794,17 +2798,35 @@ function restoreProject(index, target = "result") {
   if (!item?.plan) return;
   currentPlan = item.plan;
   if (item.plan.plan2d) {
+    window.__imoraPlan2D = item.plan.plan2d;
+    window.__imoraPlan2DSvg = item.plan.plan2dSvg || "";
     syncPlannerInputsFrom2D(item.plan.plan2d, item.plan.plan2dSvg || "");
-    if (item.plan.plan2d.spec) {
-      postToStudio2D("IMORA_SET_SPEC", item.plan.plan2d.spec);
-    }
   }
-  renderResult(currentPlan);
   openPage(target);
+  renderResult(currentPlan);
   if (target === "ai3d" && typeof build3D === "function") {
-    setTimeout(build3D, 120);
+    setTimeout(() => build3D("viewer3d"), 60);
   }
 }
+
+window.__onImora3DSnapshot = function (snapUrl) {
+  if (!snapUrl || !currentPlan) return;
+  currentPlan.snapshot3d = snapUrl;
+  const sig = buildPlanSignature(currentPlan);
+  let changed = false;
+  savedProjects = (savedProjects || []).map(p => {
+    if ((currentPlan._savedProjectId && p.id === currentPlan._savedProjectId) || buildPlanSignature(p.plan) === sig) {
+      changed = true;
+      return { ...p, plan: { ...p.plan, snapshot3d: snapUrl } };
+    }
+    return p;
+  });
+  if (changed) {
+    try { localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify(savedProjects)); } catch (_e) {}
+    if (currentActivePage === "home") renderHomeProjects();
+    if (currentActivePage === "projects") renderSavedProjects();
+  }
+};
 
 function drawPlan(project) {
   const svg = byId("floorPlan");
