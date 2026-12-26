@@ -1157,7 +1157,7 @@
   </div>
   <div class="glass mt">
     <div class="canvasHead">
-      <h3>E’lon beruvchilardan material takliflari</h3>
+      <h3>Eng yaqin va arzon material takliflari</h3>
       <div class="marketInlineFilters">
         <input id="marketOfferSearch" placeholder="Material qidirish..." oninput="renderListings()">
         <select id="marketOfferCity" onchange="renderListings()">
@@ -1165,13 +1165,13 @@
           <option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Namangan</option><option>Qo‘qon</option><option>Nukus</option><option>Urganch</option><option>Qarshi</option><option>Navoiy</option>
         </select>
         <select id="marketOfferSort" onchange="renderListings()">
-          <option value="newest">Yangilari</option>
+          <option value="nearest_cheap" selected>Eng yaqin va arzon</option>
           <option value="price_asc">Arzon → Qimmat</option>
           <option value="price_desc">Qimmat → Arzon</option>
         </select>
       </div>
     </div>
-    <div class="cards oneCol" id="marketListings"></div>
+    <div class="cards" id="marketListings"></div>
   </div>
 </section>
 

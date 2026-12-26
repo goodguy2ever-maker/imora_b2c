@@ -2112,11 +2112,65 @@ function generateUpperFloorSchematicSvg(floorData, floorNumber, totalFloors, pro
     });
     const spanX = Math.max(2, maxX - minX);
     const spanY = Math.max(2, maxY - minY);
+    const outerThick = Number(walls.find(w => w.kind === "exterior")?.thicknessM || 0.38);
+    const fullW = Number(floorData?.widthM || (spanX + outerThick));
+    const fullH = Number(floorData?.depthM || (spanY + outerThick));
     const scale = Math.min(drawW / spanX, drawH / spanY);
     const ox = padX + (drawW - spanX * scale) / 2;
     const oy = padY + (drawH - spanY * scale) / 2;
     const sx = x => +(ox + (Number(x || 0) - minX) * scale).toFixed(1);
     const sy = y => +(oy + (Number(y || 0) - minY) * scale).toFixed(1);
+
+    const renderStudioFurniture = f => {
+      if (!f || !Number.isFinite(Number(f.x)) || !Number.isFinite(Number(f.y))) return "";
+      const x = sx(f.x), y = sy(f.y);
+      const w = +(Number(f.width || 0.6) * scale).toFixed(1);
+      const h = +(Number(f.depth || 0.6) * scale).toFixed(1);
+      const cx = +(x + w / 2).toFixed(1), cy = +(y + h / 2).toFixed(1);
+      const tr = f.rotationDeg ? ` transform="rotate(${f.rotationDeg} ${cx} ${cy})"` : "";
+      const tan = "#D8B994", cream = "#F4EAD9", st = "#334155";
+      switch (f.type) {
+        case "bed-double": {
+          const pw = Math.min(w * 0.22, 20), ph = h * 0.34;
+          return `<g${tr}><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${tan}" stroke="${st}" stroke-width="1"/><line x1="${x + w * 0.28}" y1="${y}" x2="${x + w * 0.28}" y2="${y + h}" stroke="${st}" stroke-width="0.9"/><rect x="${x + 4}" y="${y + h * 0.1}" width="${pw}" height="${ph}" fill="#fff" stroke="${st}" stroke-width="0.8"/><rect x="${x + 4}" y="${y + h * 0.56}" width="${pw}" height="${ph}" fill="#fff" stroke="${st}" stroke-width="0.8"/></g>`;
+        }
+        case "bed-single":
+          return `<g${tr}><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${tan}" stroke="${st}" stroke-width="1"/><rect x="${x + 4}" y="${y + 4}" width="${Math.max(8, w - 8)}" height="${Math.min(h * 0.32, 18)}" fill="#fff" stroke="${st}" stroke-width="0.8"/></g>`;
+        case "nightstand":
+          return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${tan}" stroke="${st}" stroke-width="0.9"${tr}/>`;
+        case "wardrobe": {
+          const horiz = w >= h;
+          const cnt = Math.max(4, Math.floor((horiz ? w : h) / 10));
+          const bars = Array.from({ length: cnt - 1 }, (_, k) => {
+            if (horiz) { const lx = x + w * (k + 1) / cnt; return `<line x1="${lx}" y1="${y + 2}" x2="${lx + (k % 2 ? -3 : 3)}" y2="${y + h - 2}" stroke="${st}" stroke-width="0.7"/>`; }
+            const ly = y + h * (k + 1) / cnt; return `<line x1="${x + 2}" y1="${ly}" x2="${x + w - 2}" y2="${ly + (k % 2 ? -3 : 3)}" stroke="${st}" stroke-width="0.7"/>`;
+          }).join("");
+          return `<g${tr}><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#FAF8F4" stroke="${st}" stroke-width="1"/>${bars}</g>`;
+        }
+        case "desk-chair": {
+          const dw = h * 0.54, cs = Math.min(w * 0.2, 12);
+          return `<g${tr}><rect x="${x}" y="${y}" width="${w}" height="${dw}" fill="#fff" stroke="${st}" stroke-width="1"/><rect x="${x + w * 0.5 - cs}" y="${y + dw + 4}" width="${cs * 2}" height="${cs * 1.6}" rx="4" fill="${tan}" stroke="${st}" stroke-width="0.9"/></g>`;
+        }
+        case "bathtub":
+          return `<g${tr}><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#fff" stroke="${st}" stroke-width="1"/><rect x="${x + 4}" y="${y + 4}" width="${Math.max(6, w - 8)}" height="${Math.max(6, h - 8)}" rx="7" fill="${cream}" stroke="${st}" stroke-width="0.8"/></g>`;
+        case "shower-corner":
+          return `<g${tr}><path d="M ${x} ${y} H ${x + w} A ${w} ${h} 0 0 1 ${x} ${y + h} Z" fill="#fff" stroke="${st}" stroke-width="1"/><path d="M ${x + 3} ${y + 3} H ${x + w - 4} A ${Math.max(4, w - 7)} ${Math.max(4, h - 7)} 0 0 1 ${x + 3} ${y + h - 4} Z" fill="${cream}" stroke="${st}" stroke-width="0.75"/></g>`;
+        case "vanity-double":
+          return `<g${tr}><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" stroke="${st}" stroke-width="1"/><ellipse cx="${x + w * 0.28}" cy="${cy}" rx="${w * 0.16}" ry="${h * 0.32}" fill="${cream}" stroke="${st}" stroke-width="0.8"/><ellipse cx="${x + w * 0.72}" cy="${cy}" rx="${w * 0.16}" ry="${h * 0.32}" fill="${cream}" stroke="${st}" stroke-width="0.8"/></g>`;
+        case "vanity-single":
+          return `<g${tr}><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" stroke="${st}" stroke-width="1"/><ellipse cx="${cx}" cy="${cy}" rx="${Math.max(4, w * 0.32)}" ry="${Math.max(4, h * 0.32)}" fill="${cream}" stroke="${st}" stroke-width="0.8"/></g>`;
+        case "toilet":
+          return `<g${tr}><rect x="${x + 1}" y="${y}" width="${Math.max(6, w - 2)}" height="${h * 0.3}" rx="1.5" fill="#fff" stroke="${st}" stroke-width="0.9"/><ellipse cx="${cx}" cy="${y + h * 0.64}" rx="${w * 0.4}" ry="${h * 0.34}" fill="#fff" stroke="${st}" stroke-width="0.9"/></g>`;
+        case "sofa-corner": {
+          const sw = Math.min(w, h) * 0.36;
+          return `<path d="M ${x} ${y} H ${x + w} V ${y + h} H ${x + w - sw} V ${y + sw} H ${x} Z" fill="${tan}" stroke="${st}" stroke-width="1"${tr}/>`;
+        }
+        case "coffee-table":
+          return `<circle cx="${cx}" cy="${cy}" r="${Math.min(w, h) / 2}" fill="#fff" stroke="${st}" stroke-width="1"/>`;
+        default:
+          return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${cream}" stroke="${st}" stroke-width="0.85"${tr}/>`;
+      }
+    };
 
     const roomsMarkup = rooms.map(r => {
       const fill = r.zoneTone === "wet" ? "#EFE4D4" : ((r.zoneTone === "service" || r.zoneTone === "outdoor") ? "#F6EFE3" : "#FCFBF7");
@@ -2131,43 +2185,36 @@ function generateUpperFloorSchematicSvg(floorData, floorNumber, totalFloors, pro
         }, 0) / 2).toFixed(1);
         return `<polygon points="${pts}" fill="${fill}" stroke="none"/><text x="${sx(cx)}" y="${sy(cy) - 4}" text-anchor="middle" font-size="13" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${label}</text><text x="${sx(cx)}" y="${sy(cy) + 14}" text-anchor="middle" font-size="12" font-weight="700" font-family="Arial,sans-serif" fill="#475569">${areaVal} m²</text>`;
       }
-      if (Number.isFinite(Number(r.x)) && Number.isFinite(Number(r.y)) && Number(r.width) > 0 && Number(r.depth) > 0) {
+      if (Number.isFinite(Number(r.x)) && Number.isFinite(Number(r.y)) && Number.isFinite(Number(r.width)) && Number.isFinite(Number(r.depth))) {
         const rx = sx(r.x), ry = sy(r.y);
         const rw = +(Number(r.width) * scale).toFixed(1);
         const rh = +(Number(r.depth) * scale).toFixed(1);
         const cx = +(rx + rw / 2).toFixed(1);
         const cy = +(ry + rh / 2).toFixed(1);
         const areaVal = Number(r.areaM2 || (Number(r.width) * Number(r.depth))).toFixed(1);
-        let furn = "";
-        if (r.category === "bedroom" && rw > 55 && rh > 55) {
-          const bw = Math.min(rw * 0.56, 62), bh = Math.min(rh * 0.44, 46);
-          furn = `<rect x="${rx + 8}" y="${cy - bh / 2}" width="${bw}" height="${bh}" rx="3" fill="#F4EAD9" stroke="#475569" stroke-width="1"/><rect x="${rx + 11}" y="${cy - bh / 2 + 4}" width="${bw * 0.25}" height="${bh * 0.36}" rx="2" fill="#D8B994" stroke="#475569" stroke-width="0.8"/><rect x="${rx + 11}" y="${cy + 3}" width="${bw * 0.25}" height="${bh * 0.36}" rx="2" fill="#D8B994" stroke="#475569" stroke-width="0.8"/>`;
-        } else if (r.category === "bathroom" && rw > 45 && rh > 45) {
-          furn = `<rect x="${rx + 7}" y="${ry + rh - 26}" width="${Math.min(rw * 0.58, 56)}" height="18" rx="7" fill="#FFFFFF" stroke="#475569" stroke-width="1"/><rect x="${rx + 11}" y="${ry + rh - 22}" width="${Math.min(rw * 0.46, 44)}" height="10" rx="4" fill="#F4EAD9" stroke="#475569" stroke-width="0.8"/>`;
-        } else if (r.category === "wc" && rw > 34 && rh > 36) {
-          furn = `<ellipse cx="${rx + rw - 16}" cy="${ry + 18}" rx="7" ry="9" fill="#FFFFFF" stroke="#475569" stroke-width="1"/>`;
-        } else if (r.category === "study" && rw > 45 && rh > 45) {
-          furn = `<rect x="${rx + 8}" y="${ry + 8}" width="${Math.min(rw * 0.5, 48)}" height="18" rx="2" fill="#F4EAD9" stroke="#475569" stroke-width="1"/>`;
-        }
-        return `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="${fill}" stroke="none"/>${furn}<text x="${cx}" y="${cy - 4}" text-anchor="middle" font-size="13" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${label}</text><text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="12" font-weight="700" font-family="Arial,sans-serif" fill="#475569">${areaVal} m²</text>`;
+        return `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="${fill}" stroke="none"/><text x="${cx}" y="${cy - 4}" text-anchor="middle" font-size="13" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${label}</text><text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="12" font-weight="700" font-family="Arial,sans-serif" fill="#475569">${areaVal} m²</text>`;
       }
       return "";
     }).join("");
+
+    const furnitureMarkup = Array.isArray(floorData?.furniture)
+      ? floorData.furniture.map(renderStudioFurniture).join("")
+      : "";
 
     const stairsMarkup = stairs.map(st => {
       const x = sx(st.x || minX + spanX * 0.42);
       const y = sy(st.y || minY + 0.4);
       const w = Math.max(46, Number(st.widthM || st.width || 1.2) * scale);
       const h = Math.max(85, Number(st.lengthM || st.depth || 2.8) * scale);
-      const treads = Array.from({ length: 8 }, (_, k) => {
-        const ty = y + (h / 8) * (k + 1);
+      const treads = Array.from({ length: 10 }, (_, k) => {
+        const ty = y + (h / 10) * (k + 1);
         return `<line x1="${x}" y1="${ty}" x2="${x + w}" y2="${ty}" stroke="#334155" stroke-width="1"/>`;
       }).join("");
-      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#ffffff" stroke="#11182B" stroke-width="1.6"/>${treads}<line x1="${x + w / 2}" y1="${y + h - 8}" x2="${x + w / 2}" y2="${y + 8}" stroke="#11182B" stroke-width="1.4"/>`;
+      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#ffffff" stroke="#11182B" stroke-width="1.6"/>${treads}<line x1="${x + w / 2}" y1="${y + h - 8}" x2="${x + w / 2}" y2="${y + 8}" stroke="#11182B" stroke-width="1.4"/><polyline points="${x + w / 2 - 5},${y + 15} ${x + w / 2},${y + 8} ${x + w / 2 + 5},${y + 15}" fill="none" stroke="#11182B" stroke-width="1.4"/>`;
     }).join("");
 
     const wallsMarkup = walls.map(w => {
-      const sw = w.kind === "exterior" ? 11 : 6;
+      const sw = w.kind === "exterior" ? 12 : 6;
       return `<line x1="${sx(w.x1)}" y1="${sy(w.y1)}" x2="${sx(w.x2)}" y2="${sy(w.y2)}" stroke="#11182B" stroke-width="${sw}" stroke-linecap="square"/>`;
     }).join("");
 
@@ -2177,17 +2224,21 @@ function generateUpperFloorSchematicSvg(floorData, floorNumber, totalFloors, pro
       const x = sx(cxRaw);
       const y = sy(cyRaw);
       if (op.kind === "window") {
-        return `<rect x="${x - 16}" y="${y - 5}" width="32" height="10" fill="#ffffff" stroke="#11182B" stroke-width="1.6"/><line x1="${x - 16}" y1="${y}" x2="${x + 16}" y2="${y}" stroke="#64748b" stroke-width="1.2"/>`;
+        const horiz = Math.abs(Number(op.x2 || 0) - Number(op.x1 || 0)) >= Math.abs(Number(op.y2 || 0) - Number(op.y1 || 0));
+        return horiz
+          ? `<rect x="${x - 18}" y="${y - 5}" width="36" height="10" fill="#ffffff" stroke="#11182B" stroke-width="1.6"/><line x1="${x - 18}" y1="${y}" x2="${x + 18}" y2="${y}" stroke="#64748b" stroke-width="1.2"/>`
+          : `<rect x="${x - 5}" y="${y - 18}" width="10" height="36" fill="#ffffff" stroke="#11182B" stroke-width="1.6"/><line x1="${x}" y1="${y - 18}" x2="${x}" y2="${y + 18}" stroke="#64748b" stroke-width="1.2"/>`;
       }
       return `<path d="M ${x - 12} ${y} A 14 14 0 0 1 ${x + 2} ${y - 14} L ${x + 2} ${y} Z" fill="#F3E7D3" fill-opacity="0.55" stroke="#475569" stroke-width="1"/>`;
     }).join("");
 
-    const wM = spanX.toFixed(2).replace(".", ",");
-    const hM = spanY.toFixed(2).replace(".", ",");
+    const wM = fullW.toFixed(2).replace(".", ",");
+    const hM = fullH.toFixed(2).replace(".", ",");
     const rightX = ox + spanX * scale;
     const botY = oy + spanY * scale;
     bodySvg = `
       ${roomsMarkup}
+      ${furnitureMarkup}
       ${stairsMarkup}
       ${wallsMarkup}
       ${opMarkup}
@@ -2241,10 +2292,15 @@ function buildBlueprintSheetsForPlan(planData) {
     ? planData.plan2d.floors
     : (Array.isArray(window.__imoraPlan2D?.floors) ? window.__imoraPlan2D.floors : []);
 
+  const f0Area = plan2dFloors[0]?.rooms?.[0]?.areaM2 != null ? `${Number(plan2dFloors[0].rooms[0].areaM2).toFixed(1)} m²` : "";
+  const f1Area = plan2dFloors[1]?.rooms?.[0]?.areaM2 != null ? `${Number(plan2dFloors[1].rooms[0].areaM2).toFixed(1)} m²` : "";
+  const rawLooksLikeFloor2 = floors > 1 && rawSvg && f1Area && rawSvg.includes(f1Area) && (!f0Area || !rawSvg.includes(f0Area));
+
   const sheets = [];
   for (let i = 0; i < floors; i++) {
     const floorObj = plan2dFloors[i] || plan2dFloors[0] || null;
-    const baseSvg = (i === 0 && rawSvg)
+    const useRaw = rawSvg && ((i === 0 && !rawLooksLikeFloor2) || (i === 1 && rawLooksLikeFloor2));
+    const baseSvg = useRaw
       ? rawSvg
       : generateUpperFloorSchematicSvg(floorObj, i + 1, floors, project);
     const stamped = buildStampedBlueprintSvg(baseSvg, planData, i + 1, floors);
@@ -3965,7 +4021,8 @@ function closeMarketplaceDetailModal() {
 function renderListings() {
   const marketSearch = inputValue("marketOfferSearch").trim().toLowerCase();
   const marketCity = inputValue("marketOfferCity", "all");
-  const marketSort = inputValue("marketOfferSort", "newest");
+  const marketSort = inputValue("marketOfferSort", "nearest_cheap");
+  const targetCity = String(currentPlan?.project?.city || currentUser?.city || guestCity || "Toshkent").toLowerCase();
   const materialListings = currentListings
     .filter(item => {
       if (item.type !== "material") return false;
@@ -3976,8 +4033,14 @@ function renderListings() {
     .sort((a, b) => {
       if (marketSort === "price_asc") return Number(a.price || 0) - Number(b.price || 0);
       if (marketSort === "price_desc") return Number(b.price || 0) - Number(a.price || 0);
-      return 0;
-    });
+      const aNear = String(a.city || "").toLowerCase() === targetCity ? 0 : 1;
+      const bNear = String(b.city || "").toLowerCase() === targetCity ? 0 : 1;
+      if (aNear !== bNear) return aNear - bNear;
+      const pa = Number(a.price) > 0 ? Number(a.price) : Infinity;
+      const pb = Number(b.price) > 0 ? Number(b.price) : Infinity;
+      return pa - pb;
+    })
+    .slice(0, 6);
 
   const marketBox = byId("marketListings");
   if (marketBox) {
