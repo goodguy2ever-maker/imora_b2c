@@ -101,6 +101,71 @@ function serviceOptions(id, items, placeholder) {
 
 let serviceMineRequests = [];
 let serviceMineFilter = 'all';
+let currentServiceStep = 1;
+
+function selectedOptionText(id) {
+  const el = byId(id);
+  if (!el || el.selectedIndex < 0) return '';
+  return el.options[el.selectedIndex]?.text || '';
+}
+
+function setServiceStep(step) {
+  const target = Math.max(1, Math.min(3, Number(step || 1)));
+  const status = byId('srFormStatus');
+  if (status) { status.className = 'srFormStatus'; status.textContent = ''; }
+
+  if (target >= 2) {
+    if (!byId('srCategory')?.value || !byId('srWork')?.value) {
+      if (status) {
+        status.className = 'srFormStatus err';
+        status.textContent = 'Avval asosiy sinf va ish/material turini tanlang.';
+      }
+      return;
+    }
+  }
+  if (target >= 3) {
+    const vol = Number(byId('srVolume')?.value || 0);
+    if (!byId('srRegion')?.value || !byId('srUnit')?.value || !Number.isFinite(vol) || vol <= 0) {
+      if (status) {
+        status.className = 'srFormStatus err';
+        status.textContent = 'Hudud, hajm (0 dan katta) va o‘lchov birligini kiriting.';
+      }
+      return;
+    }
+  }
+
+  currentServiceStep = target;
+  [1, 2, 3].forEach(n => {
+    byId(`srStep${n}`)?.classList.toggle('hidden', n !== target);
+  });
+  document.querySelectorAll('#srStepsBar .srStepItem').forEach(btn => {
+    const s = Number(btn.dataset.srstep || 1);
+    btn.classList.toggle('active', s === target);
+    btn.classList.toggle('done', s < target);
+  });
+
+  const sub = byId('srStepSubtitle');
+  if (sub) {
+    sub.textContent = target === 1
+      ? '1-qadam: Kerakli ish yoki material turini belgilang'
+      : target === 2
+        ? '2-qadam: Hudud, maydon yoki miqdorni kiriting'
+        : '3-qadam: Aloqa ma’lumotlarini tasdiqlab yuboring';
+  }
+
+  const typeTxt = byId('srType')?.value === 'material' ? 'Material' : 'Usta / Brigada';
+  const catTxt = selectedOptionText('srCategory');
+  const workTxt = selectedOptionText('srWork');
+  const s2 = byId('srStep2Summary');
+  if (s2) s2.textContent = `${typeTxt} · ${catTxt} · ${workTxt}`;
+  const s3 = byId('srStep3Summary');
+  if (s3) {
+    const regTxt = selectedOptionText('srRegion');
+    const unitTxt = selectedOptionText('srUnit');
+    const volVal = byId('srVolume')?.value || '';
+    s3.textContent = `${typeTxt} · ${workTxt} · ${regTxt} · ${volVal} ${unitTxt}`;
+  }
+}
 
 function selectServiceType(type) {
   const safeType = type === 'material' ? 'material' : 'master';
@@ -276,6 +341,11 @@ async function submitServiceRequest(event) {
     }
     byId('srVolume').value = '';
     byId('srDetails').value = '';
+    setServiceStep(1);
+    if (status) {
+      status.className = 'srFormStatus ok';
+      status.textContent = 'Arizangiz muvaffaqiyatli yuborildi. Hamkorlar tez orada bog‘lanishadi.';
+    }
     await loadServiceRequestPage();
   } catch (e) {
     if (status) {
@@ -283,7 +353,7 @@ async function submitServiceRequest(event) {
       status.textContent = e.message || 'Arizani yuborib bo‘lmadi.';
     }
   }
-  finally { if (button) { button.disabled = false; button.textContent = 'Ariza yuborish'; } }
+  finally { if (button) { button.disabled = false; button.textContent = 'Buyurtma / Ariza yuborish'; } }
 }
 
 async function closeServiceRequest(id) {

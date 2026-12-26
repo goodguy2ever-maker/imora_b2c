@@ -5171,6 +5171,39 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
   font-size: 12px;
   font-weight: 700;
   color: #475569;
+  cursor: pointer;
+}
+
+.srStepItem.done {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.srStepItem.done b {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.srStepSummary {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--navy);
+  margin-bottom: 14px;
+}
+
+.srWizardNav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
 }
 
 .srStepItem b {
