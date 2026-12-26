@@ -3035,7 +3035,7 @@ function renderProjectOutput(data) {
   box.innerHTML = `
     <div class="resExecBar">
       <div class="resExecLeft">
-        <h2 class="resExecTitle">${floors} qavatli ${escapeHtml(project.style || "Modern")} uy · ${totalArea} m² · ${escapeHtml(project.city || guestCity || "Toshkent")}</h2>
+        <h2 class="resExecTitle">${floors} qavatli uy · ${totalArea} m² · ${escapeHtml(project.city || guestCity || "Toshkent")}</h2>
         <div class="resExecPills">
           <span class="resKpiPill gold">Umumiy smeta: <b>${compactMillion(displayCost)} so‘m</b></span>
         </div>

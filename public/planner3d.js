@@ -837,7 +837,8 @@ function createTreeMesh3D(scale = 1) {
     [0.44, 1.82, -0.24, 0.68, leafLight],
     [0.12, 2.45, 0.1, 0.62, leafLight]
   ].forEach(([x, y, z, rad, mat]) => {
-    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(rad * scale, 1), mat);
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(rad * scale, 12, 10), mat);
+    crown.scale.set(1.06, 0.88, 1.04);
     crown.position.set(x * scale, y * scale, z * scale);
     crown.castShadow = true;
     crown.receiveShadow = true;
@@ -928,14 +929,15 @@ window.set3DSunHour = function (val) {
     three.scene.background.setHex(bgHex);
     if (three.scene.fog) three.scene.fog.color.setHex(bgHex);
     three.sun.color.setHex(isNight ? 0x9eb8e8 : isGolden ? 0xffbf7c : 0xfff8ed);
-    three.sun.intensity = isNight ? 0.35 : isGolden ? 1.32 : 1.18;
+    three.sun.intensity = isNight ? 0.35 : isGolden ? 1.42 : 1.45;
     if (three.hemi) {
-      three.hemi.intensity = isNight ? 0.42 : isGolden ? 0.72 : 0.8;
+      three.hemi.intensity = isNight ? 0.4 : isGolden ? 0.56 : 0.58;
     }
     if (three.matGlass) {
-      three.matGlass.color.setHex(isNight ? 0xffd58f : isGolden ? 0xb4d7ec : 0x8fc6e8);
-      three.matGlass.emissive.setHex((isNight || isGolden) ? 0xffa642 : 0x0e1a2b);
-      three.matGlass.emissiveIntensity = isNight ? 0.88 : isGolden ? 0.3 : 0.08;
+      three.matGlass.color.setHex(isNight ? 0xffd58f : isGolden ? 0x567794 : 0x263a4d);
+      three.matGlass.emissive.setHex((isNight || isGolden) ? 0xffa642 : 0x09131f);
+      three.matGlass.emissiveIntensity = isNight ? 0.88 : isGolden ? 0.34 : 0.05;
+      three.matGlass.opacity = isNight ? 0.92 : 0.82;
     }
     if (three.matLampGlow) {
       three.matLampGlow.emissiveIntensity = isNight ? 1.85 : isGolden ? 1.15 : 0.25;
@@ -1362,22 +1364,22 @@ window.build3D = function (targetId) {
   const hemi = new THREE.HemisphereLight(
     isNight ? 0x5c76a8 : isGolden ? 0xffe6c7 : 0xeef6ff,
     isNight ? 0x1a202c : 0x6f7c62,
-    isNight ? 0.45 : isGolden ? 0.72 : 0.78
+    isNight ? 0.4 : isGolden ? 0.56 : 0.58
   );
   scene.add(hemi);
 
   const sun = new THREE.DirectionalLight(
     isNight ? 0x9eb8e8 : isGolden ? 0xffc688 : 0xfff8ed,
-    isNight ? 0.45 : isGolden ? 1.35 : 1.18
+    isNight ? 0.35 : isGolden ? 1.42 : 1.45
   );
   sun.position.set(isNight ? -22 : isGolden ? 34 : 26, isNight ? 30 : isGolden ? 20 : 38, isGolden ? 22 : 24);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -0.0008;
-  sun.shadow.normalBias = 0.045;
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.035;
   sun.shadow.camera.near = 2;
   sun.shadow.camera.far = 140;
-  const d = 32;
+  const d = 24;
   sun.shadow.camera.left = -d;
   sun.shadow.camera.right = d;
   sun.shadow.camera.top = d;
@@ -1441,13 +1443,13 @@ window.build3D = function (targetId) {
   const matTerrace = new THREE.MeshStandardMaterial({ map: paverTexture(), roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const matWalnut = new THREE.MeshStandardMaterial({ color: 0x7c4824, roughness: 0.62 });
   const glassProps = {
-    color: isNight ? 0xffd58f : isGolden ? 0xaad4eb : 0x8fc6e8,
-    emissive: (isNight || isGolden) ? 0xffa642 : 0x0e1a2b,
-    emissiveIntensity: isNight ? 0.85 : isGolden ? 0.28 : 0.08,
+    color: isNight ? 0xffd58f : isGolden ? 0x567794 : 0x263a4d,
+    emissive: (isNight || isGolden) ? 0xffa642 : 0x09131f,
+    emissiveIntensity: isNight ? 0.88 : isGolden ? 0.34 : 0.05,
     transparent: true,
-    opacity: isNight ? 0.9 : 0.68,
-    roughness: 0.08,
-    metalness: 0.18
+    opacity: isNight ? 0.92 : 0.82,
+    roughness: 0.06,
+    metalness: 0.55
   };
   const matGlass = THREE.MeshPhysicalMaterial
     ? new THREE.MeshPhysicalMaterial({ ...glassProps, clearcoat: 1.0, clearcoatRoughness: 0.08, reflectivity: 0.95 })
@@ -1660,12 +1662,12 @@ window.build3D = function (targetId) {
 
   const roofMatSet = roofTextureSet(planner.roofType);
   const matRoof = new THREE.MeshStandardMaterial({
-    color: planner.style === "Milliy" ? 0xb45638 : 0xffffff,
+    color: 0xffffff,
     map: roofMatSet.map,
     bumpMap: roofMatSet.bumpMap || undefined,
     bumpScale: roofMatSet.bumpScale || 0,
-    roughness: planner.style === "Milliy" ? 0.76 : (planner.roofType === "metal" ? 0.36 : 0.82),
-    metalness: planner.style === "Milliy" ? 0.08 : (planner.roofType === "metal" ? 0.52 : 0.05),
+    roughness: planner.roofType === "metal" ? 0.34 : 0.78,
+    metalness: planner.roofType === "metal" ? 0.55 : 0.06,
     side: THREE.DoubleSide
   });
 
@@ -1937,39 +1939,33 @@ window.build3D = function (targetId) {
       const rightX = X(b.maxX);
 
       if (archStyle === "Milliy") {
-        // O'zbekona o'ymakor yog'och ayvon (ustunlar + to'sin + panjara)
-        const ayvanD = 1.65;
-        const ayvanW = Math.min(bw * 0.72, 8.4);
+        // Kirish eshigi o'qiga bog'langan ixcham o'zbekona yog'och ayvon (derazalarni to'smaydi)
+        const ayvanD = 1.55;
+        const ayvanW = Math.min(4.6, Math.max(2.8, entryAnchor.width + 2.2));
+        const ayvanX = Math.max(-bw / 2 + ayvanW / 2 + 0.4, Math.min(bw / 2 - ayvanW / 2 - 0.4, X(entryAnchor.x)));
         const ayvanDeck = new THREE.Mesh(new THREE.BoxGeometry(ayvanW, 0.24, ayvanD), matTerrace);
-        ayvanDeck.position.set(0, 0.14, frontZ + ayvanD / 2);
+        ayvanDeck.position.set(ayvanX, 0.14, frontZ + ayvanD / 2);
         ayvanDeck.receiveShadow = true;
         styleGroup.add(ayvanDeck);
 
-        const colCount = Math.max(3, Math.round(ayvanW / 2.2) + 1);
+        const colCount = ayvanW >= 3.8 ? 4 : 2;
         for (let ci = 0; ci < colCount; ci++) {
-          const px = -ayvanW / 2 + 0.35 + (ci * (ayvanW - 0.7)) / Math.max(1, colCount - 1);
-          const ped = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.32), matSill);
-          ped.position.set(px, fBaseY - 0.04, frontZ + ayvanD - 0.24);
+          const px = ayvanX - ayvanW / 2 + 0.28 + (ci * (ayvanW - 0.56)) / Math.max(1, colCount - 1);
+          const ped = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 0.28), matSill);
+          ped.position.set(px, fBaseY - 0.04, frontZ + ayvanD - 0.2);
           styleGroup.add(ped);
-          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.105, fh - 0.26, 14), matWalnut);
-          col.position.set(px, fBaseY + (fh - 0.26) / 2, frontZ + ayvanD - 0.24);
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.095, fh - 0.42, 14), matWalnut);
+          col.position.set(px, fBaseY + (fh - 0.42) / 2, frontZ + ayvanD - 0.2);
           col.castShadow = true;
           styleGroup.add(col);
-          const cap = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.28), matWalnut);
-          cap.position.set(px, fBaseY + fh - 0.18, frontZ + ayvanD - 0.24);
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.24), matWalnut);
+          cap.position.set(px, fBaseY + fh - 0.36, frontZ + ayvanD - 0.2);
           styleGroup.add(cap);
         }
-        const ayvanBeam = new THREE.Mesh(new THREE.BoxGeometry(ayvanW + 0.3, 0.22, ayvanD + 0.35), matWalnut);
-        ayvanBeam.position.set(0, fBaseY + fh - 0.04, frontZ + ayvanD / 2);
+        const ayvanBeam = new THREE.Mesh(new THREE.BoxGeometry(ayvanW + 0.2, 0.14, ayvanD + 0.22), matWalnut);
+        ayvanBeam.position.set(ayvanX, fBaseY + fh - 0.24, frontZ + ayvanD / 2);
         ayvanBeam.castShadow = true;
         styleGroup.add(ayvanBeam);
-
-        const panjara = new THREE.Mesh(new THREE.BoxGeometry(ayvanW * 0.34, 0.72, 0.07), matWalnut);
-        panjara.position.set(-ayvanW * 0.28, fBaseY + 0.36, frontZ + ayvanD - 0.24);
-        styleGroup.add(panjara);
-        const panjaraR = panjara.clone();
-        panjaraR.position.x = ayvanW * 0.28;
-        styleGroup.add(panjaraR);
       } else if (archStyle === "Classic") {
         // Klassik burchak pilastrlar va qavatlararo belbog' karniz
         [leftX + 0.18, rightX - 0.18].forEach(px => {
@@ -2439,10 +2435,10 @@ window.build3D = function (targetId) {
 
   const span = Math.max(bw, bd, topY);
 
-  // Hovli muhiti: yashil maysazor, uy atrofi otmostka, kirish yo'lagi, avto turargoh, zabor, darvoza va chiroqlar
-  const yardW = bw + 8.5;
-  const yardD = bd + 9.5;
-  const yardCenterZ = 1.2;
+  // Hovli muhiti: kengroq old hovli, tosh otmostka, kirish yo'lagi, avto darvoza va kalitka
+  const yardW = bw + 9.2;
+  const yardD = bd + 12.0;
+  const yardCenterZ = 2.0;
   const fHalfW = yardW / 2;
   const fBackZ = yardCenterZ - yardD / 2;
   const fFrontZ = yardCenterZ + yardD / 2;
@@ -2506,17 +2502,20 @@ window.build3D = function (targetId) {
     const fg = new THREE.Group();
     fg.position.set((x1 + x2) / 2, 0, (z1 + z2) / 2);
     fg.rotation.y = -ang;
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(flen, withLouver ? 0.55 : fenceH, 0.24), matWall);
-    wall.position.y = (withLouver ? 0.55 : fenceH) / 2;
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(flen, withLouver ? 0.65 : fenceH, 0.24), matWall);
+    wall.position.y = (withLouver ? 0.65 : fenceH) / 2;
     wall.castShadow = true;
     wall.receiveShadow = true;
     fg.add(wall);
     if (withLouver) {
-      const louver = new THREE.Mesh(new THREE.BoxGeometry(flen, fenceH - 0.6, 0.08), matTrim);
-      louver.position.y = 0.55 + (fenceH - 0.6) / 2;
+      const louver = new THREE.Mesh(new THREE.BoxGeometry(flen, fenceH - 0.72, 0.06), matTrim);
+      louver.position.y = 0.65 + (fenceH - 0.72) / 2;
       louver.castShadow = true;
       fg.add(louver);
     }
+    const wallCap = new THREE.Mesh(new THREE.BoxGeometry(flen + 0.04, 0.06, 0.3), matSill);
+    wallCap.position.y = fenceH + 0.03;
+    fg.add(wallCap);
     const piers = Math.max(2, Math.round(flen / 3.2) + 1);
     for (let i = 0; i < piers; i++) {
       const px = -flen / 2 + (i / (piers - 1)) * flen;
@@ -2524,30 +2523,37 @@ window.build3D = function (targetId) {
       pier.position.set(px, (fenceH + 0.14) / 2, 0);
       pier.castShadow = true;
       fg.add(pier);
+      const pCap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.42), matSill);
+      pCap.position.set(px, fenceH + 0.17, 0);
+      fg.add(pCap);
     }
     siteGroup.add(fg);
   };
   addFenceSeg(-fHalfW, fBackZ, fHalfW, fBackZ, false);
   addFenceSeg(-fHalfW, fBackZ, -fHalfW, fFrontZ, false);
   addFenceSeg(fHalfW, fBackZ, fHalfW, fFrontZ, false);
-  // Old tomonda darvoza uchun bo'shliq
-  addFenceSeg(-fHalfW, fFrontZ, -2.1, fFrontZ, true);
-  addFenceSeg(2.1, fFrontZ, fHalfW, fFrontZ, true);
+  // Old devorda avto darvoza (carX o'qida) va piyodalar yo'lagi
+  const gateMinX = Math.max(-fHalfW + 1.2, carX - 1.75);
+  const gateMaxX = Math.min(fHalfW - 1.2, carX + 1.75);
+  const gateCenterX = (gateMinX + gateMaxX) / 2;
+  const gateHalf = (gateMaxX - gateMinX) / 2;
+  addFenceSeg(-fHalfW, fFrontZ, gateMinX, fFrontZ, true);
+  addFenceSeg(gateMaxX, fFrontZ, fHalfW, fFrontZ, true);
   const gatePostL = new THREE.Mesh(new THREE.BoxGeometry(0.42, fenceH + 0.25, 0.42), matPlinth);
-  gatePostL.position.set(-2.1, (fenceH + 0.25) / 2, fFrontZ);
+  gatePostL.position.set(gateMinX, (fenceH + 0.25) / 2, fFrontZ);
   siteGroup.add(gatePostL);
   const gatePostR = new THREE.Mesh(new THREE.BoxGeometry(0.42, fenceH + 0.25, 0.42), matPlinth);
-  gatePostR.position.set(2.1, (fenceH + 0.25) / 2, fFrontZ);
+  gatePostR.position.set(gateMaxX, (fenceH + 0.25) / 2, fFrontZ);
   siteGroup.add(gatePostR);
 
-  // Zamonaviy ikki tabaqali darvoza + tilla chiziqli dekor
-  [-1.02, 1.02].forEach(gx => {
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.94, fenceH - 0.08, 0.08), matTrim);
-    leaf.position.set(gx, (fenceH - 0.08) / 2 + 0.04, fFrontZ);
+  // Zamonaviy ikki tabaqali avto darvoza (turargoh ro'parasida)
+  [-gateHalf * 0.5, gateHalf * 0.5].forEach(gx => {
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(gateHalf - 0.08, fenceH - 0.08, 0.08), matTrim);
+    leaf.position.set(gateCenterX + gx, (fenceH - 0.08) / 2 + 0.04, fFrontZ);
     leaf.castShadow = true;
     siteGroup.add(leaf);
-    const accent = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.06, 0.1), matGold);
-    accent.position.set(gx, fenceH * 0.56, fFrontZ);
+    const accent = new THREE.Mesh(new THREE.BoxGeometry(gateHalf - 0.24, 0.06, 0.1), matGold);
+    accent.position.set(gateCenterX + gx, fenceH * 0.56, fFrontZ);
     siteGroup.add(accent);
   });
 
