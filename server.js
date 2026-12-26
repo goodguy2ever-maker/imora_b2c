@@ -31,7 +31,7 @@ import {
   setupTelegramWebhook,
   startTelegramBot
 } from "./lib/telegramBot.js";
-import { answerFollowupQuestion, generateAiAdvice, getAiConfig, parseHousePromptWithAi } from "./lib/aiAdvisor.js";
+import { answerFollowupQuestion, generateAiAdvice, getAiConfig, parseBlueprintImageWithAi, parseHousePromptWithAi } from "./lib/aiAdvisor.js";
 import { calculateBoqEstimate } from "./lib/boqCalculator.js";
 import { buildEstimateValidation, inferCatalogKey, resolveMarketplacePricing } from "./lib/marketplacePricing.js";
 import {
@@ -1901,6 +1901,20 @@ app.post("/api/plan-2d-parse", aiLimiter, async (req, res) => {
     res.json(result || { spec: null });
   } catch (e) {
     res.status(200).json({ spec: null });
+  }
+});
+
+app.post("/api/plan-2d-from-blueprint", aiLimiter, async (req, res) => {
+  try {
+    const imageDataUrl = String(req.body?.imageDataUrl || "").trim();
+    if (!imageDataUrl) {
+      return res.status(400).json({ error: "Chizma rasmi yuklanmadi" });
+    }
+    const lang = ["uz", "ru", "en"].includes(req.body?.lang) ? req.body.lang : "uz";
+    const result = await parseBlueprintImageWithAi(imageDataUrl, req.body?.currentSpec || {}, lang);
+    res.json(result);
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message || "Chizmani tahlil qilishda xatolik" });
   }
 });
 
