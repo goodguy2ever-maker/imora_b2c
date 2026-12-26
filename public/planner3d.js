@@ -495,7 +495,7 @@ function makeTexture(width, height, drawFn, repeatX = 1, repeatY = 1, isColor = 
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   if (isColor && THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
   return tex;
 }
@@ -708,17 +708,17 @@ function woodFloorTexture() {
 
 function paverTexture() {
   return makeTexture(512, 512, (ctx, w, h) => {
-    ctx.fillStyle = "#C4CBD4";
+    ctx.fillStyle = "#6F7782";
     ctx.fillRect(0, 0, w, h);
     const step = 32;
     for (let r = 0; r < h / step; r++) {
       const off = (r % 2) * (step / 2);
       for (let c = -1; c <= w / step; c++) {
-        ctx.fillStyle = ((r + c) % 3 === 0) ? "#B8C0CA" : "#CED5DF";
+        ctx.fillStyle = ((r + c) % 3 === 0) ? "#8C95A0" : "#9BA4B0";
         ctx.fillRect(c * step + off + 1.5, r * step + 1.5, step - 3, step - 3);
       }
     }
-  }, 4, 4, true);
+  }, 5, 5, true);
 }
 
 function plinthStoneTextureSet() {
@@ -959,9 +959,9 @@ window.set3DSunHour = function (val) {
     three.scene.background.setHex(bgHex);
     if (three.scene.fog) three.scene.fog.color.setHex(bgHex);
     three.sun.color.setHex(isNight ? 0x9eb8e8 : isGolden ? 0xffbf7c : 0xfff2dc);
-    three.sun.intensity = isNight ? 0.35 : isGolden ? 1.42 : 1.45;
+    three.sun.intensity = isNight ? 0.35 : isGolden ? 1.25 : 1.15;
     if (three.hemi) {
-      three.hemi.intensity = isNight ? 0.4 : isGolden ? 0.56 : 0.58;
+      three.hemi.intensity = isNight ? 0.35 : isGolden ? 0.45 : 0.42;
     }
     if (three.matGlass) {
       three.matGlass.color.setHex(isNight ? 0xffd58f : isGolden ? 0x567794 : 0x263a4d);
@@ -975,7 +975,7 @@ window.set3DSunHour = function (val) {
     if (three.porchLight) {
       three.porchLight.intensity = isNight ? 1.5 : isGolden ? 0.85 : 0;
     }
-    three.renderer.toneMappingExposure = isNight ? 0.92 : isGolden ? 1.08 : 1.05;
+    three.renderer.toneMappingExposure = isNight ? 0.9 : isGolden ? 1.0 : 0.96;
   }
   window.sync3DControlButtons();
 };
@@ -1386,16 +1386,16 @@ window.build3D = function (targetId) {
   const isNight = sunMode === 2;
   const isGolden = sunMode === 1;
   scene.background = new THREE.Color(isNight ? 0x0e1629 : isGolden ? 0xf2dfc8 : 0xd2e4f7);
-  scene.fog = new THREE.Fog(isNight ? 0x0e1629 : isGolden ? 0xf2dfc8 : 0xd2e4f7, 50, 175);
+  scene.fog = new THREE.Fog(isNight ? 0x0e1629 : isGolden ? 0xf2dfc8 : 0xd2e4f7, 28, 72);
 
-  const camera = new THREE.PerspectiveCamera(44, W / H, 0.1, 2000);
+  const camera = new THREE.PerspectiveCamera(42, W / H, 0.1, 2000);
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
   renderer.setSize(W, H);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   if (THREE.ACESFilmicToneMapping) renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = isNight ? 0.92 : isGolden ? 1.08 : 1.05;
+  renderer.toneMappingExposure = isNight ? 0.9 : isGolden ? 1.0 : 0.96;
   if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
   wrap.appendChild(renderer.domElement);
 
@@ -1404,14 +1404,14 @@ window.build3D = function (targetId) {
 
   const hemi = new THREE.HemisphereLight(
     isNight ? 0x5c76a8 : isGolden ? 0xffe6c7 : 0xeef6ff,
-    isNight ? 0x1a202c : 0x6f7c62,
-    isNight ? 0.4 : isGolden ? 0.56 : 0.58
+    isNight ? 0x1a202c : 0x5e6b52,
+    isNight ? 0.35 : isGolden ? 0.45 : 0.42
   );
   scene.add(hemi);
 
   const sun = new THREE.DirectionalLight(
-    isNight ? 0x9eb8e8 : isGolden ? 0xffc688 : 0xfff8ed,
-    isNight ? 0.35 : isGolden ? 1.42 : 1.45
+    isNight ? 0x9eb8e8 : isGolden ? 0xffc688 : 0xfff2dc,
+    isNight ? 0.35 : isGolden ? 1.25 : 1.15
   );
   sun.position.set(isNight ? -22 : isGolden ? 34 : 26, isNight ? 30 : isGolden ? 20 : 38, isGolden ? 22 : 24);
   sun.castShadow = true;
@@ -1523,10 +1523,10 @@ window.build3D = function (targetId) {
   const X = x => x - cx;
   const Z = y => y - cz;
 
-  // Hovli va yashil hudud
-  const groundSize = Math.max(bw, bd) * 3.8 + 26;
+  // Hovli va cheksiz ufq (tuman bilan uyg'unlashadigan doira yer)
+  const groundSize = Math.max(bw, bd) * 5 + 90;
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(groundSize, groundSize),
+    new THREE.CircleGeometry(groundSize, 64),
     new THREE.MeshStandardMaterial({ map: courtyardTexture(), roughness: 0.96 })
   );
   ground.name = "imoraGround";
@@ -2497,17 +2497,11 @@ window.build3D = function (targetId) {
   walkway.receiveShadow = true;
   siteGroup.add(walkway);
 
-  // Fasad bo'ylab toza yashil butalar va iliq bog' chiroqlari
-  const shrubMat = new THREE.MeshStandardMaterial({ color: 0x436e36, roughness: 0.88 });
+  // Fasad bo'ylab toza yer usti bog' chiroqlari (daraxt va dumaloq butalarsiz)
   [-bw * 0.34, -bw * 0.18, bw * 0.18, bw * 0.34].forEach(sx => {
     if (Math.abs(sx - walkStartX) < 1.55) return;
-    const bush = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), shrubMat);
-    bush.scale.set(1.25, 0.72, 1.0);
-    bush.position.set(sx, 0.25, Z(b.maxY) + 0.68);
-    bush.castShadow = true;
-    siteGroup.add(bush);
     const upLight = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.08, 8), matLampGlow);
-    upLight.position.set(sx, 0.07, Z(b.maxY) + 1.05);
+    upLight.position.set(sx, 0.07, Z(b.maxY) + 0.95);
     siteGroup.add(upLight);
   });
 
@@ -2545,19 +2539,6 @@ window.build3D = function (targetId) {
     house.add(belt);
   }
 
-  // Landshaft daraxtlari va butalar
-  [
-    [-fHalfW - 1.6, fFrontZ - 1.5, 1.15],
-    [fHalfW + 1.7, fFrontZ - 2.2, 1.25],
-    [-fHalfW + 1.2, fBackZ + 1.4, 0.9],
-    [fHalfW - 1.3, fBackZ + 1.5, 0.95],
-    [fHalfW - 1.5, fFrontZ - 1.2, 0.85]
-  ].forEach(([tx, tz, sc]) => {
-    const tr = createTreeMesh3D(sc);
-    tr.position.set(tx, 0, tz);
-    siteGroup.add(tr);
-  });
-
   const porchLight = new THREE.PointLight(0xffb55c, sunMode === 2 ? 1.5 : sunMode === 1 ? 0.85 : 0, 15);
   porchLight.position.set(
     X(entryAnchor.x + entryAnchor.nx * 0.9),
@@ -2566,8 +2547,8 @@ window.build3D = function (targetId) {
   );
   house.add(porchLight);
 
-  camera.position.set(span * 1.25, span * 0.82, span * 1.45);
-  camera.lookAt(0, topY / 2, 0);
+  camera.position.set(span * 1.12, Math.max(3.8, topY * 0.95), span * 1.32);
+  camera.lookAt(0, topY * 0.42, 0);
 
   let controls = null;
   if (THREE.OrbitControls) {
