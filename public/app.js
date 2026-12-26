@@ -1783,6 +1783,41 @@ async function init() {
   const wantsLogova = window.location.pathname === "/logova";
   const hadCachedUser = Boolean(currentUser && currentUser.id);
 
+  // Render cached workspace synchronously before /api/auth/me network roundtrip
+  if (hadCachedUser && (currentUser.profileCompleted || currentUser.isAdmin)) {
+    byId("landingPage")?.classList.add("hidden");
+    byId("registerPage")?.classList.add("hidden");
+    byId("app")?.classList.remove("hidden");
+    setText("userMini", currentUserLabel());
+    setText("authActionBtn", "Chiqish");
+    byId("adminNavBtn")?.classList.toggle("hidden", !currentUser.isAdmin);
+    byId("adminSideBtn")?.classList.toggle("hidden", !currentUser.isAdmin);
+    const isProvOnly = currentUser.role === "provider" && !currentUser.isAdmin;
+    byId("customerSidebar")?.classList.toggle("hidden", isProvOnly);
+    byId("providerSidebar")?.classList.toggle("hidden", !isProvOnly);
+    const sp = (() => { try { return sessionStorage.getItem("imora_active_page") || ""; } catch (_e) { return ""; } })();
+    if (!isProvOnly && sp && sp !== "landing" && canOpenPage(sp)) {
+      if (sp === "result") {
+        try {
+          const cp = JSON.parse(sessionStorage.getItem("imora_current_plan") || "null");
+          if (cp?.project) {
+            currentPlan = cp;
+            if (cp.plan2d) {
+              window.__imoraPlan2D = cp.plan2d;
+              window.__imoraPlan2DSvg = cp.plan2dSvg || "";
+            }
+            openPage("result");
+            renderResult(cp);
+          }
+        } catch (_e) {}
+      } else {
+        openPage(sp);
+      }
+    } else if (!isProvOnly) {
+      renderHomeProjects();
+    }
+  }
+
   try {
     let response = await fetch("/api/auth/me", { credentials: "same-origin" });
     if (response.status === 401 && authToken) {
