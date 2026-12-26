@@ -685,6 +685,7 @@
           zoom: 12,
           key: cfg.apiKey
         });
+        setTimeout(() => { try { nearbyMap?.invalidateSize(); } catch (_e) {} }, 120);
         nearbyMap.on("click", () => {
           nearbySelectedId = "";
           renderNearbyBottomCard(null);
