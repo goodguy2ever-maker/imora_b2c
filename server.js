@@ -7,6 +7,7 @@ import fs from "node:fs";
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
+import { cached, invalidateCache, getCacheStats } from "./lib/runtimeCache.js";
 import { constructionKnowledge } from "./data/constructionKnowledge.js";
 import { hasSupabase, hashToken, randomCode, requireSupabase, supabase } from "./lib/supabase.js";
 import {
@@ -237,19 +238,22 @@ function getCurrentMonthStartIso() {
 
 async function getPremiumUsersMap(db = supabase) {
   if (!hasSupabase() || !db) return {};
-  try {
-    const { data } = await db
-      .from("imora_settings")
-      .select("value")
-      .eq("key", "premium_users")
-      .maybeSingle();
-    return data?.value && typeof data.value === "object" ? data.value : {};
-  } catch (_e) {
-    return {};
-  }
+  return cached("premium_users", 30000, async () => {
+    try {
+      const { data } = await db
+        .from("imora_settings")
+        .select("value")
+        .eq("key", "premium_users")
+        .maybeSingle();
+      return data?.value && typeof data.value === "object" ? data.value : {};
+    } catch (_e) {
+      return {};
+    }
+  });
 }
 
 async function setUserPremiumStatus(db, userId, enabled, adminId = null) {
+  invalidateCache("premium_users");
   const current = await getPremiumUsersMap(db);
   const next = { ...current };
   const key = String(userId);
@@ -264,6 +268,7 @@ async function setUserPremiumStatus(db, userId, enabled, adminId = null) {
     updated_at: new Date().toISOString()
   });
   if (error) throw error;
+  invalidateCache("premium_users");
   return next;
 }
 
@@ -340,15 +345,18 @@ function serializeListing(row, includeContact = true) {
 
 async function getPublishedListingsForPricing() {
   if (hasSupabase()) {
-    try {
-      const { data, error } = await supabase
-        .from("listings")
-        .select("*")
-        .eq("status", "Published");
-      if (!error && Array.isArray(data)) {
-        return data.map(row => serializeListing(row, true));
-      }
-    } catch (_e) {}
+    return cached("published_listings_pricing", 20000, async () => {
+      try {
+        const { data, error } = await supabase
+          .from("listings")
+          .select("id, user_id, business, type, listing_kind, type_label, catalog_key, title, price, unit, stock, phone, owner_phone, city, note, status, moderation_status, created_at, updated_at")
+          .eq("status", "Published");
+        if (!error && Array.isArray(data)) {
+          return data.map(row => serializeListing(row, true));
+        }
+      } catch (_e) {}
+      return [];
+    });
   }
   return listings.filter(l => (l.status || "Published") === "Published");
 }
@@ -492,17 +500,19 @@ const defaultPrices = {
 
 async function getLivePrices() {
   if (!hasSupabase()) return { ...defaultPrices };
-  try {
-    const { data } = await supabase
-      .from("imora_settings")
-      .select("value")
-      .eq("key", "material_prices")
-      .maybeSingle();
-    if (data?.value && typeof data.value === "object") {
-      return { ...defaultPrices, ...data.value };
-    }
-  } catch (_e) {}
-  return { ...defaultPrices };
+  return cached("material_prices", 60000, async () => {
+    try {
+      const { data } = await supabase
+        .from("imora_settings")
+        .select("value")
+        .eq("key", "material_prices")
+        .maybeSingle();
+      if (data?.value && typeof data.value === "object") {
+        return { ...defaultPrices, ...data.value };
+      }
+    } catch (_e) {}
+    return { ...defaultPrices };
+  });
 }
 const listings = [];
 const orders = [];   // material buyurtmalari
@@ -3960,7 +3970,31 @@ app.patch("/api/admin/builders/:id", requireAdmin, async (req, res) => {
   }
 });
 
+app.get("/api/health", (_req, res) => {
+  res.json({
+    ok: true,
+    db: hasSupabase(),
+    uptimeSec: Math.round(process.uptime()),
+    cache: getCacheStats()
+  });
+});
+
+// Global error boundary & process crash guards
+app.use((err, _req, res, _next) => {
+  console.error("Unhandled Express error:", err?.message || err);
+  if (res.headersSent) return;
+  res.status(err?.status || 500).json({
+    error: err?.status ? err.message : "Serverda kutilmagan xatolik yuz berdi."
+  });
+});
+
 if (!process.env.VERCEL) {
+  process.on("unhandledRejection", reason => {
+    console.error("Unhandled rejection:", reason);
+  });
+  process.on("uncaughtException", err => {
+    console.error("Uncaught exception:", err);
+  });
   const port = Number(process.env.PORT || 5001);
   const host = process.env.HOST || "0.0.0.0";
   app

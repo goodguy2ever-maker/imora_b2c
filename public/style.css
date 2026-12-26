@@ -4371,18 +4371,26 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
   border-radius: 14px;
   border: 1px solid var(--line);
   background: #FFFFFF;
-  color: var(--navy);
+  color: #11182B !important;
   font-weight: 800;
   font-size: 13.5px;
   cursor: pointer;
   transition: border-color .16s ease, box-shadow .16s ease, background .16s ease;
 }
 
+.mpTabBtn > span:first-child {
+  color: #11182B;
+}
+
 .mpTabBtn.active {
   background: var(--navy);
   border-color: var(--navy);
-  color: #FFFFFF;
+  color: #FFFFFF !important;
   box-shadow: 0 10px 24px rgba(17, 24, 43, 0.14);
+}
+
+.mpTabBtn.active > span:first-child {
+  color: #FFFFFF;
 }
 
 .mpTabCount {

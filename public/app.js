@@ -3400,19 +3400,23 @@ function showToast(message, ok = true) {
   window.__toastTimer = setTimeout(() => toast.classList.remove("show"), 3800);
 }
 
-async function postJson(url, body) {
+async function postJson(url, body, timeoutMs = 20000) {
+  const signal = typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined;
   const response = await fetch(url, {
     method: "POST",
     headers: authHeaders({ "Content-Type": "application/json" }),
     credentials: "same-origin",
+    signal,
     body: JSON.stringify(body)
   });
   return response.json();
 }
 
 async function requestJson(url, options = {}) {
+  const signal = options.signal || (typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined);
   const response = await fetch(url, {
     credentials: "same-origin",
+    signal,
     ...options,
     headers: authHeaders({ "Content-Type": "application/json", ...(options.headers || {}) })
   });
@@ -3880,11 +3884,39 @@ async function renderMarketplaceActiveTab() {
 
   const allBox = byId("allListings");
   if (allBox) {
-    allBox.innerHTML = resultCount
-      ? sorted.map(item => listingCard(item)).join("") + directoryMatches.map(renderDirectoryMasterCard).join("")
-      : `<div class="emptyState" style="grid-column:1/-1"><h3>Bu bo‘limda mos tasdiqlangan e’lon topilmadi.</h3><p>Boshqa tabni ko‘ring yoki filtrlarni tozalang.</p><button type="button" class="btn small" onclick="resetMarketplaceFilters()">Tozalash</button></div>`;
+    if (!resultCount) {
+      allBox.innerHTML = `<div class="emptyState" style="grid-column:1/-1"><h3>Bu bo‘limda mos tasdiqlangan e’lon topilmadi.</h3><p>Boshqa tabni ko‘ring yoki filtrlarni tozalang.</p><button type="button" class="btn small" onclick="resetMarketplaceFilters()">Tozalash</button></div>`;
+    } else {
+      const combinedHtml = [
+        ...sorted.map(item => listingCard(item)),
+        ...directoryMatches.map(renderDirectoryMasterCard)
+      ];
+      const PAGE_SIZE = 24;
+      window.__mpRemainingCards = combinedHtml.slice(PAGE_SIZE);
+      allBox.innerHTML = combinedHtml.slice(0, PAGE_SIZE).join("") + (
+        window.__mpRemainingCards.length
+          ? `<div id="mpLoadMoreWrap" style="grid-column:1/-1;text-align:center;padding:12px 0"><button type="button" class="btn ghost small" onclick="loadMoreMarketplaceCards()">Ko‘proq ko‘rsatish (yana ${window.__mpRemainingCards.length} ta)</button></div>`
+          : ""
+      );
+    }
   }
   window.renderEmbeddedMarketplaceMap?.(sorted);
+}
+
+function loadMoreMarketplaceCards() {
+  const box = byId("allListings");
+  const wrap = byId("mpLoadMoreWrap");
+  if (!box || !Array.isArray(window.__mpRemainingCards) || !window.__mpRemainingCards.length) {
+    wrap?.remove();
+    return;
+  }
+  const nextChunk = window.__mpRemainingCards.splice(0, 24);
+  wrap?.remove();
+  box.insertAdjacentHTML("beforeend", nextChunk.join("") + (
+    window.__mpRemainingCards.length
+      ? `<div id="mpLoadMoreWrap" style="grid-column:1/-1;text-align:center;padding:12px 0"><button type="button" class="btn ghost small" onclick="loadMoreMarketplaceCards()">Ko‘proq ko‘rsatish (yana ${window.__mpRemainingCards.length} ta)</button></div>`
+      : ""
+  ));
 }
 
 async function openMarketplaceDetailModal(id, fromOwn = false) {
