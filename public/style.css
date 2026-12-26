@@ -1417,7 +1417,8 @@ textarea { min-height: 135px; resize: vertical; }
 }
 
 .projectImage {
-  height: 96px;
+  height: 140px;
+  overflow: hidden;
   display: grid;
   place-items: center;
   background: linear-gradient(135deg, var(--bg), #FAF3EA);
