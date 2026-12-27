@@ -286,7 +286,14 @@ let currentListings = [];
 let currentOwnListings = [];
 let currentOrders = [];
 let editingListingId = null;
-let savedProjects = [];
+let savedProjects = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_PROJECTS_KEY) || "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch (_e) {
+    return [];
+  }
+})();
 let favoriteListingIds = JSON.parse(localStorage.getItem(STORAGE_FAVORITES_KEY) || "[]");
 let telegramPollTimer = null;
 let phoneOtpState = { phone: "", requestId: "" };
