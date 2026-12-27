@@ -2247,7 +2247,10 @@ function generateUpperFloorSchematicSvg(floorData, floorNumber, totalFloors, pro
           const n = r.polygon[(idx + 1) % r.polygon.length];
           return acc + (Number(p.x) * Number(n.y) - Number(n.x) * Number(p.y));
         }, 0) / 2).toFixed(1);
-        return `<polygon points="${pts}" fill="${fill}" stroke="none"/><text x="${sx(cx)}" y="${sy(cy) - 4}" text-anchor="middle" font-size="13" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${label}</text><text x="${sx(cx)}" y="${sy(cy) + 14}" text-anchor="middle" font-size="12" font-weight="700" font-family="Arial,sans-serif" fill="#475569">${areaVal} m²</text>`;
+        const dimsTxt = (Number.isFinite(Number(r.width)) && Number.isFinite(Number(r.depth)))
+          ? `${Number(r.width).toFixed(2).replace(".", ",")}×${Number(r.depth).toFixed(2).replace(".", ",")} m`
+          : "";
+        return `<polygon points="${pts}" fill="${fill}" stroke="none"/><text x="${sx(cx)}" y="${sy(cy) - 8}" text-anchor="middle" font-size="12.5" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${label}</text><text x="${sx(cx)}" y="${sy(cy) + 8}" text-anchor="middle" font-size="11.5" font-weight="700" font-family="Arial,sans-serif" fill="#475569">${areaVal} m²</text>${dimsTxt ? `<text x="${sx(cx)}" y="${sy(cy) + 22}" text-anchor="middle" font-size="9.5" font-weight="600" font-family="Arial,sans-serif" fill="#64748b">${dimsTxt}</text>` : ""}`;
       }
       if (Number.isFinite(Number(r.x)) && Number.isFinite(Number(r.y)) && Number.isFinite(Number(r.width)) && Number.isFinite(Number(r.depth))) {
         const rx = sx(r.x), ry = sy(r.y);
@@ -2256,7 +2259,8 @@ function generateUpperFloorSchematicSvg(floorData, floorNumber, totalFloors, pro
         const cx = +(rx + rw / 2).toFixed(1);
         const cy = +(ry + rh / 2).toFixed(1);
         const areaVal = Number(r.areaM2 || (Number(r.width) * Number(r.depth))).toFixed(1);
-        return `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="${fill}" stroke="none"/><text x="${cx}" y="${cy - 4}" text-anchor="middle" font-size="13" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${label}</text><text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="12" font-weight="700" font-family="Arial,sans-serif" fill="#475569">${areaVal} m²</text>`;
+        const dimsTxt = `${Number(r.width).toFixed(2).replace(".", ",")}×${Number(r.depth).toFixed(2).replace(".", ",")} m`;
+        return `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="${fill}" stroke="none"/><text x="${cx}" y="${cy - 8}" text-anchor="middle" font-size="12.5" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${label}</text><text x="${cx}" y="${cy + 8}" text-anchor="middle" font-size="11.5" font-weight="700" font-family="Arial,sans-serif" fill="#475569">${areaVal} m²</text><text x="${cx}" y="${cy + 22}" text-anchor="middle" font-size="9.5" font-weight="600" font-family="Arial,sans-serif" fill="#64748b">${dimsTxt}</text>`;
       }
       return "";
     }).join("");
@@ -2278,8 +2282,15 @@ function generateUpperFloorSchematicSvg(floorData, floorNumber, totalFloors, pro
     }).join("");
 
     const wallsMarkup = walls.map(w => {
-      const sw = w.kind === "exterior" ? 12 : 6;
-      return `<line x1="${sx(w.x1)}" y1="${sy(w.y1)}" x2="${sx(w.x2)}" y2="${sy(w.y2)}" stroke="#11182B" stroke-width="${sw}" stroke-linecap="square"/>`;
+      const x1 = sx(w.x1), y1 = sy(w.y1), x2 = sx(w.x2), y2 = sy(w.y2);
+      const isExt = w.kind === "exterior";
+      const thickPx = Math.max(isExt ? 11 : 5.5, Number(w.thicknessM || (isExt ? 0.38 : 0.14)) * scale);
+      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
+      if (len < 1) return "";
+      const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
+      return isExt
+        ? `<g transform="translate(${x1},${y1}) rotate(${ang.toFixed(2)})"><rect x="${(-thickPx / 2).toFixed(1)}" y="${(-thickPx / 2).toFixed(1)}" width="${(len + thickPx).toFixed(1)}" height="${thickPx.toFixed(1)}" fill="url(#imoraWallHatch)" stroke="#11182B" stroke-width="1.6"/></g>`
+        : `<g transform="translate(${x1},${y1}) rotate(${ang.toFixed(2)})"><rect x="0" y="${(-thickPx / 2).toFixed(1)}" width="${len.toFixed(1)}" height="${thickPx.toFixed(1)}" fill="#E2E8F0" stroke="#11182B" stroke-width="1.2"/></g>`;
     }).join("");
 
     const opMarkup = openings.map(op => {
@@ -2288,30 +2299,91 @@ function generateUpperFloorSchematicSvg(floorData, floorNumber, totalFloors, pro
       const x = sx(cxRaw);
       const y = sy(cyRaw);
       if (op.kind === "window") {
-        const horiz = Math.abs(Number(op.x2 || 0) - Number(op.x1 || 0)) >= Math.abs(Number(op.y2 || 0) - Number(op.y1 || 0));
+        const horiz = op.orientation ? op.orientation === "horizontal" : (Math.abs(Number(op.x2 || 0) - Number(op.x1 || 0)) >= Math.abs(Number(op.y2 || 0) - Number(op.y1 || 0)));
+        const winLen = Math.max(24, Number(op.widthM || 1.4) * scale);
         return horiz
-          ? `<rect x="${x - 18}" y="${y - 5}" width="36" height="10" fill="#ffffff" stroke="#11182B" stroke-width="1.6"/><line x1="${x - 18}" y1="${y}" x2="${x + 18}" y2="${y}" stroke="#64748b" stroke-width="1.2"/>`
-          : `<rect x="${x - 5}" y="${y - 18}" width="10" height="36" fill="#ffffff" stroke="#11182B" stroke-width="1.6"/><line x1="${x}" y1="${y - 18}" x2="${x}" y2="${y + 18}" stroke="#64748b" stroke-width="1.2"/>`;
+          ? `<rect x="${(x - winLen / 2).toFixed(1)}" y="${y - 5}" width="${winLen.toFixed(1)}" height="10" fill="#ffffff" stroke="#11182B" stroke-width="1.5"/><line x1="${(x - winLen / 2).toFixed(1)}" y1="${y}" x2="${(x + winLen / 2).toFixed(1)}" y2="${y}" stroke="#475569" stroke-width="1.2"/>`
+          : `<rect x="${x - 5}" y="${(y - winLen / 2).toFixed(1)}" width="10" height="${winLen.toFixed(1)}" fill="#ffffff" stroke="#11182B" stroke-width="1.5"/><line x1="${x}" y1="${(y - winLen / 2).toFixed(1)}" x2="${x}" y2="${(y + winLen / 2).toFixed(1)}" stroke="#475569" stroke-width="1.2"/>`;
       }
-      return `<path d="M ${x - 12} ${y} A 14 14 0 0 1 ${x + 2} ${y - 14} L ${x + 2} ${y} Z" fill="#F3E7D3" fill-opacity="0.55" stroke="#475569" stroke-width="1"/>`;
+      const rArc = Math.max(14, Math.min(28, Number(op.widthM || 0.85) * scale * 0.72));
+      return `<path d="M ${(x - rArc * 0.6).toFixed(1)} ${y} A ${rArc.toFixed(1)} ${rArc.toFixed(1)} 0 0 1 ${(x + rArc * 0.4).toFixed(1)} ${(y - rArc).toFixed(1)} L ${(x + rArc * 0.4).toFixed(1)} ${y} Z" fill="#F8FAFC" fill-opacity="0.7" stroke="#11182B" stroke-width="1.1"/>`;
     }).join("");
 
-    const wM = fullW.toFixed(2).replace(".", ",");
-    const hM = fullH.toFixed(2).replace(".", ",");
+    // Structural Grid Axes (O'qlar) & Millimeter Dimension Chains
+    const clusterCoords = coords => {
+      const sorted = coords.slice().sort((a, b) => a - b);
+      const res = [];
+      sorted.forEach(v => {
+        if (!res.length || Math.abs(v - res[res.length - 1]) > 0.65) res.push(v);
+      });
+      return res;
+    };
+    const xRaw = [minX, maxX], yRaw = [minY, maxY];
+    walls.filter(w => w.kind === "exterior" || Math.hypot(w.x2 - w.x1, w.y2 - w.y1) >= 2.2).forEach(w => {
+      if (Math.abs(w.x2 - w.x1) < 0.15) xRaw.push(Number(w.x1));
+      if (Math.abs(w.y2 - w.y1) < 0.15) yRaw.push(Number(w.y1));
+    });
+    const xAxes = clusterCoords(xRaw);
+    const yAxes = clusterCoords(yRaw);
     const rightX = ox + spanX * scale;
     const botY = oy + spanY * scale;
+
+    const axesSvg = [
+      ...xAxes.map((xv, idx) => {
+        const px = sx(xv);
+        const lbl = idx + 1;
+        return `<line x1="${px}" y1="${oy - 22}" x2="${px}" y2="${botY + 22}" stroke="#94A3B8" stroke-width="0.9" stroke-dasharray="6 4"/>
+          <circle cx="${px}" cy="${oy - 32}" r="11" fill="#fff" stroke="#11182B" stroke-width="1.3"/><text x="${px}" y="${oy - 28}" text-anchor="middle" font-size="11" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">${lbl}</text>
+          <circle cx="${px}" cy="${botY + 32}" r="11" fill="#fff" stroke="#11182B" stroke-width="1.3"/><text x="${px}" y="${botY + 36}" text-anchor="middle" font-size="11" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">${lbl}</text>`;
+      }),
+      ...yAxes.map((yv, idx) => {
+        const py = sy(yv);
+        const lbl = String.fromCharCode(65 + idx);
+        return `<line x1="${ox - 22}" y1="${py}" x2="${rightX + 22}" y2="${py}" stroke="#94A3B8" stroke-width="0.9" stroke-dasharray="6 4"/>
+          <circle cx="${ox - 32}" cy="${py}" r="11" fill="#fff" stroke="#11182B" stroke-width="1.3"/><text x="${ox - 32}" y="${py + 4}" text-anchor="middle" font-size="11" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">${lbl}</text>
+          <circle cx="${rightX + 32}" cy="${py}" r="11" fill="#fff" stroke="#11182B" stroke-width="1.3"/><text x="${rightX + 32}" y="${py + 4}" text-anchor="middle" font-size="11" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">${lbl}</text>`;
+      })
+    ].join("");
+
+    const dimTick = (tx, ty) => `<line x1="${tx - 4}" y1="${ty + 4}" x2="${tx + 4}" y2="${ty - 4}" stroke="#11182B" stroke-width="1.5"/>`;
+    const xSegDims = xAxes.length > 1 ? xAxes.slice(0, -1).map((xv, i) => {
+      const a = sx(xv), b = sx(xAxes[i + 1]);
+      const mm = Math.round((xAxes[i + 1] - xv) * 1000);
+      return `${dimTick(a, botY + 52)}${dimTick(b, botY + 52)}<text x="${((a + b) / 2).toFixed(1)}" y="${botY + 49}" text-anchor="middle" font-size="11" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${mm}</text>`;
+    }).join("") : "";
+    const ySegDims = yAxes.length > 1 ? yAxes.slice(0, -1).map((yv, i) => {
+      const a = sy(yv), b = sy(yAxes[i + 1]);
+      const mm = Math.round((yAxes[i + 1] - yv) * 1000);
+      return `${dimTick(ox - 52, a)}${dimTick(ox - 52, b)}<text x="${ox - 56}" y="${((a + b) / 2).toFixed(1)}" text-anchor="middle" transform="rotate(-90 ${ox - 56} ${((a + b) / 2).toFixed(1)})" font-size="11" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${mm}</text>`;
+    }).join("") : "";
+
+    const totalWmm = Math.round(fullW * 1000);
+    const totalHmm = Math.round(fullH * 1000);
+    const elevVal = floorNumber === 1 ? "+0.000" : `+${((floorNumber - 1) * Number(project?.floorHeight || 2.95)).toFixed(3)}`;
+    const elevBox = `<g transform="translate(${(ox + spanX * scale * 0.45).toFixed(1)}, ${(oy + spanY * scale * 0.72).toFixed(1)})"><rect x="-24" y="-10" width="48" height="20" fill="#fff" stroke="#11182B" stroke-width="1.2"/><text x="0" y="4" text-anchor="middle" font-size="10.5" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">${elevVal}</text></g>`;
+
     bodySvg = `
+      <defs>
+        <pattern id="imoraWallHatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="7" height="7" fill="#FFFFFF"/>
+          <line x1="0" y1="0" x2="0" y2="7" stroke="#334155" stroke-width="1.6"/>
+        </pattern>
+      </defs>
+      ${axesSvg}
       ${roomsMarkup}
       ${furnitureMarkup}
       ${stairsMarkup}
       ${wallsMarkup}
       ${opMarkup}
-      <line x1="${ox - 34}" y1="${oy}" x2="${ox - 34}" y2="${botY}" stroke="#11182B" stroke-width="1.8"/>
-      <circle cx="${ox - 34}" cy="${oy}" r="4" fill="#11182B"/><circle cx="${ox - 34}" cy="${botY}" r="4" fill="#11182B"/>
-      <text x="${ox - 48}" y="${(oy + botY) / 2}" text-anchor="middle" transform="rotate(-90 ${ox - 48} ${(oy + botY) / 2})" font-size="18" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">${hM} m</text>
-      <line x1="${ox}" y1="${botY + 34}" x2="${rightX}" y2="${botY + 34}" stroke="#11182B" stroke-width="1.8"/>
-      <circle cx="${ox}" cy="${botY + 34}" r="4" fill="#11182B"/><circle cx="${rightX}" cy="${botY + 34}" r="4" fill="#11182B"/>
-      <text x="${(ox + rightX) / 2}" y="${botY + 58}" text-anchor="middle" font-size="18" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">${wM} m</text>
+      ${elevBox}
+      ${xAxes.length > 1 ? `<line x1="${ox}" y1="${botY + 52}" x2="${rightX}" y2="${botY + 52}" stroke="#11182B" stroke-width="1.1"/>${xSegDims}` : ""}
+      <line x1="${ox}" y1="${botY + 74}" x2="${rightX}" y2="${botY + 74}" stroke="#11182B" stroke-width="1.5"/>
+      ${dimTick(ox, botY + 74)}${dimTick(rightX, botY + 74)}
+      <text x="${((ox + rightX) / 2).toFixed(1)}" y="${botY + 70}" text-anchor="middle" font-size="13" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">${totalWmm} mm (${fullW.toFixed(2).replace(".", ",")} m)</text>
+      ${yAxes.length > 1 ? `<line x1="${ox - 52}" y1="${oy}" x2="${ox - 52}" y2="${botY}" stroke="#11182B" stroke-width="1.1"/>${ySegDims}` : ""}
+      <line x1="${ox - 74}" y1="${oy}" x2="${ox - 74}" y2="${botY}" stroke="#11182B" stroke-width="1.5"/>
+      ${dimTick(ox - 74, oy)}${dimTick(ox - 74, botY)}
+      <text x="${ox - 79}" y="${((oy + botY) / 2).toFixed(1)}" text-anchor="middle" transform="rotate(-90 ${ox - 79} ${((oy + botY) / 2).toFixed(1)})" font-size="13" font-weight="800" font-family="Arial,sans-serif" fill="#11182B">${totalHmm} mm (${fullH.toFixed(2).replace(".", ",")} m)</text>
     `;
   } else {
     const x0 = 160, y0 = 100, w = 680, h = 440;
@@ -2363,7 +2435,8 @@ function buildBlueprintSheetsForPlan(planData) {
   const sheets = [];
   for (let i = 0; i < floors; i++) {
     const floorObj = plan2dFloors[i] || plan2dFloors[0] || null;
-    const useRaw = rawSvg && ((i === 0 && !rawLooksLikeFloor2) || (i === 1 && rawLooksLikeFloor2));
+    const hasStructuredFloor = Boolean(floorObj && Array.isArray(floorObj.rooms) && floorObj.rooms.length);
+    const useRaw = !hasStructuredFloor && rawSvg && ((i === 0 && !rawLooksLikeFloor2) || (i === 1 && rawLooksLikeFloor2));
     const baseSvg = useRaw
       ? rawSvg
       : generateUpperFloorSchematicSvg(floorObj, i + 1, floors, project);
@@ -2646,37 +2719,70 @@ function downloadProjectEstimate() {
   const stampedSvgHtml = sheets.length
     ? sheets.map(sh => `<div class="sheetBreak"><h2>Arxitektura Rejasi — ${escapeHtml(sh.label)}</h2><div class="svgBox">${sh.svg}</div></div>`).join("")
     : "";
-  const rowsHtml = materials
-    .map(m => `<tr>
-      <td><b>${escapeHtml(m.name)}</b><br><small>${escapeHtml(m.basis || "")}</small></td>
-      <td>${Number(m.qty).toLocaleString("uz-UZ")} ${escapeHtml(m.unit)}</td>
+  const stageGroups = [
+    { key: "poydevor", title: "1. Poydevor va karkas betoni materiallari" },
+    { key: "karkas", title: "2. Devor ko‘tarish va qorishma materiallari" },
+    { key: "tom", title: "3. Tom va issiqlik izolyatsiyasi materiallari" },
+    { key: "muhandislik", title: "4. Elektr, santexnika va isitish tizimi" },
+    { key: "pardoz", title: "5. Deraza, eshik va ichki pardoz materiallari" }
+  ];
+  const usedKeys = new Set();
+  const stageSectionsHtml = stageGroups.map(sg => {
+    const items = materials.filter(m => m.stage === sg.key);
+    items.forEach(m => usedKeys.add(m.key));
+    if (!items.length) return "";
+    const subTotal = items.reduce((sum, m) => sum + Number(m.total || 0), 0);
+    const rows = items.map(m => `<tr>
+      <td><b>${escapeHtml(m.name)}</b>${m.type ? ` (${escapeHtml(m.type)})` : ""}<br><small>${escapeHtml(m.basis || "")}</small></td>
+      <td><b>${Number(m.qty).toLocaleString("uz-UZ")} ${escapeHtml(m.unit)}</b></td>
       <td>${escapeHtml(m.packLabel || "-")}${m.wastePct ? ` (+${m.wastePct}% zaxira)` : ""}</td>
       <td>${money(m.total)}</td>
-    </tr>`)
-    .join("");
+    </tr>`).join("");
+    return `
+      <tr class="stageHeadRow"><td colspan="4">${escapeHtml(sg.title)}</td></tr>
+      ${rows}
+      <tr class="stageSumRow"><td colspan="3"><b>Bosqich bo‘yicha materiallar jami:</b></td><td><b>${money(subTotal)}</b></td></tr>
+    `;
+  }).join("");
+  const otherItems = materials.filter(m => !usedKeys.has(m.key));
+  const otherHtml = otherItems.length
+    ? `<tr class="stageHeadRow"><td colspan="4">Qo‘shimcha materiallar</td></tr>` + otherItems.map(m => `<tr>
+        <td><b>${escapeHtml(m.name)}</b><br><small>${escapeHtml(m.basis || "")}</small></td>
+        <td><b>${Number(m.qty).toLocaleString("uz-UZ")} ${escapeHtml(m.unit)}</b></td>
+        <td>${escapeHtml(m.packLabel || "-")}</td>
+        <td>${money(m.total)}</td>
+      </tr>`).join("")
+    : "";
   const boqGeoHtml = boq?.geometrySummary ? `
     <div class="kpi">
       <div class="box"><b>Devor uzunligi:</b><br>Tashqi ${boq.geometrySummary.extWallLenM} m · Ichki ${boq.geometrySummary.intWallLenM} m</div>
       <div class="box"><b>Sof devor &amp; Proyomlar:</b><br>${boq.geometrySummary.extNetWallAreaM2} m² · ${boq.geometrySummary.windowsCount} deraza (${boq.geometrySummary.windowsAreaM2} m²)</div>
       <div class="box"><b>Tom &amp; Nam zona:</b><br>Tom ${boq.geometrySummary.roofProjAreaM2} m² · Sanuzel ${boq.geometrySummary.wetAreaM2} m²</div>
     </div>` : "";
-  const html = `<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>IMORA Smeta Vedomosti — ${totalArea} m²</title>
+  const html = `<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>IMORA Loyiha Pasporti va Bill of Quantities — ${totalArea} m²</title>
 <style>body{font-family:Segoe UI,Arial,sans-serif;max-width:980px;margin:28px auto;padding:0 20px;color:#11182B}
 h1,h2{color:#11182B;border-bottom:3px solid #D48024;padding-bottom:8px}table{width:100%;border-collapse:collapse;margin:18px 0}
 th,td{border:1px solid #DCE4EF;padding:9px 12px;text-align:left;vertical-align:top}th{background:#11182B;color:#fff}
+.stageHeadRow td{background:#FAF3EA;color:#11182B;font-weight:800;font-size:14px;border-top:2px solid #D48024}
+.stageSumRow td{background:#F8FAFC;font-size:13px}
 small{color:#526079}
+.printBtn{background:#11182B;color:#fff;border:0;border-radius:10px;padding:10px 18px;font-weight:700;cursor:pointer;float:right}
+@media print{.printBtn{display:none}}
 .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}.box{padding:12px;border:1px solid #E4C399;border-radius:10px;background:#FAF5EE}
 .ai{white-space:pre-line;background:#F4F8FC;padding:14px;border-radius:10px;border:1px solid #DCE4EF}
 .sheetBreak{margin-top:28px;page-break-before:always}
 .svgBox{border:1px solid #DCE4EF;border-radius:10px;overflow:hidden;background:#fff}</style></head>
-<body><h1>IMORA — Muhandislik Qurilish Smeta Vedomosti</h1>
+<body><button class="printBtn" onclick="window.print()">🖨 PDF sifatida chop etish</button>
+<h1>IMORA — Loyiha Pasporti va Bill of Quantities</h1>
 <p><b>Buyurtmachi:</b> ${escapeHtml(currentUser?.name || "")} (${escapeHtml(currentUser?.phone || "")}) · <b>Shahar:</b> ${escapeHtml(project.city)}</p>
 <div class="kpi"><div class="box"><b>Maydon:</b><br>${totalArea} m² (${project.floors} qavat)</div>
-<div class="box"><b>Jami smeta:</b><br>${money(costs.totalCost || 0)}</div>
-<div class="box"><b>Materiallar:</b><br>${money(costs.materialTotal || 0)}</div></div>
+<div class="box"><b>Umumiy smeta:</b><br>${money(costs.totalCost || 0)}</div>
+<div class="box"><b>Materiallar jami:</b><br>${money(costs.materialTotal || 0)}</div></div>
 ${boqGeoHtml}
-<table><thead><tr><th>Material va asos (QTO)</th><th>Miqdor</th><th>Qadoq / Zakup (Bill of Quantities)</th><th>Summasi</th></tr></thead><tbody>${rowsHtml}</tbody></table>
-<h3>AI Xulosa</h3><div class="ai">${escapeHtml(aiText)}</div>${stampedSvgHtml}</body></html>`;
+<h2>Bill of Quantities — Bosqichlar bo‘yicha materiallar</h2>
+<table><thead><tr><th>Bosqich va material nomi</th><th>Aniq miqdor</th><th>Qadoq / Zakup</th><th>Summasi</th></tr></thead><tbody>${stageSectionsHtml}${otherHtml}</tbody></table>
+<h3>AI Muhandis Xulosasi</h3><div class="ai">${escapeHtml(aiText)}</div>${stampedSvgHtml}
+<p style="margin-top:18px;font-size:12px;color:#64748B">AI yordamida tayyorlangan loyiha ma’lumotnomasi; rasmiy tasdiq va mutaxassis imzosini almashtirmaydi.</p></body></html>`;
 
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   const url = URL.createObjectURL(blob);
