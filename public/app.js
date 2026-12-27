@@ -2243,9 +2243,17 @@ function generateUpperFloorSchematicSvg(floorData, floorNumber, totalFloors, pro
       }
     };
 
-    const roomsMarkup = rooms.map(r => {
+    const roomsFillArr = [];
+    const roomsLabelArr = [];
+    rooms.forEach(r => {
       const fill = r.zoneTone === "wet" ? "#EFE4D4" : ((r.zoneTone === "service" || r.zoneTone === "outdoor") ? "#F6EFE3" : "#FCFBF7");
       const label = escapeHtml(r.label || r.name || ({ bedroom: "Yotoqxona", bathroom: "Sanuzel", wc: "Hojatxona", living: "Mehmonxona", kitchen: "Oshxona", hallway: "Koridor", study: "Kabinet", wardrobe: "Garderob", utility: "Qozonxona", entry: "Kirish", terrace: "Terrasa" }[r.category] || "Xona"));
+      const textBlock = (cxPx, cyPx, areaVal, dimsTxt) =>
+        `<g paint-order="stroke" stroke="#FCFBF7" stroke-width="3.2" stroke-linejoin="round">` +
+        `<text x="${cxPx}" y="${cyPx - 8}" text-anchor="middle" font-size="12" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${label}</text>` +
+        `<text x="${cxPx}" y="${cyPx + 8}" text-anchor="middle" font-size="11" font-weight="700" font-family="Arial,sans-serif" fill="#475569">${areaVal} m²</text>` +
+        (dimsTxt ? `<text x="${cxPx}" y="${cyPx + 22}" text-anchor="middle" font-size="9.5" font-weight="600" font-family="Arial,sans-serif" fill="#64748b">${dimsTxt}</text>` : "") +
+        `</g>`;
       if (Array.isArray(r.polygon) && r.polygon.length >= 3) {
         const pts = r.polygon.map(p => `${sx(p.x)},${sy(p.y)}`).join(" ");
         const cx = r.polygon.reduce((s, p) => s + Number(p.x || 0), 0) / r.polygon.length;
@@ -2257,7 +2265,9 @@ function generateUpperFloorSchematicSvg(floorData, floorNumber, totalFloors, pro
         const dimsTxt = (Number.isFinite(Number(r.width)) && Number.isFinite(Number(r.depth)))
           ? `${Number(r.width).toFixed(2).replace(".", ",")}×${Number(r.depth).toFixed(2).replace(".", ",")} m`
           : "";
-        return `<polygon points="${pts}" fill="${fill}" stroke="none"/><text x="${sx(cx)}" y="${sy(cy) - 8}" text-anchor="middle" font-size="12.5" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${label}</text><text x="${sx(cx)}" y="${sy(cy) + 8}" text-anchor="middle" font-size="11.5" font-weight="700" font-family="Arial,sans-serif" fill="#475569">${areaVal} m²</text>${dimsTxt ? `<text x="${sx(cx)}" y="${sy(cy) + 22}" text-anchor="middle" font-size="9.5" font-weight="600" font-family="Arial,sans-serif" fill="#64748b">${dimsTxt}</text>` : ""}`;
+        roomsFillArr.push(`<polygon points="${pts}" fill="${fill}" stroke="none"/>`);
+        roomsLabelArr.push(textBlock(sx(cx), sy(cy), areaVal, dimsTxt));
+        return;
       }
       if (Number.isFinite(Number(r.x)) && Number.isFinite(Number(r.y)) && Number.isFinite(Number(r.width)) && Number.isFinite(Number(r.depth))) {
         const rx = sx(r.x), ry = sy(r.y);
@@ -2267,10 +2277,12 @@ function generateUpperFloorSchematicSvg(floorData, floorNumber, totalFloors, pro
         const cy = +(ry + rh / 2).toFixed(1);
         const areaVal = Number(r.areaM2 || (Number(r.width) * Number(r.depth))).toFixed(1);
         const dimsTxt = `${Number(r.width).toFixed(2).replace(".", ",")}×${Number(r.depth).toFixed(2).replace(".", ",")} m`;
-        return `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="${fill}" stroke="none"/><text x="${cx}" y="${cy - 8}" text-anchor="middle" font-size="12.5" font-weight="700" font-family="Arial,sans-serif" fill="#11182B">${label}</text><text x="${cx}" y="${cy + 8}" text-anchor="middle" font-size="11.5" font-weight="700" font-family="Arial,sans-serif" fill="#475569">${areaVal} m²</text><text x="${cx}" y="${cy + 22}" text-anchor="middle" font-size="9.5" font-weight="600" font-family="Arial,sans-serif" fill="#64748b">${dimsTxt}</text>`;
+        roomsFillArr.push(`<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="${fill}" stroke="none"/>`);
+        roomsLabelArr.push(textBlock(cx, cy, areaVal, dimsTxt));
       }
-      return "";
-    }).join("");
+    });
+    const roomsFillMarkup = roomsFillArr.join("");
+    const roomsLabelMarkup = roomsLabelArr.join("");
 
     const furnitureMarkup = Array.isArray(floorData?.furniture)
       ? floorData.furniture.map(renderStudioFurniture).join("")
@@ -2300,20 +2312,80 @@ function generateUpperFloorSchematicSvg(floorData, floorNumber, totalFloors, pro
         : `<g transform="translate(${x1},${y1}) rotate(${ang.toFixed(2)})"><rect x="0" y="${(-thickPx / 2).toFixed(1)}" width="${len.toFixed(1)}" height="${thickPx.toFixed(1)}" fill="#E2E8F0" stroke="#11182B" stroke-width="1.2"/></g>`;
     }).join("");
 
+    const planMidX = (minX + maxX) / 2;
+    const planMidY = (minY + maxY) / 2;
     const opMarkup = openings.map(op => {
-      const cxRaw = op.cx ?? ((Number(op.x1 || 0) + Number(op.x2 || 0)) / 2 || op.x || 0);
-      const cyRaw = op.cy ?? ((Number(op.y1 || 0) + Number(op.y2 || 0)) / 2 || op.y || 0);
+      const cxRaw = Number(op.cx ?? ((Number(op.x1 || 0) + Number(op.x2 || 0)) / 2 || op.x || 0));
+      const cyRaw = Number(op.cy ?? ((Number(op.y1 || 0) + Number(op.y2 || 0)) / 2 || op.y || 0));
       const x = sx(cxRaw);
       const y = sy(cyRaw);
-      if (op.kind === "window") {
-        const horiz = op.orientation ? op.orientation === "horizontal" : (Math.abs(Number(op.x2 || 0) - Number(op.x1 || 0)) >= Math.abs(Number(op.y2 || 0) - Number(op.y1 || 0)));
-        const winLen = Math.max(24, Number(op.widthM || 1.4) * scale);
-        return horiz
-          ? `<rect x="${(x - winLen / 2).toFixed(1)}" y="${y - 5}" width="${winLen.toFixed(1)}" height="10" fill="#ffffff" stroke="#11182B" stroke-width="1.5"/><line x1="${(x - winLen / 2).toFixed(1)}" y1="${y}" x2="${(x + winLen / 2).toFixed(1)}" y2="${y}" stroke="#475569" stroke-width="1.2"/>`
-          : `<rect x="${x - 5}" y="${(y - winLen / 2).toFixed(1)}" width="10" height="${winLen.toFixed(1)}" fill="#ffffff" stroke="#11182B" stroke-width="1.5"/><line x1="${x}" y1="${(y - winLen / 2).toFixed(1)}" x2="${x}" y2="${(y + winLen / 2).toFixed(1)}" stroke="#475569" stroke-width="1.2"/>`;
+      let horiz = op.orientation
+        ? op.orientation === "horizontal"
+        : (Math.abs(Number(op.x2 || 0) - Number(op.x1 || 0)) >= Math.abs(Number(op.y2 || 0) - Number(op.y1 || 0)));
+      // Match host wall for exact thickness & orientation
+      let hostWall = null;
+      let bestDist = 0.55;
+      walls.forEach(w => {
+        const dx = w.x2 - w.x1, dy = w.y2 - w.y1, l2 = dx * dx + dy * dy;
+        if (l2 < 0.01) return;
+        const t = Math.max(0, Math.min(1, ((cxRaw - w.x1) * dx + (cyRaw - w.y1) * dy) / l2));
+        const dist = Math.hypot(cxRaw - (w.x1 + t * dx), cyRaw - (w.y1 + t * dy));
+        if (dist < bestDist) { bestDist = dist; hostWall = w; }
+      });
+      if (hostWall && !op.orientation) {
+        horiz = Math.abs(hostWall.x2 - hostWall.x1) >= Math.abs(hostWall.y2 - hostWall.y1);
       }
-      const rArc = Math.max(14, Math.min(28, Number(op.widthM || 0.85) * scale * 0.72));
-      return `<path d="M ${(x - rArc * 0.6).toFixed(1)} ${y} A ${rArc.toFixed(1)} ${rArc.toFixed(1)} 0 0 1 ${(x + rArc * 0.4).toFixed(1)} ${(y - rArc).toFixed(1)} L ${(x + rArc * 0.4).toFixed(1)} ${y} Z" fill="#F8FAFC" fill-opacity="0.7" stroke="#11182B" stroke-width="1.1"/>`;
+      const isExtHost = hostWall ? hostWall.kind === "exterior" : false;
+      const hostThickPx = Math.max(isExtHost ? 11 : 5.5, Number(hostWall?.thicknessM || (isExtHost ? 0.38 : 0.14)) * scale);
+      const cutThick = +(hostThickPx + 2.6).toFixed(1);
+
+      if (op.kind === "window") {
+        const winLen = Math.max(20, Number(op.widthM || 1.4) * scale);
+        return horiz
+          ? `<rect x="${(x - winLen / 2).toFixed(1)}" y="${(y - hostThickPx / 2).toFixed(1)}" width="${winLen.toFixed(1)}" height="${hostThickPx.toFixed(1)}" fill="#ffffff" stroke="#11182B" stroke-width="1.4"/><line x1="${(x - winLen / 2).toFixed(1)}" y1="${y}" x2="${(x + winLen / 2).toFixed(1)}" y2="${y}" stroke="#475569" stroke-width="1.1"/>`
+          : `<rect x="${(x - hostThickPx / 2).toFixed(1)}" y="${(y - winLen / 2).toFixed(1)}" width="${hostThickPx.toFixed(1)}" height="${winLen.toFixed(1)}" fill="#ffffff" stroke="#11182B" stroke-width="1.4"/><line x1="${x}" y1="${(y - winLen / 2).toFixed(1)}" x2="${x}" y2="${(y + winLen / 2).toFixed(1)}" stroke="#475569" stroke-width="1.1"/>`;
+      }
+
+      const doorLen = Math.max(15, Math.min(44, Number(op.widthM || 0.85) * scale));
+      const half = +(doorLen / 2).toFixed(1);
+      const cutSvg = horiz
+        ? `<rect x="${(x - half).toFixed(1)}" y="${(y - cutThick / 2).toFixed(1)}" width="${doorLen.toFixed(1)}" height="${cutThick}" fill="#FCFBF7" stroke="none"/>` +
+          `<line x1="${(x - half).toFixed(1)}" y1="${(y - hostThickPx / 2).toFixed(1)}" x2="${(x - half).toFixed(1)}" y2="${(y + hostThickPx / 2).toFixed(1)}" stroke="#11182B" stroke-width="1.3"/>` +
+          `<line x1="${(x + half).toFixed(1)}" y1="${(y - hostThickPx / 2).toFixed(1)}" x2="${(x + half).toFixed(1)}" y2="${(y + hostThickPx / 2).toFixed(1)}" stroke="#11182B" stroke-width="1.3"/>`
+        : `<rect x="${(x - cutThick / 2).toFixed(1)}" y="${(y - half).toFixed(1)}" width="${cutThick}" height="${doorLen.toFixed(1)}" fill="#FCFBF7" stroke="none"/>` +
+          `<line x1="${(x - hostThickPx / 2).toFixed(1)}" y1="${(y - half).toFixed(1)}" x2="${(x + hostThickPx / 2).toFixed(1)}" y2="${(y - half).toFixed(1)}" stroke="#11182B" stroke-width="1.3"/>` +
+          `<line x1="${(x - hostThickPx / 2).toFixed(1)}" y1="${(y + half).toFixed(1)}" x2="${(x + hostThickPx / 2).toFixed(1)}" y2="${(y + half).toFixed(1)}" stroke="#11182B" stroke-width="1.3"/>`;
+
+      if (op.kind === "double-door") {
+        const rLeaf = +(doorLen / 2).toFixed(1);
+        const dir = horiz ? (cyRaw >= planMidY ? -1 : 1) : (cxRaw >= planMidX ? -1 : 1);
+        if (horiz) {
+          const ly = +(y + dir * rLeaf).toFixed(1);
+          const sweep1 = dir > 0 ? 0 : 1;
+          const sweep2 = dir > 0 ? 1 : 0;
+          return `${cutSvg}<path d="M ${(x - half).toFixed(1)} ${y} L ${(x - half).toFixed(1)} ${ly} A ${rLeaf} ${rLeaf} 0 0 ${sweep1} ${x} ${y}" fill="#F8FAFC" fill-opacity="0.55" stroke="#11182B" stroke-width="1.15"/><path d="M ${(x + half).toFixed(1)} ${y} L ${(x + half).toFixed(1)} ${ly} A ${rLeaf} ${rLeaf} 0 0 ${sweep2} ${x} ${y}" fill="#F8FAFC" fill-opacity="0.55" stroke="#11182B" stroke-width="1.15"/>`;
+        }
+        const lx = +(x + dir * rLeaf).toFixed(1);
+        const sweep1 = dir > 0 ? 1 : 0;
+        const sweep2 = dir > 0 ? 0 : 1;
+        return `${cutSvg}<path d="M ${x} ${(y - half).toFixed(1)} L ${lx} ${(y - half).toFixed(1)} A ${rLeaf} ${rLeaf} 0 0 ${sweep1} ${x} ${y}" fill="#F8FAFC" fill-opacity="0.55" stroke="#11182B" stroke-width="1.15"/><path d="M ${x} ${(y + half).toFixed(1)} L ${lx} ${(y + half).toFixed(1)} A ${rLeaf} ${rLeaf} 0 0 ${sweep2} ${x} ${y}" fill="#F8FAFC" fill-opacity="0.55" stroke="#11182B" stroke-width="1.15"/>`;
+      }
+
+      const rArc = +doorLen.toFixed(1);
+      if (horiz) {
+        const dir = op.swing === "out" ? 1 : (op.swing === "in" ? -1 : (cyRaw >= planMidY ? -1 : 1));
+        const hx = +(x - half).toFixed(1);
+        const oxEnd = +(x + half).toFixed(1);
+        const ly = +(y + dir * rArc).toFixed(1);
+        const sweep = dir > 0 ? 0 : 1;
+        return `${cutSvg}<path d="M ${hx} ${y} L ${hx} ${ly} A ${rArc} ${rArc} 0 0 ${sweep} ${oxEnd} ${y}" fill="#F8FAFC" fill-opacity="0.55" stroke="#11182B" stroke-width="1.15"/><line x1="${hx}" y1="${y}" x2="${hx}" y2="${ly}" stroke="#11182B" stroke-width="1.8"/>`;
+      }
+      const dir = op.swing === "out" ? 1 : (op.swing === "in" ? -1 : (cxRaw >= planMidX ? -1 : 1));
+      const hy = +(y - half).toFixed(1);
+      const oyEnd = +(y + half).toFixed(1);
+      const lx = +(x + dir * rArc).toFixed(1);
+      const sweep = dir > 0 ? 1 : 0;
+      return `${cutSvg}<path d="M ${x} ${hy} L ${lx} ${hy} A ${rArc} ${rArc} 0 0 ${sweep} ${x} ${oyEnd}" fill="#F8FAFC" fill-opacity="0.55" stroke="#11182B" stroke-width="1.15"/><line x1="${x}" y1="${hy}" x2="${lx}" y2="${hy}" stroke="#11182B" stroke-width="1.8"/>`;
     }).join("");
 
     // Structural Grid Axes (O'qlar) & Millimeter Dimension Chains
@@ -2377,11 +2449,12 @@ function generateUpperFloorSchematicSvg(floorData, floorNumber, totalFloors, pro
         </pattern>
       </defs>
       ${axesSvg}
-      ${roomsMarkup}
+      ${roomsFillMarkup}
       ${furnitureMarkup}
       ${stairsMarkup}
       ${wallsMarkup}
       ${opMarkup}
+      ${roomsLabelMarkup}
       ${elevBox}
       ${xAxes.length > 1 ? `<line x1="${ox}" y1="${botY + 52}" x2="${rightX}" y2="${botY + 52}" stroke="#11182B" stroke-width="1.1"/>${xSegDims}` : ""}
       <line x1="${ox}" y1="${botY + 74}" x2="${rightX}" y2="${botY + 74}" stroke="#11182B" stroke-width="1.5"/>

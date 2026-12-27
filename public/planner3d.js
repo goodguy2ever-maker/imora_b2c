@@ -503,38 +503,44 @@ function makeTexture(width, height, drawFn, repeatX = 1, repeatY = 1, isColor = 
 function facadeTextureSet(wallType) {
   if (wallType === "brick") {
     const map = makeTexture(512, 512, (ctx, w, h) => {
-      ctx.fillStyle = "#C9C0B4";
+      ctx.fillStyle = "#B6ADA1";
       ctx.fillRect(0, 0, w, h);
       const rows = 16, cols = 6;
       const rh = h / rows, cw = w / cols;
-      const tones = ["#C49A71", "#BA8E64", "#D0A87E", "#B2855C", "#CAA076"];
+      const tones = ["#C4986E", "#B6885E", "#CFA67A", "#AD7E56", "#C89D72"];
       for (let r = 0; r < rows; r++) {
         const offset = (r % 2) * (cw / 2);
         for (let c = -1; c <= cols; c++) {
           const idx = (r * 7 + c * 13 + 31) % tones.length;
           ctx.fillStyle = tones[Math.abs(idx)];
-          const bx = c * cw + offset + 2.5;
-          const by = r * rh + 2.5;
-          ctx.fillRect(bx, by, cw - 5, rh - 5);
-          ctx.fillStyle = "rgba(255,255,255,0.06)";
-          ctx.fillRect(bx, by, cw - 5, 2);
+          const bx = c * cw + offset + 2.8;
+          const by = r * rh + 2.8;
+          ctx.fillRect(bx, by, cw - 5.6, rh - 5.6);
+          ctx.fillStyle = "rgba(255,255,255,0.09)";
+          ctx.fillRect(bx, by, cw - 5.6, 2);
+          ctx.fillStyle = "rgba(40,24,12,0.12)";
+          ctx.fillRect(bx, by + rh - 7.6, cw - 5.6, 2);
         }
+      }
+      for (let i = 0; i < 2400; i++) {
+        ctx.fillStyle = i % 2 === 0 ? "rgba(35,22,12,0.045)" : "rgba(255,248,235,0.04)";
+        ctx.fillRect((i * 73) % w, (i * 131) % h, 2, 2);
       }
     }, 3.5, 2.5, true);
     const bumpMap = makeTexture(512, 512, (ctx, w, h) => {
-      ctx.fillStyle = "#404040";
+      ctx.fillStyle = "#2E2E2E";
       ctx.fillRect(0, 0, w, h);
       const rows = 16, cols = 6;
       const rh = h / rows, cw = w / cols;
       for (let r = 0; r < rows; r++) {
         const offset = (r % 2) * (cw / 2);
         for (let c = -1; c <= cols; c++) {
-          ctx.fillStyle = ((r + c) % 3 === 0) ? "#E0E0E0" : "#F2F2F2";
-          ctx.fillRect(c * cw + offset + 2.5, r * rh + 2.5, cw - 5, rh - 5);
+          ctx.fillStyle = ((r + c) % 3 === 0) ? "#DADADA" : "#F4F4F4";
+          ctx.fillRect(c * cw + offset + 2.8, r * rh + 2.8, cw - 5.6, rh - 5.6);
         }
       }
     }, 3.5, 2.5, false);
-    return { map, bumpMap, bumpScale: 0.038 };
+    return { map, bumpMap, bumpScale: 0.058 };
   }
 
   if (wallType === "gazoblock") {
@@ -616,33 +622,39 @@ function woodSlatTextureSet() {
 function roofTextureSet(roofType) {
   if (roofType === "metal") {
     const map = makeTexture(512, 512, (ctx, w, h) => {
-      ctx.fillStyle = "#333D4B";
+      ctx.fillStyle = "#2E3846";
       ctx.fillRect(0, 0, w, h);
       const cols = 4, rows = 2;
       const cw = w / cols, rh = h / rows;
       for (let c = 0; c < cols; c++) {
         const x = c * cw;
-        ctx.fillStyle = "rgba(0,0,0,0.22)";
-        ctx.fillRect(x, 0, 5, h);
-        ctx.fillStyle = "rgba(255,255,255,0.06)";
-        ctx.fillRect(x + 5, 0, 4, h);
+        const grad = ctx.createLinearGradient(x, 0, x + cw, 0);
+        grad.addColorStop(0, "rgba(0,0,0,0.28)");
+        grad.addColorStop(0.08, "rgba(255,255,255,0.09)");
+        grad.addColorStop(0.5, "rgba(255,255,255,0.02)");
+        grad.addColorStop(0.92, "rgba(0,0,0,0.12)");
+        grad.addColorStop(1, "rgba(0,0,0,0.3)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(x, 0, cw, h);
       }
       for (let r = 0; r < rows; r++) {
-        ctx.fillStyle = "rgba(0,0,0,0.14)";
+        ctx.fillStyle = "rgba(0,0,0,0.2)";
         ctx.fillRect(0, r * rh + rh - 3, w, 3);
       }
     }, 3, 2, true);
     const bumpMap = makeTexture(512, 512, (ctx, w, h) => {
-      ctx.fillStyle = "#B8B8B8";
+      ctx.fillStyle = "#9C9C9C";
       ctx.fillRect(0, 0, w, h);
       const cols = 4;
       const cw = w / cols;
       for (let c = 0; c < cols; c++) {
-        ctx.fillStyle = "#E8E8E8";
-        ctx.fillRect(c * cw + 2, 0, 6, h);
+        ctx.fillStyle = "#F2F2F2";
+        ctx.fillRect(c * cw + 1, 0, 7, h);
+        ctx.fillStyle = "#686868";
+        ctx.fillRect(c * cw + 8, 0, 3, h);
       }
     }, 3, 2, false);
-    return { map, bumpMap, bumpScale: 0.025 };
+    return { map, bumpMap, bumpScale: 0.042 };
   }
   if (roofType === "soft") {
     const map = makeTexture(512, 512, (ctx, w, h) => {
@@ -1372,12 +1384,12 @@ window.build3D = function (targetId) {
 
   const camera = new THREE.PerspectiveCamera(42, W / H, 0.1, 2000);
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-  renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.setSize(W, H);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   if (THREE.ACESFilmicToneMapping) renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = isNight ? 0.9 : isGolden ? 1.0 : 0.96;
+  renderer.toneMappingExposure = isNight ? 0.92 : isGolden ? 1.02 : 0.98;
   if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
   wrap.appendChild(renderer.domElement);
 
@@ -1387,19 +1399,27 @@ window.build3D = function (targetId) {
   const hemi = new THREE.HemisphereLight(
     isNight ? 0x5c76a8 : isGolden ? 0xffe6c7 : 0xeef6ff,
     isNight ? 0x1a202c : 0x5e6b52,
-    isNight ? 0.35 : isGolden ? 0.45 : 0.42
+    isNight ? 0.36 : isGolden ? 0.46 : 0.44
   );
   scene.add(hemi);
 
+  const fillLight = new THREE.DirectionalLight(
+    isNight ? 0x2c4068 : 0xc7defa,
+    isNight ? 0.16 : 0.3
+  );
+  fillLight.position.set(-22, 18, -20);
+  scene.add(fillLight);
+
   const sun = new THREE.DirectionalLight(
-    isNight ? 0x9eb8e8 : isGolden ? 0xffc688 : 0xfff2dc,
-    isNight ? 0.35 : isGolden ? 1.25 : 1.15
+    isNight ? 0x9eb8e8 : isGolden ? 0xffc688 : 0xfff3de,
+    isNight ? 0.35 : isGolden ? 1.28 : 1.22
   );
   sun.position.set(isNight ? -22 : isGolden ? 34 : 26, isNight ? 30 : isGolden ? 20 : 38, isGolden ? 22 : 24);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -0.0006;
-  sun.shadow.normalBias = 0.035;
+  sun.shadow.bias = -0.00035;
+  sun.shadow.normalBias = 0.022;
+  sun.shadow.radius = 2.6;
   sun.shadow.camera.near = 2;
   sun.shadow.camera.far = 140;
   const d = 24;
@@ -1424,6 +1444,32 @@ window.build3D = function (targetId) {
   const b = doc2d ? doc2DBounds(doc2d) : bounds();
   const cx = (b.minX + b.maxX) / 2, cz = (b.minY + b.maxY) / 2;
   const bw = b.maxX - b.minX, bd = b.maxY - b.minY;
+  const shadowSpan = Math.max(15, Math.ceil(Math.max(bw, bd) * 0.95));
+  sun.shadow.camera.left = -shadowSpan;
+  sun.shadow.camera.right = shadowSpan;
+  sun.shadow.camera.top = shadowSpan;
+  sun.shadow.camera.bottom = -shadowSpan;
+  sun.shadow.camera.updateProjectionMatrix();
+
+  // Soft contact ambient-occlusion shadow under building plinth
+  const contactTex = makeTexture(256, 256, (ctx, w, h) => {
+    const g = ctx.createRadialGradient(w / 2, h / 2, w * 0.12, w / 2, h / 2, w * 0.5);
+    g.addColorStop(0, "rgba(15, 23, 42, 0.34)");
+    g.addColorStop(0.65, "rgba(15, 23, 42, 0.14)");
+    g.addColorStop(1, "rgba(15, 23, 42, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  }, 1, 1, true);
+  contactTex.wrapS = THREE.ClampToEdgeWrapping;
+  contactTex.wrapT = THREE.ClampToEdgeWrapping;
+  const contactPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(bw + 3.6, bd + 3.6),
+    new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, depthWrite: false })
+  );
+  contactPlane.rotation.x = -Math.PI / 2;
+  contactPlane.position.y = 0.012;
+  siteGroup.add(contactPlane);
+
   const fh = doc2d ? Number(doc2d.metadata?.floorHeightM || planner.floorHeight || 2.95) : planner.floorHeight;
   const th = planner.wallThickness;
   const plinthH = 0.42;
@@ -1434,7 +1480,7 @@ window.build3D = function (targetId) {
     map: texSet.map,
     bumpMap: texSet.bumpMap || undefined,
     bumpScale: texSet.bumpScale || 0,
-    roughness: planner.wallType === "brick" ? 0.84 : 0.78
+    roughness: planner.wallType === "brick" ? 0.88 : 0.78
   });
   const plasterSet = plasterTextureSet();
   const matPlaster = new THREE.MeshStandardMaterial({
@@ -1687,8 +1733,8 @@ window.build3D = function (targetId) {
     map: roofMatSet.map,
     bumpMap: roofMatSet.bumpMap || undefined,
     bumpScale: roofMatSet.bumpScale || 0,
-    roughness: planner.roofType === "metal" ? 0.34 : 0.78,
-    metalness: planner.roofType === "metal" ? 0.55 : 0.06,
+    roughness: planner.roofType === "metal" ? 0.28 : 0.78,
+    metalness: planner.roofType === "metal" ? 0.62 : 0.06,
     side: THREE.DoubleSide
   });
 
