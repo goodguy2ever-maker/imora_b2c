@@ -77,11 +77,20 @@ const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:5173"
 ]);
 
-app.use((_req, res, next) => {
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+
+app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "SAMEORIGIN");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Permissions-Policy", "camera=(self), microphone=(), geolocation=()");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+  res.setHeader("X-DNS-Prefetch-Control", "off");
+  res.setHeader("X-Permitted-Cross-Domain-Policies", "none");
+  if (process.env.VERCEL || req.headers["x-forwarded-proto"] === "https") {
+    res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
   next();
 });
 
@@ -165,13 +174,20 @@ function signGuestCount(count) {
   return `${payload}.${sig}`;
 }
 
+function safeEqual(a, b) {
+  const bufA = Buffer.from(String(a || ""), "utf8");
+  const bufB = Buffer.from(String(b || ""), "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 function readGuestTrialCount(req) {
   const cookies = parseCookies(req.headers.cookie);
   const raw = cookies[GUEST_TRIAL_COOKIE] || "";
   const [payload, sig] = raw.split(".");
   if (!payload || !sig) return 0;
   const expected = crypto.createHmac("sha256", guestTrialSecret()).update(payload).digest("hex").slice(0, 24);
-  if (sig !== expected) return 0;
+  if (!safeEqual(sig, expected)) return 0;
   const num = Number(payload);
   return Number.isInteger(num) && num >= 0 ? num : 0;
 }
@@ -191,8 +207,13 @@ function parseCookies(header = "") {
     const idx = part.indexOf("=");
     if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
-    const val = part.slice(idx + 1).trim();
-    if (key) result[key] = decodeURIComponent(val);
+    const rawVal = part.slice(idx + 1).trim();
+    if (!key) continue;
+    try {
+      result[key] = decodeURIComponent(rawVal);
+    } catch (_e) {
+      result[key] = rawVal;
+    }
   }
   return result;
 }
@@ -209,7 +230,7 @@ function extractSessionToken(req) {
 function setSessionCookie(req, res, token) {
   const maxAge = SESSION_DAYS * 24 * 60 * 60;
   const isSecure = Boolean(process.env.VERCEL) || req.headers["x-forwarded-proto"] === "https";
-  res.setHeader(
+  res.append(
     "Set-Cookie",
     `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isSecure ? "; Secure" : ""}`
   );
@@ -217,7 +238,7 @@ function setSessionCookie(req, res, token) {
 
 function clearSessionCookie(req, res) {
   const isSecure = Boolean(process.env.VERCEL) || req.headers["x-forwarded-proto"] === "https";
-  res.setHeader(
+  res.append(
     "Set-Cookie",
     `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isSecure ? "; Secure" : ""}`
   );
@@ -988,7 +1009,7 @@ app.post("/api/telegram/webhook", async (req, res) => {
     const expectedSecret = (process.env.TELEGRAM_WEBHOOK_SECRET || "").trim();
     if (expectedSecret) {
       const provided = String(req.headers["x-telegram-bot-api-secret-token"] || "");
-      if (provided !== expectedSecret) {
+      if (!safeEqual(provided, expectedSecret)) {
         return res.status(401).json({ ok: false, error: "Invalid secret token" });
       }
     }
@@ -1524,11 +1545,16 @@ app.post("/api/auth/switch-role", requireAuth, async (req, res) => {
 
 app.get("/api/media/tg/:fileId", async (req, res) => {
   try {
-    const media = await fetchTelegramMedia(req.params.fileId);
+    const fileId = String(req.params.fileId || "");
+    if (!/^[A-Za-z0-9_-]{8,160}$/.test(fileId)) {
+      return res.status(404).end();
+    }
+    const media = await fetchTelegramMedia(fileId);
     if (!media) {
       return res.status(404).end();
     }
-    res.setHeader("Content-Type", media.contentType);
+    const safeType = String(media.contentType || "").startsWith("image/") ? media.contentType : "image/jpeg";
+    res.setHeader("Content-Type", safeType);
     res.setHeader("Cache-Control", "public, max-age=86400");
     res.send(media.buffer);
   } catch (_e) {
@@ -2623,6 +2649,9 @@ app.put("/api/listings/:id", requireAuth, async (req, res) => {
   try {
     const db = requireSupabase();
     const listingId = Number(req.params.id);
+    if (!Number.isInteger(listingId) || listingId <= 0) {
+      return res.status(400).json({ error: "Noto‘g‘ri e’lon ID" });
+    }
     const { data: existing, error: findErr } = await db
       .from("listings")
       .select("*")
@@ -2739,6 +2768,9 @@ app.patch("/api/listings/:id/status", requireAuth, async (req, res) => {
   try {
     const db = requireSupabase();
     const listingId = Number(req.params.id);
+    if (!Number.isInteger(listingId) || listingId <= 0) {
+      return res.status(400).json({ error: "Noto‘g‘ri e’lon ID" });
+    }
     const { data: existing } = await db.from("listings").select("*").eq("id", listingId).maybeSingle();
     if (!existing) return res.status(404).json({ error: "E’lon topilmadi" });
     if (existing.user_id !== req.user.id && !req.user.isAdmin) {
@@ -2785,6 +2817,9 @@ app.delete("/api/listings/:id", requireAuth, async (req, res) => {
   try {
     const db = requireSupabase();
     const listingId = Number(req.params.id);
+    if (!Number.isInteger(listingId) || listingId <= 0) {
+      return res.status(400).json({ error: "Noto‘g‘ri e’lon ID" });
+    }
     const { data: existing, error: findErr } = await db
       .from("listings")
       .select("*")
