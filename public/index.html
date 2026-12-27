@@ -134,7 +134,9 @@
     </div>
     <div class="navActions">
       <a href="#features" class="navGhost">Imkoniyatlar</a>
+      <!-- ponytail: Hamkor bo'lish temporarily hidden while users test projects
       <a href="#login" class="navGhost" onclick="openPartnerGate(event)">🤝 Hamkor bo‘lish</a>
+      -->
       <a href="#login" class="nav-btn" onclick="showLogin(event)">Boshlash <span>→</span></a>
     </div>
   </nav>
@@ -157,7 +159,9 @@
       </p>
       <div class="landingActions">
         <a href="#login" class="primary-btn" onclick="showLogin(event)">Loyihani boshlash <span>→</span></a>
+        <!-- ponytail: Hamkor bo'lish temporarily hidden
         <a href="#login" class="secondary-btn" onclick="openPartnerGate(event)">🤝 Hamkor bo‘lish</a>
+        -->
       </div>
       <div class="heroTrustRow">
         <div class="trustMetric">
@@ -561,10 +565,11 @@
           Kod olish (Telegram bot)
         </button>
 
-        <a id="partnerBotDirectLink" href="https://t.me/ImoraSpace_bot" target="_blank" rel="noopener" class="btn full tgBtn hidden" style="margin-top:8px">
+        <!-- ponytail: partner bot link & partner hint hidden temporarily -->
+        <a id="partnerBotDirectLink" href="https://t.me/ImoraSpace_bot" target="_blank" rel="noopener" class="btn full tgBtn hidden" style="margin-top:8px;display:none">
           🤖 Telegram botda tezkor registratsiya (Tavsiya etiladi) →
         </a>
-        <p class="tgHint">Telefon raqamingizni kiriting — 6 xonali tasdiqlash kodi Telegram botga avtomatik boradi. Telegram va sayt kabineti bitta hamkor profiliga ulanadi.</p>
+        <p class="tgHint">Telefon raqamingizni kiriting — 6 xonali tasdiqlash kodi Telegram botga avtomatik boradi.</p>
       </div>
 
       <div id="phoneOtpPanel" class="phoneOtpPanel hidden">
@@ -601,14 +606,9 @@
       <label>Ismingiz</label><input id="onboardName" placeholder="Ismingiz">
       <label>Telefon raqam (ixtiyoriy)</label><input id="onboardPhone" placeholder="+998 90 123 45 67">
       <label>Shahar</label><select id="onboardCity"><option>Toshkent</option><option>Farg‘ona</option><option>Samarqand</option><option>Buxoro</option><option>Andijon</option><option>Namangan</option><option>Qo‘qon</option><option>Nukus</option><option>Urganch</option><option>Qarshi</option><option>Navoiy</option></select>
-      <label>Yo‘nalishingiz</label><select id="onboardRole" onchange="toggleOnboardPartnerType()"><option value="customer">Oddiy foydalanuvchi (Uy quruvchi)</option><option value="provider">Hamkor sifatida kirish</option></select>
-      <div id="onboardPartnerTypeWrap" class="hidden">
-        <label>Hamkor turi</label>
-        <select id="onboardPartnerType">
-          <option value="master">Usta / Brigada</option>
-          <option value="business">Biznes hamkor (Material / Texnika)</option>
-        </select>
-      </div>
+      <!-- ponytail: partner role selection in onboarding temporarily hidden -->
+      <select id="onboardRole" class="hidden"><option value="customer">Oddiy foydalanuvchi (Uy quruvchi)</option></select>
+      <div id="onboardPartnerTypeWrap" class="hidden"></div>
       <button id="onboardSaveBtn" type="button" onclick="completeOnboarding()" class="btn full">Saqlash va platformaga kirish</button>
     </div>
 
@@ -625,7 +625,8 @@
   </div>
   <div class="navRight">
     <span id="userMini"></span>
-    <button id="switchRoleBtn" type="button" onclick="toggleWorkspaceRole()" class="miniBtn hidden">🔄 Hamkor kabineti</button>
+    <!-- ponytail: switchRoleBtn temporarily hidden -->
+    <button id="switchRoleBtn" type="button" onclick="toggleWorkspaceRole()" class="miniBtn hidden" style="display:none">🔄 Hamkor kabineti</button>
     <button id="adminNavBtn" type="button" onclick="openAdminPanel()" class="miniBtn adminPill hidden">🛡 Logova</button>
     <button id="authActionBtn" onclick="handleTopAuthAction()" class="miniBtn">Chiqish</button>
   </div>

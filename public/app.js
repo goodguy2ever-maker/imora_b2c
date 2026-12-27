@@ -417,23 +417,8 @@ window.startFreshGuestSurvey = function startFreshGuestSurvey() {
 };
 
 function openPartnerGate(event) {
-  if (event) event.preventDefault();
-  cancelTelegramAuth();
-  preferredAuthRole = "provider";
-  preferredPartnerType = "";
-  pendingAuthReturnPage = "";
-  byId("guestSurveyBox")?.classList.add("hidden");
-  byId("tgStepForm")?.classList.add("hidden");
-  byId("tgStepWait")?.classList.add("hidden");
-  byId("tgStepOnboarding")?.classList.add("hidden");
-  byId("authGateBanner")?.classList.add("hidden");
-  byId("entryGate")?.classList.remove("hidden");
-  byId("partnerTypeChooser")?.classList.remove("hidden");
-  byId("landingPage")?.classList.add("hidden");
-  byId("app")?.classList.add("hidden");
-  const registerPage = byId("registerPage");
-  registerPage?.classList.remove("hidden");
-  registerPage?.scrollIntoView({ behavior: "smooth", block: "start" });
+  // ponytail: partner gate temporarily disabled while users test projects; restore partner chooser later
+  showLogin(event);
 }
 
 function returnFromLoginForm() {
@@ -3791,10 +3776,9 @@ function renderSuppliers(suppliers) {
     box.innerHTML = `
       <div class="emptyState" style="grid-column:1/-1">
         <h3>Tasdiqlangan tadbirkorlar va brigadirlar qo‘shilmoqda</h3>
-        <p>Hozircha hududingizda bu materiallar bo‘yicha tasdiqlangan e’lonlar kam. Marketplace bo‘limidan mavjud e’lonlarni ko‘ring yoki hamkor sifatida qo‘shiling.</p>
+        <p>Hozircha hududingizda bu materiallar bo‘yicha tasdiqlangan e’lonlar kam. Marketplace bo‘limidan mavjud e’lonlarni ko‘ring.</p>
         <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
           <button type="button" class="btn small" onclick="openPage('marketplace-all')">Marketplace ochish</button>
-          <button type="button" class="btn ghost small" onclick="openPartnerGate()">Hamkor bo‘lish</button>
         </div>
       </div>
     `;
