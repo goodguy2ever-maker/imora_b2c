@@ -2782,6 +2782,172 @@ function isEstimateUnlocked() {
   return true;
 }
 
+function buildExtraPassportSectionsHtml(plan) {
+  const { project = {}, boq = null, plan2d = null } = plan || {};
+  const floorsList = Array.isArray(plan2d?.floors) && plan2d.floors.length ? plan2d.floors : [];
+  const f0 = floorsList[0];
+  const floorsCount = Math.max(1, Number(project.floors || floorsList.length || 1));
+  const floorH = Number(plan2d?.metadata?.floorHeightM || project.floorHeight || 2.95);
+  const totalArea = Math.round(boq?.geometrySummary?.totalFloorAreaM2 || (Number(project.area || 0) * floorsCount));
+  const footArea = Math.round(Number(f0?.areaM2 || project.area || (totalArea / floorsCount)));
+  const wallLabel = { brick: "Pishiq g‘isht", gazoblock: "Gazoblok", monolith: "Monolit beton" }[project.wallType] || "Pishiq g‘isht";
+  const roofLabel = { metal: "Metall cherepitsa / Proflist", soft: "Yumshoq tom (shinglas)", flat: "Yassi tom (monolit)" }[project.roofType] || "Metall cherepitsa";
+
+  // 1. Live 3D snapshot (or existing saved snapshot)
+  let snap3d = plan?.snapshot3d || "";
+  if (!snap3d) {
+    try {
+      const cvs = byId("resultViewer3d")?.querySelector("canvas");
+      if (cvs) snap3d = cvs.toDataURL("image/png");
+    } catch (_e) {}
+  }
+  const view3dHtml = snap3d
+    ? `<div class="box" style="margin:14px 0;background:#fff"><h3 style="margin:0 0 8px">Bino tashqi ko‘rinishi (3D)</h3><img src="${snap3d}" alt="3D ko‘rinish" style="width:100%;max-height:360px;object-fit:contain;border-radius:8px;border:1px solid #DCE4EF"/></div>`
+    : "";
+
+  // 2. TEI + Room Schedule
+  const roomRows = [];
+  floorsList.forEach((fl, fi) => {
+    (fl.rooms || []).forEach(r => {
+      const name = escapeHtml(r.label || r.name || "Xona");
+      const area = Number(r.areaM2 || (Number(r.width || 0) * Number(r.depth || 0))).toFixed(1);
+      const dims = (Number(r.width) > 0 && Number(r.depth) > 0)
+        ? `${Number(r.width).toFixed(2)} × ${Number(r.depth).toFixed(2)} m`
+        : "—";
+      roomRows.push(`<tr><td>${roomRows.length + 1}</td><td>${fi + 1}-qavat</td><td>${name}</td><td><b>${area} m²</b></td><td>${dims}</td></tr>`);
+    });
+  });
+  const teiAndRoomsHtml = `
+    <div style="display:grid;grid-template-columns:1fr 1.35fr;gap:14px;margin:16px 0;align-items:start">
+      <div>
+        <h3 style="margin:0 0 8px">Texnik-iqtisodiy ko‘rsatkichlar</h3>
+        <table style="margin:0">
+          <tbody>
+            <tr><td>Qurilish osti maydoni (1-qavat)</td><td><b>${footArea} m²</b></td></tr>
+            <tr><td>Umumiy bino maydoni</td><td><b>${totalArea} m²</b></td></tr>
+            <tr><td>Qavatlar soni</td><td><b>${floorsCount} qavat</b></td></tr>
+            <tr><td>Qavat balandligi</td><td><b>${floorH.toFixed(2)} m</b></td></tr>
+            <tr><td>Devor konstruksiyasi</td><td><b>${escapeHtml(wallLabel)}</b></td></tr>
+            <tr><td>Tom yopma turi</td><td><b>${escapeHtml(roofLabel)}</b></td></tr>
+            <tr><td>Seysmik hudud</td><td><b>${Number(project.seismicZone || 8)} ball</b></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <h3 style="margin:0 0 8px">Xonalar tasnifi</h3>
+        <table style="margin:0">
+          <thead><tr><th>№</th><th>Qavat</th><th>Xona nomi</th><th>Maydon</th><th>O‘lchami</th></tr></thead>
+          <tbody>${roomRows.length ? roomRows.join("") : `<tr><td colspan="5">Xonalar 2D rejadan hisoblanadi (${project.rooms || "-"} ta xona)</td></tr>`}</tbody>
+        </table>
+      </div>
+    </div>`;
+
+  // 3. Poydevor rejasi + Bino old fasadi + Qirqim 1-1 SVG (derived from 2D bounds/walls)
+  let minX = 0, maxX = 12, minY = 0, maxY = 10;
+  const walls0 = Array.isArray(f0?.walls) ? f0.walls : [];
+  if (walls0.length) {
+    const xs = walls0.flatMap(w => [Number(w.x1), Number(w.x2)]).filter(Number.isFinite);
+    const ys = walls0.flatMap(w => [Number(w.y1), Number(w.y2)]).filter(Number.isFinite);
+    if (xs.length && ys.length) {
+      minX = Math.min(...xs); maxX = Math.max(...xs);
+      minY = Math.min(...ys); maxY = Math.max(...ys);
+    }
+  }
+  const spanX = Math.max(4, maxX - minX);
+  const spanY = Math.max(4, maxY - minY);
+  const fScale = Math.min(340 / spanX, 220 / spanY);
+  const fOx = (440 - spanX * fScale) / 2;
+  const fOy = (280 - spanY * fScale) / 2;
+  const fsx = v => +(fOx + (v - minX) * fScale).toFixed(1);
+  const fsy = v => +(fOy + (v - minY) * fScale).toFixed(1);
+  const foundWallsSvg = walls0.length
+    ? walls0.map(w => {
+        const x1 = fsx(w.x1), y1 = fsy(w.y1), x2 = fsx(w.x2), y2 = fsy(w.y2);
+        const len = Math.hypot(x2 - x1, y2 - y1);
+        if (len < 1) return "";
+        const ang = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+        const tw = w.kind === "exterior" ? 13 : 8;
+        return `<g transform="translate(${x1},${y1}) rotate(${ang.toFixed(1)})"><rect x="${(-tw / 2).toFixed(1)}" y="${(-tw / 2).toFixed(1)}" width="${(len + tw).toFixed(1)}" height="${tw}" fill="#E2E8F0" stroke="#1E3A8A" stroke-width="1.2"/></g>`;
+      }).join("")
+    : `<rect x="70" y="55" width="300" height="170" fill="none" stroke="#1E3A8A" stroke-width="12"/><rect x="70" y="55" width="300" height="170" fill="none" stroke="#93C5FD" stroke-width="6"/>`;
+  const foundationSvg = `<svg viewBox="0 0 440 290" width="100%" style="background:#fff;border:1px solid #DCE4EF;border-radius:8px">
+    <text x="220" y="20" text-anchor="middle" font-size="13" font-weight="800" fill="#11182B">Poydevor rejasi (Lentali temir-beton)</text>
+    ${foundWallsSvg}
+    <line x1="${fsx(minX)}" y1="${fsy(maxY) + 22}" x2="${fsx(maxX)}" y2="${fsy(maxY) + 22}" stroke="#11182B" stroke-width="1"/>
+    <text x="${((fsx(minX) + fsx(maxX)) / 2).toFixed(1)}" y="${fsy(maxY) + 18}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#11182B">${Math.round(spanX * 1000)} mm</text>
+  </svg>`;
+
+  // Front facade elevation SVG
+  const wallPxW = 320;
+  const plinthPx = 14;
+  const flPx = 58;
+  const totalWallPx = flPx * floorsCount;
+  const roofH = project.roofType === "flat" ? 10 : 48;
+  const baseLineY = 232;
+  const wallTopY = baseLineY - plinthPx - totalWallPx;
+  const frontOps = (f0?.openings || []).filter(op => op.orientation === "horizontal" && Number(op.cy || 0) >= (minY + spanY * 0.65));
+  const winCount = Math.max(3, Math.min(5, frontOps.filter(o => o.kind === "window").length || 4));
+  const facadeWins = Array.from({ length: winCount }, (_, i) => {
+    const wx = 78 + i * (276 / winCount);
+    const isDoor = i === 0;
+    return Array.from({ length: floorsCount }, (__, fi) => {
+      const fy = baseLineY - plinthPx - fi * flPx - (isDoor && fi === 0 ? 44 : 42);
+      const fh = (isDoor && fi === 0) ? 44 : 28;
+      return `<rect x="${wx.toFixed(1)}" y="${fy}" width="${isDoor && fi === 0 ? 28 : 34}" height="${fh}" fill="${isDoor && fi === 0 ? "#475569" : "#BFDBFE"}" stroke="#11182B" stroke-width="1.4"/>`;
+    }).join("");
+  }).join("");
+  const roofShape = project.roofType === "flat"
+    ? `<rect x="54" y="${wallTopY - roofH}" width="${wallPxW + 12}" height="${roofH}" fill="#475569" stroke="#11182B" stroke-width="1.4"/>`
+    : `<polygon points="48,${wallTopY} ${60 + wallPxW / 2},${wallTopY - roofH} ${60 + wallPxW + 12},${wallTopY}" fill="#475569" stroke="#11182B" stroke-width="1.5"/>`;
+  const ridgeLevel = (floorsCount * floorH + (project.roofType === "flat" ? 0.35 : 1.65)).toFixed(3);
+  const facadeSvg = `<svg viewBox="0 0 440 290" width="100%" style="background:#fff;border:1px solid #DCE4EF;border-radius:8px">
+    <text x="220" y="20" text-anchor="middle" font-size="13" font-weight="800" fill="#11182B">Bino old fasad ko‘rinishi</text>
+    <line x1="28" y1="${baseLineY}" x2="412" y2="${baseLineY}" stroke="#11182B" stroke-width="1.8"/>
+    <rect x="60" y="${baseLineY - plinthPx}" width="${wallPxW}" height="${plinthPx}" fill="#94A3B8" stroke="#11182B" stroke-width="1.3"/>
+    <rect x="60" y="${wallTopY}" width="${wallPxW}" height="${totalWallPx}" fill="#F6EFE3" stroke="#11182B" stroke-width="1.4"/>
+    ${facadeWins}
+    ${roofShape}
+    <text x="394" y="${baseLineY - 4}" text-anchor="end" font-size="10" font-weight="700" fill="#11182B">±0.000</text>
+    <text x="394" y="${wallTopY + 4}" text-anchor="end" font-size="10" font-weight="700" fill="#11182B">+${(floorsCount * floorH).toFixed(3)}</text>
+    <text x="394" y="${wallTopY - roofH + 10}" text-anchor="end" font-size="10" font-weight="700" fill="#11182B">+${ridgeLevel}</text>
+    <text x="220" y="264" text-anchor="middle" font-size="10.5" font-weight="700" fill="#11182B">${Math.round(spanX * 1000)} mm</text>
+  </svg>`;
+
+  // Qirqim 1-1 SVG
+  const sectionSvg = `<svg viewBox="0 0 920 250" width="100%" style="background:#fff;border:1px solid #DCE4EF;border-radius:8px;margin-top:14px">
+    <text x="460" y="22" text-anchor="middle" font-size="13" font-weight="800" fill="#11182B">Qirqim 1-1 (Konstruktiv kesim)</text>
+    <line x1="60" y1="205" x2="540" y2="205" stroke="#11182B" stroke-width="1.8"/>
+    <rect x="115" y="195" width="24" height="34" fill="#94A3B8" stroke="#11182B" stroke-width="1.2"/>
+    <rect x="445" y="195" width="24" height="34" fill="#94A3B8" stroke="#11182B" stroke-width="1.2"/>
+    <rect x="120" y="95" width="16" height="100" fill="#E2E8F0" stroke="#11182B" stroke-width="1.3"/>
+    <rect x="448" y="95" width="16" height="100" fill="#E2E8F0" stroke="#11182B" stroke-width="1.3"/>
+    <rect x="120" y="195" width="344" height="10" fill="#CBD5E1" stroke="#11182B" stroke-width="1.1"/>
+    <polygon points="98,95 292,50 486,95 466,95 292,58 118,95" fill="#475569" stroke="#11182B" stroke-width="1.3"/>
+    <text x="58" y="203" font-size="10.5" font-weight="700" fill="#11182B">±0.000</text>
+    <text x="58" y="227" font-size="10" font-weight="700" fill="#475569">-0.600</text>
+    <text x="58" y="98" font-size="10.5" font-weight="700" fill="#11182B">+${(floorsCount * floorH).toFixed(3)}</text>
+    <text x="58" y="56" font-size="10.5" font-weight="700" fill="#11182B">+${ridgeLevel}</text>
+    <text x="292" y="224" text-anchor="middle" font-size="10.5" font-weight="700" fill="#11182B">${Math.round(spanX * 1000)} mm</text>
+    <g transform="translate(565,55)" font-size="11.5" fill="#11182B">
+      <text x="0" y="14" font-weight="800">Konstruksiya tarkibi:</text>
+      <text x="0" y="38">1. Tom qoplamasi: ${escapeHtml(roofLabel)}</text>
+      <text x="0" y="58">2. Issiqlik izolyatsiyasi: mineral vata (100–150 mm)</text>
+      <text x="0" y="78">3. Tashqi devor: ${escapeHtml(wallLabel)}</text>
+      <text x="0" y="98">4. Qavatlararo / pol plitasi: monolit beton</text>
+      <text x="0" y="118">5. Poydevor: lentali temir-beton (B22.5 / B25)</text>
+    </g>
+  </svg>`;
+
+  return `
+    ${view3dHtml}
+    ${teiAndRoomsHtml}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0">
+      ${foundationSvg}
+      ${facadeSvg}
+    </div>
+    ${sectionSvg}`;
+}
+
 function downloadProjectEstimate() {
   if (!requireRegisteredUser("Smeta hisobotini yuklab olish uchun ro‘yxatdan o‘ting.", "result")) return;
   if (!currentPlan?.project) {
@@ -2840,6 +3006,7 @@ function downloadProjectEstimate() {
       <div class="box"><b>Sof devor &amp; Proyomlar:</b><br>${boq.geometrySummary.extNetWallAreaM2} m² · ${boq.geometrySummary.windowsCount} deraza (${boq.geometrySummary.windowsAreaM2} m²)</div>
       <div class="box"><b>Tom &amp; Nam zona:</b><br>Tom ${boq.geometrySummary.roofProjAreaM2} m² · Sanuzel ${boq.geometrySummary.wetAreaM2} m²</div>
     </div>` : "";
+  const extraPassportHtml = buildExtraPassportSectionsHtml(currentPlan);
   const html = `<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>IMORA Loyiha Pasporti va Bill of Quantities — ${totalArea} m²</title>
 <style>body{font-family:Segoe UI,Arial,sans-serif;max-width:980px;margin:28px auto;padding:0 20px;color:#11182B}
 h1,h2{color:#11182B;border-bottom:3px solid #D48024;padding-bottom:8px}table{width:100%;border-collapse:collapse;margin:18px 0}
@@ -2860,6 +3027,7 @@ small{color:#526079}
 <div class="box"><b>Umumiy smeta:</b><br>${money(costs.totalCost || 0)}</div>
 <div class="box"><b>Materiallar jami:</b><br>${money(costs.materialTotal || 0)}</div></div>
 ${boqGeoHtml}
+${extraPassportHtml}
 <h2>Bill of Quantities — Bosqichlar bo‘yicha materiallar</h2>
 <table><thead><tr><th>Bosqich va material nomi</th><th>Aniq miqdor</th><th>Qadoq / Zakup</th><th>Summasi</th></tr></thead><tbody>${stageSectionsHtml}${otherHtml}</tbody></table>
 <h3>AI Muhandis Xulosasi</h3><div class="ai">${escapeHtml(aiText)}</div>${stampedSvgHtml}
