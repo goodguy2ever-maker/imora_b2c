@@ -2698,7 +2698,8 @@ function getPlanValidation(data) {
 }
 
 function isEstimateUnlocked() {
-  return Boolean(currentUser?.isPremium || currentUser?.isAdmin);
+  // ponytail: paywall temporarily disabled per user request; restore `Boolean(currentUser?.isPremium || currentUser?.isAdmin)` to re-enable
+  return true;
 }
 
 function downloadProjectEstimate() {
