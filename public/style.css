@@ -1156,15 +1156,15 @@ textarea { min-height: 135px; resize: vertical; }
 }
 
 .appLayout {
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  display: block;
+  padding-left: 240px;
   min-height: calc(100vh - 73px);
   background: transparent;
-  transition: grid-template-columns 0.2s ease;
+  transition: padding-left 0.2s ease;
 }
 
 .appLayout.sidebarCollapsed {
-  grid-template-columns: 72px minmax(0, 1fr);
+  padding-left: 72px;
 }
 
 .appLayout > main {
@@ -1228,16 +1228,21 @@ textarea { min-height: 135px; resize: vertical; }
   cursor: pointer;
 }
 
-.appLayout.providerMode { display: block; }
+.appLayout.providerMode { display: block; padding-left: 0; }
 
 .customerSidebar {
-  position: sticky;
+  position: fixed;
   top: 73px;
+  left: 0;
+  bottom: 0;
+  width: 240px;
   height: calc(100vh - 73px);
+  z-index: 95;
   padding: 28px 18px;
   border-right: 1px solid var(--line);
   background: #FFFFFF;
   overflow: auto;
+  transition: width 0.2s ease;
 }
 
 .sideLogo {
@@ -1318,6 +1323,7 @@ textarea { min-height: 135px; resize: vertical; }
 
 @media (min-width: 1051px) {
   .appLayout.sidebarCollapsed .customerSidebar {
+    width: 72px;
     padding: 18px 10px;
     overflow: visible;
   }
@@ -1804,7 +1810,7 @@ th { color: var(--navy); font-size: 12px; text-transform: uppercase; letter-spac
   .featureGrid { grid-template-columns: repeat(2, 1fr); }
   .processGrid { grid-template-columns: 1fr; }
   .appLayout,
-  .appLayout.sidebarCollapsed { grid-template-columns: 1fr; }
+  .appLayout.sidebarCollapsed { padding-left: 0; }
   .mobileMenuBtn { display: inline-flex; align-items: center; gap: 6px; }
   .sideCollapseBtn { display: none; }
   .sideCloseBtn { display: inline-flex; align-items: center; justify-content: center; }
